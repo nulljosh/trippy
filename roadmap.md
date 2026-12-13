@@ -24,3 +24,6 @@ Direct call from Joshua after a mixup where he assumed tripwire already watched 
   - Read me way too spammy and wordy. It needs to be cleaned up. Simplify
 - [ ] **Tripwire**: Inspo
   - Screenshots (not yet read): `notes/attachments/2026-11-23/22963-1.png`
+
+## Ingested 2026-12-13
+- [ ] (Note "Tripwire") Needs better configuration and verification. The idea is there.
