@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" style="border-radius:18px">
 
-![version](https://img.shields.io/badge/version-v1.2.0-1f883d) ![license](https://img.shields.io/badge/license-MIT-1f883d)
+![version](https://img.shields.io/badge/version-v1.3.0-1f883d) ![license](https://img.shields.io/badge/license-MIT-1f883d)
 
 You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
 
