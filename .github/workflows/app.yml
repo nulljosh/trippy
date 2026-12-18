@@ -1,0 +1,52 @@
+name: App
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/app.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/app.yml']
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: macos-15
+    timeout-minutes: 30
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test
+      - name: Mac app and its screens
+        run: |
+          ./build.sh
+          mkdir -p shots && dist/Tripwire.app/Contents/MacOS/Tripwire --shots shots
+      - name: iPhone and iPad app
+        run: |
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          xcodebuild build -quiet -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO
+      - name: Screenshots on an iPhone and an iPad
+        run: |
+          shoot() {  # name, device type pattern
+            id=$(xcrun simctl list devices available -j | jq -r --arg p "$2" '[.devices[][] | select(.name | test($p))] | last | .udid')
+            xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /dev/null
+            xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Tripwire.app
+            for look in light dark; do
+              xcrun simctl ui "$id" appearance $look
+              for s in list issue signin; do
+                args=(-demo YES); [ $s = issue ] && args+=(-openFirst YES); [ $s = signin ] && args=()
+                xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
+                sleep 6; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
+              done
+            done
+            xcrun simctl shutdown "$id"
+          }
+          shoot iphone '^iPhone 1[67]( Pro)?$'
+          shoot ipad '^iPad Pro 11'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: app/shots, if-no-files-found: ignore }

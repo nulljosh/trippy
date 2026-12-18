@@ -1,0 +1,249 @@
+import Foundation
+import SwiftUI
+
+/// Everything on screen: the issues, what has happened to each, and the sweep that works through them.
+@MainActor public final class Board: ObservableObject {
+    @Published public var issues: [Issue] = []
+    @Published public var records: [String: Record] = [:]
+    @Published public var logs: [String: [String]] = [:]
+    @Published public var pulls: [String: PullStatus] = [:]
+    @Published public var loading = false
+    @Published public var trouble: String?
+    @Published public var me: GitHub.User?
+    @Published public var sweeping: String?        // the scope's name while a sweep runs
+    @Published public var progress = ""
+    @Published public var loadedAt: Date?
+
+    public var github: GitHub?
+    var token = ""
+    let file: URL?
+
+    /// `store` nil keeps nothing on disk (tests, previews).
+    public init(store: URL? = Board.defaultStore) {
+        file = store
+        if let store, let d = try? Data(contentsOf: store), let r = try? JSONDecoder().decode([String: Record].self, from: d) {
+            records = r.mapValues { r in
+                var r = r
+                if r.stage == .queued || r.stage == .working { r.stage = .open }  // the app quit mid-fix
+                if r.stage == .ready, !FileManager.default.fileExists(atPath: r.patch?.dir ?? "") { r.stage = .open; r.patch = nil }
+                return r
+            }
+        }
+    }
+
+    public nonisolated static var defaultStore: URL {
+        let d = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tripwire")
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d.appendingPathComponent("state.json")
+    }
+
+    func save() { if let file { try? JSONEncoder().encode(records).write(to: file, options: .atomic) } }
+
+    public func record(_ i: Issue) -> Record { records[i.id] ?? Record(fingerprint: i.fingerprint) }
+    public func stage(_ i: Issue) -> Stage { records[i.id]?.stage ?? .open }
+    public func set(_ i: Issue, _ change: (inout Record) -> Void) {
+        var r = record(i); change(&r); records[i.id] = r; save()
+    }
+    public func log(_ id: String, _ line: String) { logs[id, default: []].append(line) }
+
+    // MARK: loading
+
+    public func signIn(_ token: String) async throws {
+        let g = GitHub(token: token)
+        me = try await g.me()
+        github = g; self.token = token
+    }
+
+    public func load(_ scope: String? = nil) async {
+        guard let github, let me, !loading else { return }
+        loading = true; defer { loading = false }
+        do {
+            let s = scope ?? me.login
+            async let a = github.issues(s)
+            async let b = github.openFixes(s)
+            let (fresh, fixes) = try await (a, b)
+            // An issue that was fixed this session stays visible, so a merge does not just vanish.
+            issues = fresh
+            for i in fresh {
+                if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
+                if let pr = fixes[i.id] { set(i) { $0.stage = .pr; $0.pr = pr } }
+                else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
+                    // The issue is open with no open fix: the pull request was merged without closing it, or turned down.
+                    set(i) { $0.stage = .person; $0.note = "Its pull request is closed and the issue is still open." }
+                }
+            }
+            trouble = nil; loadedAt = Date()
+        } catch { trouble = error.localizedDescription }
+    }
+
+    // MARK: views of the list
+
+    public var repos: [(repo: String, count: Int)] {
+        Dictionary(grouping: issues, by: \.repo).map { ($0.key, $0.value.count) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+    }
+    public func issues(in repo: String?) -> [Issue] { repo == nil ? issues : issues.filter { $0.repo == repo } }
+    /// What a sweep would take.
+    public func waiting(in repo: String?) -> [Issue] { issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked } }
+
+    public func checkPulls(in repo: String? = nil) async {
+        guard let github else { return }
+        for i in issues(in: repo) {
+            guard stage(i) == .pr, let pr = record(i).pr, let s = try? await github.status(pr) else { continue }
+            pulls[i.id] = s
+            if s.state == "MERGED" { set(i) { $0.stage = .merged } }
+        }
+    }
+
+    public func merge(_ i: Issue) async {
+        guard let github, let pr = record(i).pr else { return }
+        do {
+            let s = try await github.status(pr)  // look again: the checks may have changed since the button was drawn
+            pulls[i.id] = s
+            guard s.canMerge else { trouble = "\(i.id): \(s.words)"; return }
+            try await github.merge(pr)
+            set(i) { $0.stage = .merged }
+            pulls[i.id] = PullStatus(state: "MERGED", checks: s.checks)
+        } catch { trouble = error.localizedDescription }
+    }
+
+    #if os(macOS)
+    public struct Plan: Sendable {
+        public var repo: String?
+        public var limit: Int           // pull requests (or ready fixes) to stop after
+        public var width: Int           // fixes at once
+        public var openPRs: Bool        // false holds each fix for a look first
+        public init(repo: String?, limit: Int = .max, width: Int = 1, openPRs: Bool = true) { self.repo = repo; self.limit = limit; self.width = width; self.openPRs = openPRs }
+    }
+
+    var sweep: Task<Void, Never>?
+    var singles: [String: Task<Void, Never>] = [:]
+
+    public func start(_ plan: Plan, engine: Engine) {
+        guard sweeping == nil else { return }
+        sweep = Task { await run(plan, engine: engine) }
+    }
+
+    public func stop() { sweep?.cancel(); singles.values.forEach { $0.cancel() }; if sweeping != nil { progress = "Stopping" } }
+
+    public func fixOne(_ i: Issue, engine: Engine, openPR: Bool) {
+        guard singles[i.id] == nil, stage(i) != .working else { return }
+        singles[i.id] = Task {
+            if let why = await engine.missing() { trouble = why } else { _ = await attempt(i, engine: engine, openPR: openPR) }
+            singles[i.id] = nil
+        }
+    }
+
+    /// Sort a batch, fix what code can settle, take the next batch, until the list or the limit runs out.
+    public func run(_ plan: Plan, engine: Engine) async {
+        sweeping = plan.repo ?? "every repo"; trouble = nil
+        defer { sweeping = nil; sweep = nil }
+        if let why = await engine.missing() { trouble = why; progress = ""; return }
+        var fixed = 0, failures = 0, stop = false
+        var seen = Set<String>()
+        while !stop, fixed < plan.limit, !Task.isCancelled {
+            let batch = Array(waiting(in: plan.repo).filter { !seen.contains($0.id) }.prefix(40))
+            if batch.isEmpty { break }
+            batch.forEach { seen.insert($0.id) }
+            progress = "Sorting \(batch.count) issues"
+            do { try await sort(batch, engine: engine) } catch {
+                if Task.isCancelled { break }
+                if (error as? Trouble)?.stops == true { trouble = error.localizedDescription; break }
+                // Sorting only saves money. Without it every issue is tried.
+            }
+            var queue = batch.filter { stage($0) == .open }
+            await withTaskGroup(of: (Bool, Trouble?).self) { group in
+                var busy = 0
+                while true {
+                    while busy < max(1, plan.width), !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
+                        let i = queue.removeFirst(); busy += 1
+                        group.addTask { await self.attempt(i, engine: engine, openPR: plan.openPRs) }
+                    }
+                    progress = "\(fixed) fixed, \(queue.count + busy) to go in this batch"
+                    guard busy > 0, let (ok, bad) = await group.next() else { break }
+                    busy -= 1
+                    if ok { fixed += 1 }
+                    if let bad {
+                        failures += 1
+                        // Three failures in a row means the setup is broken, not the issues.
+                        if bad.stops || failures >= 3 { stop = true; trouble = "Sweep stopped: \(bad.text)" }
+                    } else { failures = 0 }
+                }
+            }
+        }
+        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(waiting(in: plan.repo).count) left to try, \(issues(in: plan.repo).filter { stage($0) == .person }.count) need you."
+    }
+
+    public func sort(_ batch: [Issue], engine: Engine) async throws {
+        // A red workflow is always worth a look, and an issue sorted before keeps its answer.
+        let new = batch.filter { !record($0).sorted && $0.failingRun == nil }
+        guard !new.isEmpty else { return }
+        let verdicts = Brief.readSort(try await engine.ask(Brief.sort(new)), count: new.count)
+        for (n, v) in verdicts {
+            set(new[n]) { $0.sorted = true; if !v.fixable { $0.stage = .person; $0.note = v.why } }
+        }
+    }
+
+    /// Returns whether it produced a fix, and the trouble if something broke. "Needs you" is neither.
+    func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
+        guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
+        logs[i.id] = []
+        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil }
+        let began = Date(), id = i.id
+        let fixer = Fixer(github: github, token: token, me: me, engine: engine)
+        do {
+            let out = try await fixer.work(i) { line in Task { @MainActor in self.log(id, line) } }
+            switch out {
+            case .person(let why):
+                set(i) { $0.stage = .person; $0.note = why; $0.seconds = Date().timeIntervalSince(began) }
+                return (false, nil)
+            case .ready(let patch):
+                set(i) { $0.stage = .ready; $0.patch = patch; $0.seconds = Date().timeIntervalSince(began) }
+                if openPR { if let bad = await self.openPR(i, engine: engine) { return (false, bad) } }
+                return (true, nil)
+            }
+        } catch {
+            if Task.isCancelled || error is CancellationError { set(i) { $0.stage = .open }; return (false, nil) }
+            let t = error as? Trouble ?? Trouble(error.localizedDescription)
+            set(i) { $0.stage = t.stops ? .open : .failed; $0.note = t.text }
+            return (false, t)
+        }
+    }
+
+    @discardableResult
+    public func openPR(_ i: Issue, engine: Engine) async -> Trouble? {
+        guard let github, let me, var patch = record(i).patch else { return Trouble("There is no fix to send.") }
+        do {
+            log(i.id, "Opening the pull request")
+            let url = try await Fixer(github: github, token: token, me: me, engine: engine).open(patch, for: i)
+            patch.dir = ""
+            set(i) { $0.stage = .pr; $0.pr = url; $0.patch = patch }
+            log(i.id, url.absoluteString)
+            pulls[i.id] = try? await github.status(url)
+            return nil
+        } catch {
+            let t = error as? Trouble ?? Trouble(error.localizedDescription)
+            set(i) { $0.note = t.text }   // stays "ready", so nothing is lost and it can be sent again
+            return t
+        }
+    }
+
+    public func discard(_ i: Issue) {
+        if let d = record(i).patch?.dir, d.hasPrefix(Fixer.workRoot + "/") { try? FileManager.default.removeItem(atPath: d) }
+        set(i) { $0.stage = .person; $0.patch = nil; $0.note = "You turned this fix down." }
+    }
+
+    /// The GitHub CLI's sign-in, so there is nothing to set up on a Mac that already uses it.
+    public static func ghToken() async -> String? {
+        guard let r = try? await Shell.run("gh", ["auth", "token"], timeout: 20), r.code == 0 else { return nil }
+        return r.out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    #endif
+
+    /// iPhone: hand it to GitHub Actions and watch for the pull request.
+    public func dispatch(_ i: Issue, fixer: String) async {
+        guard let github else { return }
+        do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.note = "Sent to GitHub Actions. The pull request shows up here." } }
+        catch { trouble = error.localizedDescription }
+    }
+    public func putBack(_ i: Issue) { set(i) { $0.stage = .open; $0.sorted = true; $0.note = "" } }
+}

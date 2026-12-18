@@ -10,7 +10,7 @@ on:
       issue: { description: tripwire issue number in that repo, required: true }
       files: { description: optional space-separated paths to hand the model in issue mode, required: false }
 
-concurrency: tripwire-fix-${{ inputs.repo }}
+concurrency: tripwire-fix-${{ inputs.repo }}-${{ inputs.issue }}  # per issue: a per-repo group drops all but the newest waiting run
 permissions: {}
 
 jobs:
@@ -198,8 +198,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.TRIPWIRE_GH_TOKEN }}
         run: |
-          git config user.name tripwire
-          git config user.email tripwire@users.noreply.github.com
+          git config user.name 'github-actions[bot]'  # tripwire@users.noreply would credit a stranger's account
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
           git diff --cached --quiet && git diff --quiet "$(cat "$RUNNER_TEMP/base")" HEAD && {
             { echo "tripwire looked at this and changed nothing:"; echo; cat "$RUNNER_TEMP/summary.md"; } > "$RUNNER_TEMP/comment.md"

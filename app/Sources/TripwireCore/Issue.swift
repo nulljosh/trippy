@@ -1,0 +1,73 @@
+import CryptoKit
+import Foundation
+
+public struct Issue: Identifiable, Hashable, Sendable {
+    public let repo: String          // owner/name
+    public let number: Int
+    public let title: String
+    public let body: String
+    public let labels: [String]
+    public let author: String
+    public let association: String
+    public let updated: Date
+    public init(repo: String, number: Int, title: String, body: String, labels: [String] = [],
+                author: String = "", association: String = "OWNER", updated: Date = .distantPast) {
+        self.repo = repo; self.number = number; self.title = title; self.body = body; self.labels = labels
+        self.author = author; self.association = association; self.updated = updated
+    }
+
+    public var id: String { "\(repo)#\(number)" }
+    public var name: String { repo.split(separator: "/").last.map(String.init) ?? repo }
+    public var url: URL { URL(string: "https://github.com/\(repo)/issues/\(number)")! }
+
+    /// Issue text becomes instructions to a model that edits code, so a sweep only takes issues written by
+    /// people who can already push to the repo. A stranger's issue waits for a person to read it and press Fix.
+    public var trusted: Bool { ["OWNER", "MEMBER", "COLLABORATOR"].contains(association) }
+    public var blocked: Bool { !Set(labels.map { $0.lowercased() }).isDisjoint(with: ["blocked", "wontfix", "question", "duplicate", "needs-human"]) }
+
+    /// The failing run behind an issue the Tripwire worker filed.
+    public var failingRun: String? {
+        guard title.hasPrefix("[tripwire] CI failing"), let m = body.firstMatch(of: /\/actions\/runs\/(\d+)/) else { return nil }
+        return String(m.output.1)
+    }
+
+    /// Changes when the words change, not when GitHub bumps the date, so an edited issue is looked at again.
+    public var fingerprint: String {
+        SHA256.hash(data: Data((title + "\n" + body).utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+}
+
+public enum Stage: String, Codable, Sendable {
+    case open, queued, working, ready, pr, person, failed, merged
+    public var words: String {
+        switch self {
+        case .open: "To do"
+        case .queued: "Queued"
+        case .working: "Working"
+        case .ready: "Ready to look at"
+        case .pr: "Pull request open"
+        case .person: "Needs you"
+        case .failed: "Did not work"
+        case .merged: "Fixed"
+        }
+    }
+}
+
+public struct Patch: Codable, Sendable, Equatable {
+    public var dir: String
+    public var files: [String]
+    public var diff: String
+    public var summary: String
+}
+
+/// What Tripwire remembers about an issue between launches.
+public struct Record: Codable, Sendable {
+    public var fingerprint: String
+    public var stage: Stage = .open
+    public var sorted = false        // a model has decided whether code can settle it
+    public var note = ""             // why it needs a person, or what went wrong
+    public var patch: Patch?
+    public var pr: URL?
+    public var seconds: Double?
+    public init(fingerprint: String) { self.fingerprint = fingerprint }
+}

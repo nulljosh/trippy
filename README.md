@@ -1,57 +1,38 @@
 <img src="icon.svg" width="80" style="border-radius:18px">
 
-![version](https://img.shields.io/badge/version-v1.0.0-blue) ![license](https://img.shields.io/badge/license-MIT-green)
+![version](https://img.shields.io/badge/version-v1.1.0-b3122f) ![license](https://img.shields.io/badge/license-MIT-b3122f)
 
-Your CI goes red and you find out from a teammate, or from GitHub's mobile app, hours later. You dig through a log, find the one real line, fix it, push, wait again. Every repo, every time.
+You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
 
-That's the gap tripwire is closing: watch your GitHub Actions across every repo, find the failing run, and open a PR with the fix already written. The watching is live and files one issue per red workflow, closing it when the run goes green. Then Claude Code takes the issue in a throwaway GitHub Actions checkout: reproduces the failing step, fixes the root cause, re-runs it, and opens the PR. If it isn't a code problem, it says so on the issue.
+Tripwire reads every open issue on your GitHub account, sorts the ones code can settle from the ones that need you, and works through the first pile. Each fix is a pull request. Nothing merges until you press Merge.
 
-What's live today: the same watch, aimed at a different kind of breakage. Every API you depend on ships changes whenever it feels like it. Stripe renames a field. Some vendor kills an endpoint. You find out when prod 500s at 2am. Changelogs exist. Nobody reads them.
+## The app
 
-<img src="progress.svg" width="460">
+Open it and your issues are there, on the sign-in `gh` already has. Press **Sweep** on one project or on all of them.
 
-## Screenshots
+1. It sorts first. An issue that needs an account, a screenshot or a decision goes under Needs you, with the reason. It costs you nothing more.
+2. It clones the repo fresh, writes the fix, and shows you the diff or opens the pull request.
+3. It watches the checks. Green gets a Merge button, and merging closes the issue.
 
-<p>
-<img src="screenshots/tripwire-1.jpg" alt="Tripwire">
-</p>
+**You pick who writes the fix:** Claude Code or Codex on the plan you already pay for, an API key, or any Ollama model on your own machine.
 
-## What it does
+**It stays in its lane.** With Claude Code and Ollama, the model has no shell, cannot leave the checkout and never sees your GitHub token. Codex runs in its own sandbox. A fix that touches CI workflows or keys is refused. Issues written by strangers are never swept.
 
-A worker polls the vendor's OpenAPI spec on a cron. Keeps the last version. When it changes, it diffs the two: removed endpoints, dropped params, new required fields. Then it goes into your repo, finds the calls that just got nuked, and opens an issue that says
+The iPhone app shows the same list and merges the same pull requests. A phone has no git, so it sends fixes to [fix.yml](.github/workflows/fix.yml) in GitHub Actions.
 
-> `/v1/charges` is gone. You call it in these three files. Here's the diff.
-
-That's it. That's the whole product. One file.
-
-## Why this and not a status page
-
-A status page tells everyone the same thing. This tells *you* what broke in *your* code. The difference between a weather report and someone knocking on your door with an umbrella.
-
-## Where it goes
-
-v0 (live) watches vendor APIs and opens an issue. v1 (live) watches your own GitHub Actions runs and fixes them. CI that fixes itself instead of paging you. After that, the vendor side: they'd pay to push fixes into their customers' codebases instead of praying people read the email.
-
-Full setup, adding watches, secrets, and testing: [DOCS.md](DOCS.md).
-
-## Run it
-
-```
-watches.json   { name, spec (openapi json url), repo (owner/name) }
-GET  /api      last run
-POST /api/run  x-key: $RUN_KEY, force a run
-secrets        GITHUB_TOKEN (repo + issues), RUN_KEY
-cron           every hour
+```sh
+cd app && ./build.sh && open dist/Tripwire.app   # Mac, macOS 13 or later
+swift run tripwire-cli sweep you/repo --hold     # the same thing in a terminal, diffs only
 ```
 
-```
-node test.js
-npx wrangler deploy
-```
+## The watcher
 
-Live at [tripwire.jaybulb.com](https://tripwire.jaybulb.com).
+A Cloudflare Worker runs every hour, with no Mac involved.
 
-**Terminal:** `swift build && ./.build/debug/tripwire-tui` — see [tui/](tui/)
+- **Your CI.** One issue per red workflow on every repo, closed when it goes green. It also tries a fix with Kimi or Gemma. Mac-only builds and outages get a note instead of a guess.
+- **Other people's APIs.** It diffs each vendor's OpenAPI spec and opens an issue that says `/v1/charges` is gone, you call it in these three files.
+
+Setup, secrets and adding a watch: [DOCS.md](DOCS.md). Live at [tripwire.jaybulb.com](https://tripwire.jaybulb.com).
 
 ## Architecture
 

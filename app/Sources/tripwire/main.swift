@@ -1,0 +1,60 @@
+import Foundation
+import TripwireCore
+
+// tripwire-cli list [owner/repo]
+// tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold] [--engine claude|codex|ollama] [--model m] [--host url]
+// tripwire-cli send|status|merge [owner/repo]
+// Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
+setvbuf(stdout, nil, _IOLBF, 0)
+var args = Array(CommandLine.arguments.dropFirst())
+func flag(_ n: String) -> Bool { if let i = args.firstIndex(of: n) { args.remove(at: i); return true }; return false }
+func value(_ n: String) -> String? { guard let i = args.firstIndex(of: n), i + 1 < args.count else { return nil }; let v = args[i + 1]; args.removeSubrange(i...(i + 1)); return v }
+
+let hold = flag("--hold"), limit = value("--limit").flatMap(Int.init) ?? .max, width = value("--width").flatMap(Int.init) ?? 1
+let kind = EngineKind(rawValue: value("--engine") ?? "claude") ?? .claude
+let engine = Engine(kind: kind, model: value("--model") ?? kind.models.first ?? "", host: value("--host") ?? "http://localhost:11434")
+let command = args.first ?? "list", repo = args.dropFirst().first
+func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }
+
+Task { @MainActor in
+    let board = Board()
+    guard let token = await Board.ghToken() else { fail("Sign in first: gh auth login") }
+    do { try await board.signIn(token) } catch { fail(error.localizedDescription) }
+    await board.load(repo)
+    if let t = board.trouble { fail(t) }
+    @MainActor func show() {
+        for i in board.issues(in: repo) {
+            let r = board.record(i)
+            print("\(r.stage.rawValue.padding(toLength: 8, withPad: " ", startingAt: 0)) \(i.id)  \(i.title.prefix(80))" + (r.note.isEmpty ? "" : "\n           \(r.note.prefix(200))") + (r.pr.map { "\n           \($0)" } ?? ""))
+        }
+    }
+    switch command {
+    case "list": show(); print("\(board.issues.count) open")
+    case "sweep":
+        let sub = Task { @MainActor in
+            var shown: [String: Int] = [:], last = ""
+            while !Task.isCancelled {
+                if board.progress != last { last = board.progress; print("== \(last)") }
+                for (id, lines) in board.logs { for l in lines.dropFirst(shown[id] ?? 0) { print("[\(id)] \(l)") }; shown[id] = lines.count }
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+        }
+        await board.run(.init(repo: repo, limit: limit, width: width, openPRs: !hold), engine: engine)
+        try? await Task.sleep(nanoseconds: 700_000_000); sub.cancel()
+        show()
+        if hold { for i in board.issues(in: repo) where board.stage(i) == .ready { print("\n===== \(i.id)\n\(board.record(i).patch!.summary)\n\n\(board.record(i).patch!.diff)") } }
+        if let t = board.trouble { fail(t) }
+    case "send":  // open a pull request for every fix a --hold sweep left ready
+        for i in board.issues(in: repo) where board.stage(i) == .ready { await board.openPR(i, engine: engine); print("\(i.id)  \(board.record(i).pr?.absoluteString ?? board.record(i).note)") }
+    case "status", "merge":
+        await board.checkPulls(in: repo)
+        for i in board.issues(in: repo) where board.stage(i) == .pr {
+            if command == "merge", board.pulls[i.id]?.canMerge == true { await board.merge(i) }
+            print("\(i.id)  \(board.pulls[i.id]?.words ?? "?")  \(board.record(i).pr?.absoluteString ?? "")")
+        }
+        if let t = board.trouble { fail(t) }
+    default: fail("tripwire-cli list | sweep | send | status | merge [owner/repo]")
+    }
+    exit(0)
+}
+dispatchMain()
