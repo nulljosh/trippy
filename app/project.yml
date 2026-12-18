@@ -5,22 +5,22 @@ options:
   deploymentTarget: { iOS: "16.0" }
   projectFormat: xcode15_0
 packages:
-  Tripwire: { path: . }
+  Trippy: { path: . }
 targets:
   TripwirePhone:
     type: application
     platform: iOS
     sources: [Phone]
-    dependencies: [{ package: Tripwire, product: TripwireCore }]
+    dependencies: [{ package: Trippy, product: TripwireCore }]
     settings:
       base:
-        PRODUCT_NAME: Tripwire
+        PRODUCT_NAME: Trippy
         PRODUCT_BUNDLE_IDENTIFIER: com.nulljosh.tripwire
         MARKETING_VERSION: 1.2.0
         CURRENT_PROJECT_VERSION: 1
         GENERATE_INFOPLIST_FILE: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
-        INFOPLIST_KEY_CFBundleDisplayName: Tripwire
+        INFOPLIST_KEY_CFBundleDisplayName: Trippy
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.developer-tools
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
         INFOPLIST_KEY_ITSAppUsesNonExemptEncryption: NO

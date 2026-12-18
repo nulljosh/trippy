@@ -4,7 +4,7 @@
 
 You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
 
-Tripwire reads every open issue on your GitHub account, sorts the ones code can settle from the ones that need you, and works through the first pile. Each fix is a pull request. Nothing merges until you press Merge.
+Trippy reads every open issue on your GitHub account, sorts the ones code can settle from the ones that need you, and works through the first pile. Each fix is a pull request. Nothing merges until you press Merge.
 
 ## The app
 
@@ -14,14 +14,14 @@ Open it and your issues are there, on the sign-in `gh` already has. Press **Swee
 2. It clones the repo fresh, writes the fix, and shows you the diff or opens the pull request. Not right? Say what to change and it tries again.
 3. It watches the checks. Green gets a Merge button, and merging closes the issue.
 
-**Free by default.** Samantha is a coding model that runs on your own Mac through Ollama, and Settings installs it. It needs 16 GB of memory. On a smaller Mac, point Tripwire at another machine running Ollama, or use Claude Code or Codex on the plan you already pay for. A bigger model fixes more.
+**Free by default.** Samantha is a coding model that runs on your own Mac through Ollama, and Settings installs it. It needs 16 GB of memory. On a smaller Mac, point Trippy at another machine running Ollama, or use Claude Code or Codex on the plan you already pay for. A bigger model fixes more.
 
 **It stays in its lane.** With Claude Code and Ollama, the model has no shell, cannot leave the checkout and never sees your GitHub token. Codex runs in its own sandbox. A fix that touches CI workflows or keys is refused. Issues written by strangers are never swept.
 
 The iPhone app shows the same list and merges the same pull requests. A phone has no git, so it sends fixes to [fix.yml](.github/workflows/fix.yml) in GitHub Actions.
 
 ```sh
-cd app && ./build.sh && open dist/Tripwire.app   # Mac, macOS 13 or later
+cd app && ./build.sh && open dist/Trippy.app   # Mac, macOS 13 or later
 swift run tripwire-cli sweep you/repo --hold     # the same thing in a terminal, diffs only
 ```
 

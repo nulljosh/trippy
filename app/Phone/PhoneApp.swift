@@ -84,6 +84,7 @@ struct Home: View {
                     Button { settings = true } label: { Label("Settings", systemImage: "gearshape") }
                 }
                 ToolbarItemGroup(placement: .navigationBarTrailing) {
+                    if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } } }
                     Menu {
                         Picker("Project", selection: $repo) {
                             Text("All projects").tag(String?.none)

@@ -181,6 +181,7 @@ struct IssueList: View {
                 Spacer()
                 Button { Task { await board.refresh() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.loading ? 0.3 : 1).disabled(board.loading).help("Refresh").accessibilityLabel("Refresh")
+                if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton()).help("Merge every pull request whose checks passed") }
                 if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
                 else { Button("Sweep") { showSweep = true }.buttonStyle(MainButton()).disabled(waiting == 0).help("Work through every issue here") }
             }.padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 12)
@@ -371,7 +372,7 @@ struct SweepSheet: View {
         VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 6) {
                 Text("Sweep \(where_)").font(.title2.weight(.bold))
-                Text("\(n) open \(n == 1 ? "issue" : "issues"). Tripwire sorts them first, so only the ones code can settle cost a run. The rest are listed under Needs you, with the reason.").foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                Text("\(n) open \(n == 1 ? "issue" : "issues"). Trippy sorts them first, so only the ones code can settle cost a run. The rest are listed under Needs you, with the reason.").foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
             }
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow { Text("Stop after"); Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden().frame(width: 200) }

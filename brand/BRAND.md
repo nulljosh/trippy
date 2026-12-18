@@ -1,4 +1,4 @@
-# Tripwire brand kit
+# Trippy brand kit
 
 The live kit, with every value read from `tokens.css`, is at [tripwire.jaybulb.com/brand](https://tripwire.jaybulb.com/brand).
 

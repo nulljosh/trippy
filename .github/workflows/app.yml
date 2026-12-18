@@ -23,7 +23,7 @@ jobs:
       - name: Mac app and its screens
         run: |
           ./build.sh
-          mkdir -p shots && dist/Tripwire.app/Contents/MacOS/Tripwire --shots shots
+          mkdir -p shots && dist/Trippy.app/Contents/MacOS/Trippy --shots shots
       - name: iPhone and iPad app
         run: |
           command -v xcodegen || brew install xcodegen
@@ -34,7 +34,7 @@ jobs:
           shoot() {  # name, device type pattern
             id=$(xcrun simctl list devices available -j | jq -r --arg p "$2" '[.devices[][] | select(.name | test($p))] | last | .udid')
             xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /dev/null
-            xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Tripwire.app
+            xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Trippy.app
             for look in light dark; do
               xcrun simctl ui "$id" appearance $look
               for s in list issue signin; do

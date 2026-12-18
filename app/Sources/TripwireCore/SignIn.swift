@@ -34,7 +34,7 @@ public enum Session: Sendable { case checking, out, offline, signedIn }
 
 /// GitHub's device sign-in: show a short code, the person types it on github.com, and GitHub hands over a token.
 public struct DeviceLogin: Sendable {
-    /// The "Tripwire" OAuth app on GitHub. A client id is public. Empty until the app is registered, and then people paste a token instead.
+    /// The "Trippy" OAuth app on GitHub. A client id is public. Empty until the app is registered, and then people paste a token instead.
     public static let clientID = ""
 
     public struct Code: Decodable, Sendable, Equatable {
@@ -95,7 +95,7 @@ public struct DeviceLogin: Sendable {
 
 extension GitHub {
     static let offline = "GitHub did not answer. Check your internet connection and try again."
-    public static let newToken = URL(string: "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Tripwire")!
+    public static let newToken = URL(string: "https://github.com/settings/tokens/new?scopes=repo,workflow&description=Trippy")!
 
     /// Tidies what someone pasted, and catches a password or half a token before it goes anywhere.
     public static func clean(_ pasted: String) throws -> String {
@@ -239,7 +239,7 @@ public struct SignInPage: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 Text("Sign in to GitHub").font(.largeTitle.weight(.bold))
-                Text("Tripwire reads your open issues and opens pull requests as you.").font(.title3).foregroundColor(Look.sub)
+                Text("Trippy reads your open issues and opens pull requests as you.").font(.title3).foregroundColor(Look.sub)
                 if let n = board.signInNote, flow.wrong == nil { Text(n).foregroundColor(Look.wait) }
                 if let c = flow.code { waiting(c) } else { choices }
                 if let w = flow.wrong { Label(w, systemImage: "exclamationmark.circle.fill").foregroundColor(Look.bad) }

@@ -5,7 +5,7 @@ let regex: [SwiftSetting] = [.enableUpcomingFeature("BareSlashRegexLiterals")]
 
 // The core is shared by the Mac app, the iPhone app (project.yml) and the command line tool.
 let package = Package(
-    name: "Tripwire",
+    name: "Trippy",
     platforms: [.macOS(.v13), .iOS(.v16)],
     products: [.library(name: "TripwireCore", targets: ["TripwireCore"])],
     targets: [

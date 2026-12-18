@@ -1,8 +1,8 @@
 # Architecture
 
-Tripwire watches the outside services your code depends on and warns you before they break it.
+Trippy watches the outside services your code depends on and warns you before they break it.
 
-Most services publish a description of what they offer: which requests they accept, what you have to send, what comes back. Tripwire keeps a copy of that description. When the company quietly changes it, drops a feature, renames something, or starts demanding a field it never asked for before, Tripwire notices. It then looks through your own code for the parts that used the thing that changed, and files a ticket on your project saying exactly what moved and where it will hurt.
+Most services publish a description of what they offer: which requests they accept, what you have to send, what comes back. Trippy keeps a copy of that description. When the company quietly changes it, drops a feature, renames something, or starts demanding a field it never asked for before, Trippy notices. It then looks through your own code for the parts that used the thing that changed, and files a ticket on your project saying exactly what moved and where it will hurt.
 
 No dashboard to check and no agent to install. It runs itself and only speaks up when something is actually wrong.
 

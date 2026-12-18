@@ -1,7 +1,7 @@
 import SwiftUI
 import TripwireCore
 
-/// Tripwire --shots <folder>: draws every screen with made-up issues into PNGs, light and dark, without showing a window.
+/// Trippy --shots <folder>: draws every screen with made-up issues into PNGs, light and dark, without showing a window.
 @MainActor enum Shots {
     static func run(to folder: String) {
         NSApplication.shared.setActivationPolicy(.prohibited)

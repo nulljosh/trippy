@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="640" height="420" style="background:#fff;font-family:-apple-system,BlinkMacSystemFont,sans-serif" viewBox="0 0 640 420">
-<text x="320" y="28" fill="#333" font-size="16" font-weight="600" text-anchor="middle">Tripwire Architecture</text>
+<text x="320" y="28" fill="#333" font-size="16" font-weight="600" text-anchor="middle">Trippy Architecture</text>
 <rect width="200" height="40" x="105" y="55" fill="#f6f8fa" stroke="#d1d9e0" rx="8"/>
 <text x="205" y="72" fill="#333" font-size="12" text-anchor="middle">Cron</text>
 <text x="205" y="86" fill="#333" font-size="12" text-anchor="middle">every hour</text>

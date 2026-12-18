@@ -25,7 +25,7 @@ public struct Issue: Identifiable, Hashable, Sendable {
     public var trusted: Bool { ["OWNER", "MEMBER", "COLLABORATOR"].contains(association) }
     public var blocked: Bool { !Set(labels.map { $0.lowercased() }).isDisjoint(with: ["blocked", "wontfix", "question", "duplicate", "needs-human"]) }
 
-    /// The failing run behind an issue the Tripwire worker filed.
+    /// The failing run behind an issue the Trippy worker filed.
     public var failingRun: String? {
         guard title.hasPrefix("[tripwire] CI failing"), let m = body.firstMatch(of: /\/actions\/runs\/(\d+)/) else { return nil }
         return String(m.output.1)
@@ -62,7 +62,7 @@ public struct Patch: Codable, Sendable, Equatable {
     public var base: String?, tree: String?
 }
 
-/// What Tripwire remembers about an issue between launches.
+/// What Trippy remembers about an issue between launches.
 public struct Record: Codable, Sendable {
     public var fingerprint: String
     public var stage: Stage = .open

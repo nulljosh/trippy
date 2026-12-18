@@ -14,7 +14,7 @@ struct TripwireApp: App {
     @State private var writing = false
 
     var body: some Scene {
-        Window("Tripwire", id: "main") {
+        Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
                 .frame(minWidth: 860, minHeight: 520)
                 .task { board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh() }

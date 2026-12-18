@@ -1,7 +1,7 @@
 #if os(macOS)
 import Foundation
 
-/// A local model has no tools of its own, so Tripwire does the legwork: it picks the files the issue is about,
+/// A local model has no tools of its own, so Trippy does the legwork: it picks the files the issue is about,
 /// hands them over, and applies the edits the model writes back.
 public struct Ollama: Sendable {
     public static let home = "http://localhost:11434"

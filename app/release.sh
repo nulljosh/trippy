@@ -26,19 +26,19 @@ for n in 1 2 3 4 5 6 7 8 9 10; do keys && break; [ $n = 10 ] && { echo "codesign
 
 echo "1. build"
 ./build.sh --universal
-APP="$WORK/Tripwire.app"; ditto dist/Tripwire.app "$APP"
-[ "$(lipo -archs "$APP/Contents/MacOS/Tripwire" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64" ] || { echo "not a universal build"; exit 1; }
+APP="$WORK/Trippy.app"; ditto dist/Trippy.app "$APP"
+[ "$(lipo -archs "$APP/Contents/MacOS/Trippy" | tr ' ' '\n' | sort | xargs)" = "arm64 x86_64" ] || { echo "not a universal build"; exit 1; }
 
 echo "2. sign"
 codesign --force --options runtime --timestamp -s "$WHO" "$APP"
 codesign --verify --strict "$APP"
 
 echo "3. disk image"
-DMG="$OUT/Tripwire.dmg"   # the same name every time, so the site's download link never changes
+DMG="$OUT/Trippy.dmg"   # the same name every time, so the site's download link never changes
 M="$WORK/volume"; mkdir "$M"; rm -f "$DMG"
-hdiutil create -quiet -size "$(($(du -sm "$APP" | cut -f1) + 20))m" -fs HFS+ -volname Tripwire -o "$WORK/raw.dmg"
+hdiutil create -quiet -size "$(($(du -sm "$APP" | cut -f1) + 20))m" -fs HFS+ -volname Trippy -o "$WORK/raw.dmg"
 hdiutil attach -quiet -nobrowse -owners off -mountpoint "$M" "$WORK/raw.dmg"
-OK=1; ditto --noextattr --norsrc "$APP" "$M/Tripwire.app" && ln -s /Applications "$M/Applications" && codesign --verify --deep --strict "$M/Tripwire.app" || OK=0
+OK=1; ditto --noextattr --norsrc "$APP" "$M/Trippy.app" && ln -s /Applications "$M/Applications" && codesign --verify --deep --strict "$M/Trippy.app" || OK=0
 hdiutil detach -quiet "$M"; [ $OK = 1 ] || { echo "the app didn't copy cleanly"; exit 1; }
 hdiutil convert -quiet "$WORK/raw.dmg" -format UDZO -o "$DMG"
 codesign --timestamp -s "$WHO" "$DMG"

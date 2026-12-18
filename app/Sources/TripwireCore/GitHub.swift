@@ -98,7 +98,7 @@ public struct GitHub: Sendable {
         }.filter { seen.insert($0.id).inserted }
     }
 
-    /// Open Tripwire pull requests, keyed by the issue each one fixes.
+    /// Open Trippy pull requests, keyed by the issue each one fixes.
     public func openFixes(_ scope: String) async throws -> [String: URL] {
         let q = scope.contains("/") ? "repo:\(scope)" : "user:\(scope)"
         var out: [String: URL] = [:]

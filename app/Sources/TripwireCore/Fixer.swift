@@ -54,7 +54,7 @@ public struct Fixer: Sendable {
 
     /// Same checkout, same issue, with what a person said was wrong. Unless the new try is a good one, the checkout goes back to the old fix.
     public func again(_ patch: Patch, for issue: Issue, note: String, log: @escaping @Sendable (String) -> Void) async throws -> Outcome {
-        guard let base = patch.base, let tree = patch.tree else { throw Trouble("This fix was made by an older Tripwire. Throw it away and press Fix.") }
+        guard let base = patch.base, let tree = patch.tree else { throw Trouble("This fix was made by an older Trippy. Throw it away and press Fix.") }
         try await Self.restore(patch.dir, tree)   // a try cut short last time may have left files behind
         log("\(engine.label) is trying again")
         do {
@@ -93,7 +93,7 @@ public struct Fixer: Sendable {
 
     /// A commit of exactly the files the person was shown, whatever the checkout looks like now.
     static func commit(_ patch: Patch, message: String, me: GitHub.User) async throws -> String {
-        guard let base = patch.base, let tree = patch.tree else { throw Trouble("This fix was made by an older Tripwire. Throw it away and press Fix.") }
+        guard let base = patch.base, let tree = patch.tree else { throw Trouble("This fix was made by an older Trippy. Throw it away and press Fix.") }
         let files = try await files(patch.dir, base, tree)
         guard !files.isEmpty else { throw Trouble("There is nothing in this fix to send.") }
         if let no = refuse(files) { throw Trouble(no) }
@@ -109,7 +109,7 @@ public struct Fixer: Sendable {
         let title = Self.title(issue)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
         try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
-        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(engine.label) through [Tripwire](https://tripwire.jaybulb.com). Read it before you merge."
+        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(engine.label) through [Trippy](https://tripwire.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)
         return url

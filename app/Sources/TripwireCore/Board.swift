@@ -103,6 +103,11 @@ import SwiftUI
         }
     }
 
+    /// Every pull request whose checks passed, one at a time, re-checked before each.
+    public func mergeAll() async {
+        for i in issues where stage(i) == .pr && pulls[i.id]?.canMerge == true { await merge(i) }
+    }
+
     public func merge(_ i: Issue) async {
         guard let github, let pr = record(i).pr else { return }
         do {

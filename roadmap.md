@@ -1,4 +1,4 @@
-# Tripwire roadmap
+# Trippy roadmap
 
 ## App, against the best (mobbin pass, 2026-12-18)
 
@@ -36,15 +36,15 @@ Direct call from Joshua after a mixup where he assumed tripwire already watched 
 ## Ingested 2026-10-30
 
 ## Ingested 2026-11-16
-- [ ] (Note "Tripwire") Is it working? Test it on a few issues: fix them with code, test and resolve.
+- [ ] (Note "Trippy") Is it working? Test it on a few issues: fix them with code, test and resolve.
 
 ## Ingested 2026-11-23
 
-- [ ] **Tripwire**: Read me screenshots are either stale or the landing page has the wrong color. need to sign on the colour palette
+- [ ] **Trippy**: Read me screenshots are either stale or the landing page has the wrong color. need to sign on the colour palette
   - Confirm it actually works. Run it a few times + QA
   - Read me way too spammy and wordy. It needs to be cleaned up. Simplify
-- [ ] **Tripwire**: Inspo
+- [ ] **Trippy**: Inspo
   - Screenshots (not yet read): `notes/attachments/2026-11-23/22963-1.png`
 
 ## Ingested 2026-12-13
-- [ ] (Note "Tripwire") Needs better configuration and verification. The idea is there.
+- [ ] (Note "Trippy") Needs better configuration and verification. The idea is there.

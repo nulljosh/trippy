@@ -1,4 +1,4 @@
-/* Tripwire landing: giant tight headlines, GitHub's cool greys, green buttons, and midnight bands with a wall of drifting
+/* Trippy landing: giant tight headlines, GitHub's cool greys, green buttons, and midnight bands with a wall of drifting
    diffs behind the app. Every colour and radius comes from tokens.css. */
 :root {
   --scan: repeating-linear-gradient(to bottom, #000 0 1.5px, transparent 1.5px 3px);  /* scanlines for the engravings */
@@ -15,7 +15,7 @@ code { font-size: .9em; padding: 2px 6px; border-radius: var(--r-sq); background
 .center { text-align: center; }
 
 h1, h2, h3 { text-wrap: balance; }
-h1 { font-size: clamp(72px, 12vw, 176px); line-height: .95; font-weight: 700; letter-spacing: -.045em; }
+h1 { font-size: clamp(44px, 7vw, 96px); line-height: 1; font-weight: 700; letter-spacing: -.045em; }
 h2 { font-size: clamp(44px, 6vw, 96px); line-height: 1; font-weight: 700; letter-spacing: -.035em; }
 h3 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -.02em; }
 .label { font-size: 12px; line-height: 16px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--sub); margin-bottom: var(--sp-4); }
@@ -158,14 +158,17 @@ h3 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -.02e
 .band-copy { margin-top: 0; padding-top: var(--sp-9); }
 .stage { padding-block: clamp(32px, 7vw, 112px); }
 
-/* Demo behind the hero (Joshua 2026-10-30): the live app sits under the copy, faded, as the hero's backdrop. */
-.hero { position: relative; isolation: isolate; overflow: hidden; min-height: min(92svh, 920px); display: grid; align-items: center; }
-.hero > .hero-copy { position: relative; z-index: 2; padding-block: var(--sp-9, 96px); }
-.hero > .demo-wrap { position: absolute; inset: 0; z-index: 0; margin: 0; opacity: .32 !important; transform: none !important; pointer-events: none; }
-.hero > .demo-wrap .stage { position: absolute; inset: 0; padding: 0; background: none; display: grid; place-items: center; }
-.hero > .demo-wrap .stage > iframe, .hero > .demo-wrap .stage > .editor { height: 100%; max-height: none; border-radius: 0; }
-.hero > .demo-wrap .demo-hint { display: none; }
-.hero::after { content: ""; position: absolute; inset: 0; z-index: 1; background: color-mix(in srgb, var(--bg) 40%, transparent); }
+/* The app sits under the copy, in full, never behind it. */
+.hero { padding-bottom: 0; }
+.hero .demo-wrap { margin-top: var(--sp-7, 48px); }
+.hero .demo-wrap .shot { box-shadow: 0 24px 60px rgba(0,0,0,.16); border: 1px solid var(--line); border-radius: 12px; }
 /* Footer scene from Atlin: the engraved harbour in this app's accent. */
 .foot { --scene-paper: var(--bg); --scene-ink: var(--accent); padding-bottom: 0; }
 .footer-scene { display: block; width: 100%; height: clamp(150px, 24vw, 340px); margin-top: var(--sp-6, 32px); }
+
+/* Trippy: the headline and the labels drift through the icon's colours. */
+h1 { background: linear-gradient(90deg, #7c3aed, #d946ef, #06b6d4, #22c55e, #eab308, #d946ef, #7c3aed); background-size: 300% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; animation: trip 14s linear infinite; padding-bottom: .08em; }
+.hero .label { color: #a21caf; }
+.hero { background: radial-gradient(60% 50% at 50% 0%, color-mix(in srgb, #d946ef 14%, transparent), transparent 70%), radial-gradient(40% 40% at 85% 30%, color-mix(in srgb, #06b6d4 14%, transparent), transparent 70%), radial-gradient(40% 40% at 12% 35%, color-mix(in srgb, #22c55e 12%, transparent), transparent 70%); }
+@keyframes trip { to { background-position: 300% 0; } }
+@media (prefers-reduced-motion: reduce) { h1 { animation: none; } }

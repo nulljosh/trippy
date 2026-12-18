@@ -1,4 +1,4 @@
-# Tripwire docs
+# Trippy docs
 
 Everything you need to add a watch, run it, read an issue, and fix it when it breaks.
 
@@ -129,7 +129,7 @@ Unit check for the diff itself: `node test.js`.
 
 ## Limits and gotchas
 
-- Workers Free allows 5 cron triggers per account. Tripwire holds one. If a deploy says the
+- Workers Free allows 5 cron triggers per account. Trippy holds one. If a deploy says the
   limit is hit, something else is squatting a slot.
 - KV values cap at 25 MB. GitHub's spec is about 10 MB and Stripe's about 8 MB, both fine.
 - Only added, removed, and changed operations are detected. Response schema changes are not
