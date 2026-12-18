@@ -14,8 +14,16 @@ import SwiftUI
     @Published public var progress = ""
     @Published public var loadedAt: Date?
 
+    @Published public var session = Session.checking
+    @Published public var signInNote: String?     // why the sign-in screen is up, when there is a reason
+    @Published public var busy: Set<String> = []  // issues whose pull request is being opened right now
+
     public var github: GitHub?
     var token = ""
+    /// Where the sign-in is kept, and how to ask the GitHub command line tool for its own. Both nil in previews.
+    public var tokens: TokenStore?
+    public var cli: (() async -> String?)?
+    var connecting = false
     let file: URL?
 
     /// `store` nil keeps nothing on disk (tests, previews).
@@ -24,7 +32,8 @@ import SwiftUI
         if let store, let d = try? Data(contentsOf: store), let r = try? JSONDecoder().decode([String: Record].self, from: d) {
             records = r.mapValues { r in
                 var r = r
-                if r.stage == .queued || r.stage == .working { r.stage = .open }  // the app quit mid-fix
+                // The app quit mid-fix. If that was a second try, the first fix is still good: its exact files are in the checkout's git.
+                if r.stage == .queued || r.stage == .working { r.stage = r.patch?.tree != nil ? .ready : .open }
                 if r.stage == .ready, !FileManager.default.fileExists(atPath: r.patch?.dir ?? "") { r.stage = .open; r.patch = nil }
                 return r
             }
@@ -48,12 +57,6 @@ import SwiftUI
 
     // MARK: loading
 
-    public func signIn(_ token: String) async throws {
-        let g = GitHub(token: token)
-        me = try await g.me()
-        github = g; self.token = token
-    }
-
     public func load(_ scope: String? = nil) async {
         guard let github, let me, !loading else { return }
         loading = true; defer { loading = false }
@@ -62,6 +65,7 @@ import SwiftUI
             async let a = github.issues(s)
             async let b = github.openFixes(s)
             let (fresh, fixes) = try await (a, b)
+            guard self.me?.id == me.id else { return }  // signed out while it was reading
             // An issue that was fixed this session stays visible, so a merge does not just vanish.
             issues = fresh
             for i in fresh {
@@ -73,7 +77,9 @@ import SwiftUI
                 }
             }
             trouble = nil; loadedAt = Date()
-        } catch { trouble = error.localizedDescription }
+        } catch {
+            if Self.unusable(error) { leave(error.localizedDescription) } else { trouble = error.localizedDescription }
+        }
     }
 
     // MARK: views of the list
@@ -84,6 +90,9 @@ import SwiftUI
     public func issues(in repo: String?) -> [Issue] { repo == nil ? issues : issues.filter { $0.repo == repo } }
     /// What a sweep would take.
     public func waiting(in repo: String?) -> [Issue] { issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked } }
+
+    /// Fixes whose checks passed and only need a person to say yes.
+    public var mergeable: Int { issues.filter { stage($0) == .pr && pulls[$0.id]?.canMerge == true }.count }
 
     public func checkPulls(in repo: String? = nil) async {
         guard let github else { return }
@@ -126,10 +135,28 @@ import SwiftUI
     public func stop() { sweep?.cancel(); singles.values.forEach { $0.cancel() }; if sweeping != nil { progress = "Stopping" } }
 
     public func fixOne(_ i: Issue, engine: Engine, openPR: Bool) {
-        guard singles[i.id] == nil, stage(i) != .working else { return }
+        guard singles[i.id] == nil, !busy.contains(i.id), stage(i) != .working else { return }
         singles[i.id] = Task {
             if let why = await engine.missing() { trouble = why } else { _ = await attempt(i, engine: engine, openPR: openPR) }
             singles[i.id] = nil
+        }
+    }
+
+    /// Send a fix back with a note saying what is wrong with it.
+    public func again(_ i: Issue, note: String, engine: Engine) {
+        guard singles[i.id] == nil, !busy.contains(i.id), stage(i) == .ready, let patch = record(i).patch, let github, let me else { return }
+        singles[i.id] = Task {
+            defer { singles[i.id] = nil }
+            if let why = await engine.missing() { trouble = why; return }
+            logs[i.id] = []; let id = i.id
+            set(i) { $0.stage = .working; $0.note = "" }
+            do {
+                let out = try await Fixer(github: github, token: token, me: me, engine: engine).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } }
+                set(i) {
+                    $0.stage = .ready
+                    switch out { case .ready(let p): $0.patch = p; case .person(let why): $0.note = "The fix is as it was. \(why)" }
+                }
+            } catch { set(i) { $0.stage = .ready; $0.note = Task.isCancelled ? "" : error.localizedDescription } }
         }
     }
 
@@ -212,6 +239,8 @@ import SwiftUI
     @discardableResult
     public func openPR(_ i: Issue, engine: Engine) async -> Trouble? {
         guard let github, let me, var patch = record(i).patch else { return Trouble("There is no fix to send.") }
+        guard !busy.contains(i.id), stage(i) == .ready else { return nil }  // already on its way
+        busy.insert(i.id); defer { busy.remove(i.id) }
         do {
             log(i.id, "Opening the pull request")
             let url = try await Fixer(github: github, token: token, me: me, engine: engine).open(patch, for: i)
@@ -228,6 +257,7 @@ import SwiftUI
     }
 
     public func discard(_ i: Issue) {
+        guard !busy.contains(i.id) else { return }
         if let d = record(i).patch?.dir, d.hasPrefix(Fixer.workRoot + "/") { try? FileManager.default.removeItem(atPath: d) }
         set(i) { $0.stage = .person; $0.patch = nil; $0.note = "You turned this fix down." }
     }
@@ -244,6 +274,11 @@ import SwiftUI
         guard let github else { return }
         do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.note = "Sent to GitHub Actions. The pull request shows up here." } }
         catch { trouble = error.localizedDescription }
+    }
+    public func newIssue(_ repo: String, title: String, body: String) async -> Issue? {
+        guard let github else { return nil }
+        do { let i = try await github.newIssue(repo, title: title, body: body); issues.insert(i, at: 0); return i }
+        catch { trouble = error.localizedDescription; return nil }
     }
     public func putBack(_ i: Issue) { set(i) { $0.stage = .open; $0.sorted = true; $0.note = "" } }
 }

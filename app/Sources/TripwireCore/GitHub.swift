@@ -4,7 +4,9 @@ public struct Trouble: LocalizedError, Sendable {
     public let text: String
     /// True when every later issue would fail the same way (signed out, out of usage), so a sweep stops.
     public let stops: Bool
-    public init(_ text: String, stops: Bool = false) { self.text = text; self.stops = stops }
+    /// GitHub's answer code. 401 means the sign-in itself is no good.
+    public let status: Int?
+    public init(_ text: String, stops: Bool = false, status: Int? = nil) { self.text = text; self.stops = stops; self.status = status }
     public var errorDescription: String? { text }
 }
 
@@ -33,22 +35,28 @@ public struct GitHub: Sendable {
 
     // MARK: plumbing
 
-    func data(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> Data {
-        var r = URLRequest(url: URL(string: path.hasPrefix("http") ? path : "https://api.github.com" + path)!, timeoutInterval: 60)
+    func data(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> Data { try await send(method, path, body).0 }
+
+    func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> (Data, HTTPURLResponse) {
+        var r = URLRequest(url: URL(string: "https://api.github.com" + path)!, timeoutInterval: 60)
         r.httpMethod = method
         r.cachePolicy = .reloadIgnoringLocalCacheData
         r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         r.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         r.setValue("tripwire", forHTTPHeaderField: "User-Agent")
         if let body { r.httpBody = try JSONSerialization.data(withJSONObject: body) }
-        let (d, res) = try await URLSession.shared.data(for: r)
-        let code = (res as? HTTPURLResponse)?.statusCode ?? 0
+        let d: Data, any: URLResponse
+        do { (d, any) = try await URLSession.shared.data(for: r) }
+        catch let e as URLError where e.code != .cancelled { throw Trouble(Self.offline) }
+        guard let res = any as? HTTPURLResponse else { throw Trouble(Self.offline) }
+        let code = res.statusCode
         guard (200..<300).contains(code) else {
             struct E: Decodable { let message: String }
             let why = (try? JSONDecoder().decode(E.self, from: d))?.message ?? "no reason given"
-            throw Trouble("GitHub said \(code): \(why)", stops: code == 401 || why.lowercased().contains("rate limit"))
+            if code == 401 { throw Trouble("GitHub no longer accepts that sign-in. It may have expired or been revoked.", stops: true, status: 401) }
+            throw Trouble("GitHub said \(code): \(why)", stops: why.lowercased().contains("rate limit"), status: code)
         }
-        return d
+        return (d, res)
     }
 
     func get<T: Decodable>(_ path: String, as: T.Type = T.self) async throws -> T { try Self.decoder.decode(T.self, from: await data("GET", path)) }
@@ -94,11 +102,14 @@ public struct GitHub: Sendable {
     public func openFixes(_ scope: String) async throws -> [String: URL] {
         let q = scope.contains("/") ? "repo:\(scope)" : "user:\(scope)"
         var out: [String: URL] = [:]
-        for p in try await search(q + " is:pr is:open head:tripwire/") {
+        // Anyone can open a pull request from a branch called tripwire/ on a public repo. Only ones from people who can push, or the repo's own Actions, count.
+        for p in try await search(q + " is:pr is:open head:tripwire/") where Self.ours(p.authorAssociation, p.user?.login) {
             for m in (p.body ?? "").matches(of: /Fixes #(\d+)/) { out["\(p.repo)#\(m.output.1)"] = URL(string: p.htmlUrl) }
         }
         return out
     }
+
+    static func ours(_ association: String, _ login: String?) -> Bool { ["OWNER", "MEMBER", "COLLABORATOR"].contains(association) || login == "github-actions[bot]" }
 
     /// Notes left on the issue by people who can push to the repo. Anyone else's words never reach the model.
     public func comments(_ issue: Issue) async throws -> [String] {
@@ -171,6 +182,11 @@ public struct GitHub: Sendable {
         let path = "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/merge"
         do { _ = try await data("PUT", path, ["merge_method": "squash"]) }
         catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, ["merge_method": "merge"]) }
+    }
+
+    public func newIssue(_ repo: String, title: String, body: String) async throws -> Issue {
+        let f = try Self.decoder.decode(Found.self, from: await data("POST", "/repos/\(repo)/issues", ["title": title, "body": body]))
+        return Issue(repo: repo, number: f.number, title: f.title, body: f.body ?? "", labels: f.labels.map(\.name), author: f.user?.login ?? "", association: f.authorAssociation, updated: f.updatedAt)
     }
 
     public func close(_ issue: Issue) async throws {

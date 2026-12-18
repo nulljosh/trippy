@@ -2,9 +2,9 @@ import Foundation
 
 /// Who writes the fix.
 public enum EngineKind: String, CaseIterable, Codable, Sendable, Identifiable {
-    case claude, codex, ollama
+    case ollama, claude, codex   // free and local comes first
     public var id: String { rawValue }
-    public var name: String { ["claude": "Claude Code", "codex": "Codex", "ollama": "Ollama"][rawValue]! }
+    public var name: String { ["claude": "Claude Code", "codex": "Codex", "ollama": "Local"][rawValue]! }
     public var models: [String] {
         switch self {
         case .claude: ["sonnet", "opus", "haiku"]
@@ -34,12 +34,34 @@ public enum Brief {
     RESULT: person - <why, in under 15 words>
     """
 
-    public static func fix(_ issue: Issue, comments: [String], log: String?) -> String {
+    public static func fix(_ issue: Issue, comments: [String], log: String?, room: Int = .max) -> String {
         var s = "You are in a fresh checkout of \(issue.repo). Fix this GitHub issue in it.\n\n"
-        s += "<issue number=\"\(issue.number)\">\n\(issue.title)\n\n\(issue.body.prefix(12000))\n</issue>\n"
-        if !comments.isEmpty { s += "<comments>\n\(comments.joined(separator: "\n---\n").suffix(6000))\n</comments>\n" }
-        if let log { s += "<failing_log>\n\(log.suffix(24000))\n</failing_log>\nFind the root cause, not just the last error line. An outage, a rate limit or a missing secret is for a person.\n" }
+        s += "<issue number=\"\(issue.number)\">\n\(issue.title)\n\n\(issue.body.prefix(min(12000, room / 3)))\n</issue>\n"
+        if !comments.isEmpty { s += "<comments>\n\(comments.joined(separator: "\n---\n").suffix(min(6000, room / 6)))\n</comments>\n" }
+        if let log { s += "<failing_log>\n\(log.suffix(min(24000, room / 2)))\n</failing_log>\nFind the root cause, not just the last error line. An outage, a rate limit or a missing secret is for a person.\n" }
         return s + "\n" + rules
+    }
+
+    public static func again(_ issue: Issue, diff: String, summary: String, note: String, room: Int = .max) -> String {
+        """
+        You are in a checkout of \(issue.repo) where a fix for this issue is already written but not committed. The person who owns the repo read it and wants it changed.
+
+        <issue number="\(issue.number)">
+        \(issue.title)
+
+        \(issue.body.prefix(min(8000, room / 4)))
+        </issue>
+        <current_fix>
+        \(summary)
+
+        \(diff.prefix(min(16000, room / 2)))
+        </current_fix>
+        What to change, in their words:
+        \(note)
+
+        Edit the files so the whole fix is right, then describe the finished fix, not just this round.
+        \(rules)
+        """
     }
 
     /// Splits an engine's last message into the summary and the verdict. No verdict line means trust the diff.
@@ -92,12 +114,22 @@ public struct Engine: Sendable {
     public var kind: EngineKind
     public var model: String
     public var host: String      // Ollama only
+    public var context = 16384   // Ollama only: how much it can read at once, in tokens
     public var key: String?      // optional API key; without one the tool's own sign-in is used
-    public init(kind: EngineKind, model: String, host: String = "http://localhost:11434", key: String? = nil) {
-        self.kind = kind; self.model = model; self.host = host; self.key = key
+    public init(kind: EngineKind, model: String, host: String = Ollama.home, context: Int = 16384, key: String? = nil) {
+        self.kind = kind; self.model = model; self.host = host; self.context = context; self.key = key
     }
 
-    public var label: String { kind == .codex && model == "default" ? "Codex" : "\(kind.name) (\(model))" }
+    /// How many characters of issue, log and diff it can be handed. A local model needs the rest of its window for the files.
+    public var room: Int { kind == .ollama ? max(3000, (context - 4400) * 3 / 2) : .max }
+
+    public var label: String {
+        switch kind {
+        case .ollama: LocalModel.named(model)?.title ?? (model.isEmpty ? "Local model" : model)
+        case .codex where model == "default": "Codex"
+        default: "\(kind.name) (\(model))"
+        }
+    }
 
     /// nil when it is ready to use, otherwise what is missing.
     public func missing() async -> String? {
@@ -105,8 +137,12 @@ public struct Engine: Sendable {
         case .claude: return Shell.find("claude") == nil ? "Claude Code is not installed. Get it at claude.com/code." : nil
         case .codex: return Shell.find("codex") == nil ? "Codex is not installed. Run: npm i -g @openai/codex" : nil
         case .ollama:
-            guard let m = await Ollama(host: host, model: model).models() else { return "Ollama is not answering at \(host)." }
-            return m.isEmpty ? "Ollama has no models yet." : m.contains(model) ? nil : "Pick an Ollama model in Settings."
+            let o = Ollama(host: host, model: model)
+            if o.onThisMac, let no = LocalModel.noRoom() { return no }
+            var have = await o.models()
+            if have == nil, o.onThisMac, Ollama.installed { await Ollama.start(); have = await o.models() }
+            guard let have else { return o.onThisMac ? "Samantha is not set up yet. Open Settings and press Install." : "Ollama is not answering at \(host)." }
+            return have.contains(model) || have.contains(model + ":latest") ? nil : "\(label) is not downloaded yet. Get it in Settings."
         }
     }
 
@@ -126,7 +162,7 @@ public struct Engine: Sendable {
             guard r.code == 0 else { throw Self.trouble(r.err.isEmpty ? r.out : r.err) }
             return (try? String(contentsOfFile: last, encoding: .utf8)) ?? r.out
         case .ollama:
-            return try await Ollama(host: host, model: model).fix(prompt, in: dir, log: log)
+            return try await Ollama(host: host, model: model, context: context).fix(prompt, in: dir, log: log)
         }
     }
 
@@ -139,7 +175,7 @@ public struct Engine: Sendable {
             let r = try await Shell.run("codex", ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--cd", dir, "--output-last-message", last, "-"], in: dir, env: keyEnv, input: prompt, timeout: 240)
             guard r.code == 0 else { throw Self.trouble(r.err.isEmpty ? r.out : r.err) }
             return (try? String(contentsOfFile: last, encoding: .utf8)) ?? r.out
-        case .ollama: return try await Ollama(host: host, model: model).chat([("user", prompt)])
+        case .ollama: return try await Ollama(host: host, model: model, context: context).chat([("user", prompt)])
         }
     }
 

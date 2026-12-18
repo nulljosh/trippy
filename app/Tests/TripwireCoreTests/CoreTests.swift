@@ -81,6 +81,29 @@ final class CoreTests: XCTestCase {
         do { _ = try await Shell.run("/bin/sleep", ["30"], timeout: 1); XCTFail() } catch {}
     }
 
+    func testDiffNumbers() {
+        let f = DiffFile.parse("diff --git a/x.js b/x.js\n--- a/x.js\n+++ b/x.js\n@@ -10,3 +10,4 @@ fn\n one\n-two\n+2\n+2b\n three\ndiff --git a/n b/n\nnew file mode 100644\n--- /dev/null\n+++ b/n\n@@ -0,0 +1 @@\n+--- dashes")
+        XCTAssertEqual(f.map(\.name), ["x.js", "n"])
+        XCTAssertEqual([f[0].added, f[0].removed, f[1].added], [2, 1, 1])
+        XCTAssertEqual(f[0].lines.map(\.new), [nil, 10, nil, 11, 12, 13])
+        XCTAssertEqual(f[0].lines[2].old, 11)
+        XCTAssertEqual(f[1].lines.last?.text, "--- dashes")
+    }
+
+    func testLocalModelNeedsRoom() {
+        XCTAssertNotNil(LocalModel.noRoom(8)); XCTAssertNil(LocalModel.noRoom(16))
+        XCTAssertEqual(Ollama.pullStep("{\"status\":\"pulling x\",\"total\":200,\"completed\":50}"), .init(status: "pulling x", share: 0.25))
+        XCTAssertEqual(Ollama.pullStep("{\"error\":\"no such model\"}")?.error, "no such model")
+        XCTAssertTrue(Ollama(host: "http://localhost:11434/", model: "").onThisMac)
+        XCTAssertFalse(Ollama(host: "http://mini.local:11434", model: "").onThisMac)
+    }
+
+    func testIssueText() {
+        let b = Prose.parse("## Steps\n1. Open it\n- [ ] look\n- [x] done\n\nTwo\nlines\n```js\nlet a\n```\n![x](https://github.com/user-attachments/assets/1)\n![y](https://evil.example/t.png)")
+        XCTAssertEqual(b, [.heading("Steps"), .item("1.", "Open it"), .item("\u{2610}", "look"), .item("\u{2611}", "done"), .text("Two\nlines"), .code("let a"),
+                           .picture(URL(string: "https://github.com/user-attachments/assets/1")!), .text("![y](https://evil.example/t.png)")])
+    }
+
     func testTitles() {
         XCTAssertEqual(Fixer.title(issue(1, "(Note \"Elah\") Better icons")), "Fix: Better icons")
         XCTAssertEqual(Fixer.title(issue(1, "[tripwire] CI failing: Tests #5")), "Fix: CI: Tests #5")

@@ -3,17 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Tripwire. Know when an API breaks your code.</title>
-<meta name="description" content="Tripwire watches the APIs you depend on and your own CI. When a vendor ships a breaking change, it finds your calls and opens an issue. When CI goes red, it opens a PR with the fix.">
-<meta name="theme-color" content="#fdfdfd" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#110a0b" media="(prefers-color-scheme: dark)">
+<title>Tripwire. Your open issues, fixed.</title>
+<meta name="description" content="Tripwire reads every open issue on your GitHub account, fixes the ones code can settle, and opens a pull request for each. Free with a model on your own Mac, or use Claude Code or Codex.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
 <link rel="canonical" href="https://tripwire.jaybulb.com/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Tripwire">
-<meta property="og:title" content="Tripwire. Know when an API breaks your code.">
-<meta property="og:description" content="Watches vendor APIs and your CI. Names the files that broke, or opens the fix.">
+<meta property="og:title" content="Tripwire. Your open issues, fixed.">
+<meta property="og:description" content="Sorts the issues on your GitHub account and opens a pull request for every one code can settle.">
 <meta property="og:url" content="https://tripwire.jaybulb.com/">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="tokens.css">
@@ -25,38 +25,73 @@
 <header class="nav" aria-label="Site">
   <nav class="nav-links" aria-label="Main">
     <a href="#features">Features</a>
-    <a href="#ci">CI</a>
+    <a href="#watch">Watcher</a>
   </nav>
   <a class="nav-brand" href="#top" aria-label="Tripwire home"><img src="icon.svg" alt="" width="28" height="28"><span>Tripwire</span></a>
   <div class="nav-end">
-    <a class="nav-get" href="https://github.com/nulljosh/tripwire/blob/main/DOCS.md">Docs</a>
-    <a class="btn btn-solid" href="https://github.com/nulljosh/tripwire">GitHub</a>
+    <a class="nav-get" href="https://github.com/nulljosh/tripwire">GitHub</a>
+    <a class="btn btn-solid" href="https://github.com/nulljosh/tripwire/releases/latest/download/Tripwire.dmg">Download</a>
   </div>
 </header>
 
 <main id="top">
 <section class="hero" id="hero">
   <div class="wrap center hero-copy">
-    <p class="label">CI and API watcher</p>
-    <h1>CI goes red, you get the fix.</h1>
-    <p class="lead">An API breaks, you get the files. That is Tripwire.</p>
+    <p class="label">For GitHub</p>
+    <h1>Your open issues, fixed.</h1>
+    <p class="lead">Tripwire reads every issue on your account, fixes the ones code can settle, and opens a pull request for each.</p>
     <div class="cta">
-      <a class="btn btn-solid" href="https://github.com/nulljosh/tripwire">Get it on GitHub</a>
+      <a class="btn btn-solid" href="https://github.com/nulljosh/tripwire/releases/latest/download/Tripwire.dmg">Download for Mac</a>
       <a class="btn btn-ghost" href="#features">See what it does</a>
     </div>
-    <p class="fine">One Cloudflare Worker. Free. MIT.</p>
+    <p class="fine">Free. macOS 13 or later. MIT.</p>
   </div>
 
   <div class="demo-wrap reveal" id="demo">
     <div class="stage">
       <div class="wall" aria-hidden="true"></div>
-      <div class="issue" role="img" aria-label="An example issue tripwire opens when Stripe removes an endpoint you call">
+      <picture>
+        <source srcset="app-dark.jpg" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="app-light.jpg" width="1160" height="740" alt="Tripwire on a Mac: a list of issues sorted into piles, and the diff of a finished fix waiting for a yes">
+      </picture>
+    </div>
+    <p class="demo-hint">A finished fix, waiting for your yes.</p>
+  </div>
+</section>
+
+<section class="band" id="features">
+  <div class="band-head">
+    <div class="band-copy reveal">
+      <p class="label">How it works</p>
+      <h2>Press Sweep. Read the diffs.</h2>
+      <p>One project, or every project you have. Most of that list is ten-minute fixes nobody gets to.</p>
+    </div>
+  </div>
+  <div class="cells">
+    <article class="cell reveal"><p class="label">Sort</p><h3>Yours, or code's</h3><p>An issue that needs an account, a screenshot or a decision goes in its own pile, with the reason.</p></article>
+    <article class="cell reveal"><p class="label">Fix</p><h3>A fresh clone each time</h3><p>It finds the files, makes the smallest change that settles the issue, and says how to check it.</p></article>
+    <article class="cell reveal"><p class="label">Merge</p><h3>Only when you say so</h3><p>It watches the checks and shows a Merge button when they pass. Merging closes the issue.</p></article>
+    <article class="cell reveal"><p class="label">Free</p><h3>Runs on your Mac</h3><p>Samantha is a local model, installed from Settings. No account, no key, nothing leaves your machine but the pull request.</p></article>
+    <article class="cell reveal"><p class="label">Or bigger</p><h3>Claude Code and Codex</h3><p>Already pay for one? Tripwire uses the plan you have.</p></article>
+    <article class="cell reveal"><p class="label">Careful</p><h3>It stays in its lane</h3><p>Fixes that touch CI or keys are refused. Issues written by strangers are never swept.</p></article>
+  </div>
+</section>
+
+<section class="sec" id="watch">
+  <div class="wrap center">
+    <div class="reveal">
+      <p class="label">The watcher</p>
+      <h2>It files issues too</h2>
+      <p class="body">A small Cloudflare Worker checks every hour. When CI goes red it opens an issue and tries a fix. When an API you use drops an endpoint, it names the files that call it.</p>
+    </div>
+    <div class="stage term-stage reveal">
+      <div class="wall" aria-hidden="true"></div>
+      <div class="issue" role="img" aria-label="An example issue Tripwire opens when Stripe removes an endpoint you call">
         <div class="issue-head">
           <p class="issue-title">Stripe removed <code>POST /v1/charges</code>, you call it in 3 files</p>
-          <div class="issue-meta"><span class="issue-open">Open</span> tripwire[bot] opened this issue &middot; <code>breaking-api</code></div>
+          <div class="issue-meta"><span class="issue-open">Open</span> tripwire opened this issue</div>
         </div>
         <div class="issue-body">
-          <p>Stripe's OpenAPI spec changed since the last run. This endpoint is gone:</p>
 <pre><span class="rm">- POST /v1/charges</span>
 <span class="rm">- charges.customer_id</span>
 <span class="add">+ charges.customer</span></pre>
@@ -65,74 +100,31 @@
         </div>
       </div>
     </div>
-    <p class="demo-hint">An example of the issue it files.</p>
-  </div>
-</section>
-
-<section class="band" id="features">
-  <div class="band-head">
-    <div class="band-copy reveal">
-      <p class="label">The gap</p>
-      <h2>Changelogs exist. Nobody reads them.</h2>
-      <p>Stripe renames a field. A vendor kills an endpoint. You find out when prod 500s at 2am.</p>
-    </div>
-  </div>
-  <div class="cells">
-    <article class="cell reveal"><p class="label">Watch</p><h3>Every spec, every hour</h3><p>A cron pulls each vendor's OpenAPI spec and keeps the last one.</p></article>
-    <article class="cell reveal"><p class="label">Diff</p><h3>What actually broke</h3><p>Removed endpoints, dropped params, new required fields. New endpoints are noted, not flagged.</p></article>
-    <article class="cell reveal"><p class="label">Find</p><h3>Your calls, by file</h3><p>It searches your repo for the calls that just went away and opens one issue with the list.</p></article>
-    <article class="cell reveal" id="ci"><p class="label">CI</p><h3>Red builds, watched</h3><p>One issue per failing workflow on every repo. Closed when the run goes green.</p></article>
-    <article class="cell reveal"><p class="label">Fix</p><h3>A PR with the fix</h3><p>Claude Code reads the failing log, fixes the root cause, re-runs the step and opens the PR.</p></article>
-    <article class="cell reveal"><p class="label">Honest</p><h3>Says when it can't</h3><p>Outages, missing secrets and Mac-only builds get a note on the issue, not a guess.</p></article>
-  </div>
-</section>
-
-<section class="sec" id="why">
-  <div class="wrap center">
-    <div class="reveal">
-      <p class="label">Why not a status page</p>
-      <h2>A knock on your door</h2>
-      <p class="body">A status page tells everyone the same thing. Tripwire tells you what broke in your code. A weather report, versus someone at your door with an umbrella.</p>
-    </div>
-    <div class="stage term-stage reveal">
-      <div class="wall" aria-hidden="true"></div>
-      <figure class="term" aria-label="How tripwire is set up">
-<pre><span class="dim">watches.json</span>   { name, spec, repo }
-<span class="dim">GET  /api</span>      last run
-<span class="dim">POST /api/run</span>  x-key: $RUN_KEY
-<span class="dim">cron</span>           every hour</pre>
-        <figcaption>The whole setup. One file of watches.</figcaption>
-      </figure>
-    </div>
-    <div class="prods">
-      <article class="prod reveal"><p class="label">Worker</p><h3>API drift</h3><p>Diffs vendor specs and files the issue.</p><a href="https://github.com/nulljosh/tripwire/blob/main/worker.js">worker.js &rarr;</a></article>
-      <article class="prod reveal"><p class="label">Actions</p><h3>CI fixer</h3><p>Claude Code in a throwaway checkout.</p><a href="https://github.com/nulljosh/tripwire/blob/main/.github/workflows/fix.yml">fix.yml &rarr;</a></article>
-      <article class="prod reveal"><p class="label">Docs</p><h3>Set it up</h3><p>Watches, secrets and testing.</p><a href="https://github.com/nulljosh/tripwire/blob/main/DOCS.md">DOCS.md &rarr;</a></article>
-    </div>
+    <p class="demo-hint">An example of the issue it files. <a href="https://github.com/nulljosh/tripwire/blob/main/DOCS.md">Set up the watcher</a></p>
   </div>
 </section>
 
 <section class="sec plats" id="get">
   <div class="wrap center">
     <p class="label reveal">Get it</p>
-    <h2 class="reveal">On your repos</h2>
-    <p class="body reveal">Add your watches, deploy the Worker, and it starts on the next hour.</p>
+    <h2 class="reveal">Clear the list</h2>
+    <p class="body reveal">Sign in once with GitHub's own command line tool and your issues are there.</p>
     <div class="plat-row">
-      <div class="reveal"><small>Cloudflare Workers</small><b>Free</b><p>One Worker, one cron, one KV namespace.</p><a class="btn btn-solid" href="https://github.com/nulljosh/tripwire">Get it on GitHub</a></div>
+      <div class="reveal"><small>Mac</small><b>Free</b><p>macOS 13 or later, Intel and Apple silicon.</p><a class="btn btn-solid" href="https://github.com/nulljosh/tripwire/releases/latest/download/Tripwire.dmg">Download for Mac</a></div>
     </div>
   </div>
 </section>
 
-<section class="faq" id="faq"><style>.faq{max-width:720px;margin:0 auto;padding:64px 20px}.faq h2{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 20px}.faq details{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding:16px 0}.faq details:last-child{border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}.faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";opacity:.6}.faq details[open] summary::after{content:"\2212"}.faq p{margin:12px 0 0;opacity:.75;line-height:1.5}</style><h2>FAQ</h2><details><summary>What does Tripwire watch?</summary><p>The APIs you depend on, and your own CI.</p></details><details><summary>What happens when a vendor breaks something?</summary><p>It finds your calls to the changed API and opens an issue.</p></details><details><summary>What happens when CI goes red?</summary><p>It opens a PR with the fix.</p></details><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "What does Tripwire watch?", "acceptedAnswer": {"@type": "Answer", "text": "The APIs you depend on, and your own CI."}}, {"@type": "Question", "name": "What happens when a vendor breaks something?", "acceptedAnswer": {"@type": "Answer", "text": "It finds your calls to the changed API and opens an issue."}}, {"@type": "Question", "name": "What happens when CI goes red?", "acceptedAnswer": {"@type": "Answer", "text": "It opens a PR with the fix."}}]}</script></section>
+<section class="faq" id="faq"><style>.faq{max-width:720px;margin:0 auto;padding:64px 20px}.faq h2{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 20px}.faq details{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding:16px 0}.faq details:last-child{border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}.faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";opacity:.6}.faq details[open] summary::after{content:"\2212"}.faq p{margin:12px 0 0;opacity:.75;line-height:1.5}</style><h2>FAQ</h2><details><summary>Is it free?</summary><p>Yes. The default is Samantha, a model that runs on your own Mac. It needs 16 GB of memory. Claude Code and Codex work too, on the plan you already have.</p></details><details><summary>Will it merge things by itself?</summary><p>No. It opens pull requests. You press Merge.</p></details><details><summary>What can the model see?</summary><p>A fresh copy of the one repo it is fixing. With Samantha and Claude Code it has no shell, and it never sees your GitHub token.</p></details><details><summary>What does it do with an issue it cannot fix?</summary><p>It leaves it open and tells you why, in the app. It does not comment on your repo.</p></details><details><summary>Is there an iPhone app?</summary><p>One is built, and it is not on the App Store yet. It shows the same list and merges the same pull requests.</p></details><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The default is Samantha, a model that runs on your own Mac. It needs 16 GB of memory. Claude Code and Codex work too, on the plan you already have."}}, {"@type": "Question", "name": "Will it merge things by itself?", "acceptedAnswer": {"@type": "Answer", "text": "No. It opens pull requests. You press Merge."}}, {"@type": "Question", "name": "What can the model see?", "acceptedAnswer": {"@type": "Answer", "text": "A fresh copy of the one repo it is fixing. With Samantha and Claude Code it has no shell, and it never sees your GitHub token."}}, {"@type": "Question", "name": "What does it do with an issue it cannot fix?", "acceptedAnswer": {"@type": "Answer", "text": "It leaves it open and tells you why, in the app. It does not comment on your repo."}}, {"@type": "Question", "name": "Is there an iPhone app?", "acceptedAnswer": {"@type": "Answer", "text": "One is built, and it is not on the App Store yet. It shows the same list and merges the same pull requests."}}]}</script></section>
 </main>
 
 <footer class="foot" id="footer">
   <div class="foot-top">
-    <div class="foot-brand"><img src="icon.svg" alt="" width="40" height="40"><b>Tripwire</b><p>Know when an API breaks your code.</p></div>
+    <div class="foot-brand"><img src="icon.svg" alt="" width="40" height="40"><b>Tripwire</b><p>Your open issues, fixed.</p></div>
     <nav class="foot-cols" aria-label="Footer">
-      <div><p class="label">Tripwire</p><a href="#features">Features</a><a href="#ci">CI</a><a href="#why">Why</a><a href="https://github.com/nulljosh/tripwire/blob/main/watches.json">Watched APIs</a><a href="brand">Brand kit</a></div>
+      <div><p class="label">Tripwire</p><a href="#features">Features</a><a href="#watch">Watcher</a><a href="#faq">FAQ</a><a href="https://github.com/nulljosh/tripwire/blob/main/watches.json">Watched APIs</a><a href="brand">Brand kit</a></div>
       <div><p class="label">Source</p><a href="https://github.com/nulljosh/tripwire">GitHub</a><a href="https://github.com/nulljosh/tripwire/blob/main/DOCS.md">Docs</a><a href="https://github.com/nulljosh/tripwire/blob/main/WHITEPAPER.md">Whitepaper</a><a href="https://github.com/nulljosh/tripwire/blob/main/SECURITY.md">Security</a><a href="https://github.com/nulljosh/tripwire/blob/main/PRIVACY.md">Privacy</a></div>
-      <div><p class="label">More</p><a href="mailto:trommatic@icloud.com?subject=Tripwire">Feedback</a><a href="https://jaybulb.com">More apps</a><a href="#top">Back to top</a></div>
+      <div><p class="label">More</p><a href="mailto:info@jaybulb.com?subject=Tripwire">Feedback</a><a href="https://jaybulb.com">More apps</a><a href="#top">Back to top</a></div>
     </nav>
   </div>
   <p class="legal">&copy; 2026 Joshua Trommel &middot; MIT License</p>

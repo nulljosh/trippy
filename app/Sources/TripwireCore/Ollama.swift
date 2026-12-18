@@ -4,8 +4,12 @@ import Foundation
 /// A local model has no tools of its own, so Tripwire does the legwork: it picks the files the issue is about,
 /// hands them over, and applies the edits the model writes back.
 public struct Ollama: Sendable {
-    public let host: String, model: String
-    public init(host: String, model: String) { self.host = host; self.model = model }
+    public static let home = "http://localhost:11434"
+    public let host: String, model: String, context: Int
+    public init(host: String, model: String, context: Int = 16384) {
+        self.host = host.hasSuffix("/") ? String(host.dropLast()) : host; self.model = model; self.context = context
+    }
+    public var onThisMac: Bool { ["localhost", "127.0.0.1", "::1", "[::1]"].contains(URL(string: host)?.host ?? "") }
 
     public func models() async -> [String]? {
         struct R: Decodable { struct M: Decodable { let name: String }; let models: [M] }
@@ -18,7 +22,7 @@ public struct Ollama: Sendable {
         var r = URLRequest(url: u, timeoutInterval: 20 * 60)
         r.httpMethod = "POST"
         let turns: [[String: String]] = messages.map { ["role": $0.role, "content": $0.text] }
-        let options: [String: Any] = ["temperature": 0.2, "num_ctx": 16384]
+        let options: [String: Any] = ["temperature": 0.2, "num_ctx": context]
         let body: [String: Any] = ["model": model, "stream": false, "messages": turns, "options": options]
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
         let d: Data, res: URLResponse
@@ -44,7 +48,8 @@ public struct Ollama: Sendable {
 
     func fix(_ prompt: String, in dir: String, log: @Sendable (String) -> Void) async throws -> String {
         let tracked = try await Shell.must("git", ["ls-files"], in: dir).split(separator: "\n").map(String.init)
-        let files = FilePicker.pick(prompt, files: tracked, in: dir)
+        // About 3 characters a token, with room left to answer. What the prompt already takes comes off the top.
+        let files = FilePicker.pick(prompt, files: tracked, in: dir, budget: max(3000, (context - 4400) * 3 - prompt.count - Self.format.count))
         log("Handing over \(files.count) files: " + files.joined(separator: ", "))
         let code = files.compactMap { f in (try? String(contentsOfFile: dir + "/" + f, encoding: .utf8)).map { "FILE: \(f)\n```\n\($0)\n```" } }.joined(separator: "\n\n")
         var messages: [(role: String, text: String)] = [("user", "\(prompt)\n\n\(Self.format)\n\nThe files most likely to matter:\n\n\(code)")]

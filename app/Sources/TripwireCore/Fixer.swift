@@ -43,18 +43,62 @@ public struct Fixer: Sendable {
         log("Cloning \(issue.repo)")
         try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
 
-        log("\(engine.label) is on it")
-        let answer = try await engine.fix(Brief.fix(issue, comments: try await github.comments(issue), log: failing), in: dir, log: log)
-        let (summary, person) = Brief.read(answer)
+        let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
 
+        log("\(engine.label) is on it")
+        let answer = try await engine.fix(Brief.fix(issue, comments: try await github.comments(issue), log: failing, room: engine.room), in: dir, log: log)
+        let out = try await Self.collect(dir, answer, base: base)
+        if case .ready = out { keep = true }
+        return out
+    }
+
+    /// Same checkout, same issue, with what a person said was wrong. Unless the new try is a good one, the checkout goes back to the old fix.
+    public func again(_ patch: Patch, for issue: Issue, note: String, log: @escaping @Sendable (String) -> Void) async throws -> Outcome {
+        guard let base = patch.base, let tree = patch.tree else { throw Trouble("This fix was made by an older Tripwire. Throw it away and press Fix.") }
+        try await Self.restore(patch.dir, tree)   // a try cut short last time may have left files behind
+        log("\(engine.label) is trying again")
+        do {
+            let answer = try await engine.fix(Brief.again(issue, diff: patch.diff, summary: patch.summary, note: note, room: engine.room), in: patch.dir, log: log)
+            let out = try await Self.collect(patch.dir, answer, base: base, before: tree)
+            if case .person = out { try await Self.restore(patch.dir, tree) }
+            return out
+        } catch { try? await Self.restore(patch.dir, tree); throw error }
+    }
+
+    /// Puts the checkout back exactly as it was. Detached, because it must finish even when the person pressed Stop.
+    static func restore(_ dir: String, _ tree: String) async throws {
+        try await Task.detached {
+            try await Shell.must("git", ["add", "-A"], in: dir)
+            try await Shell.must("git", ["read-tree", "--reset", "-u", tree], in: dir)
+        }.value
+    }
+
+    /// Every path the fix touches. Renames are split, so moving a workflow still shows the workflow.
+    static func files(_ dir: String, _ base: String, _ tree: String) async throws -> [String] {
+        try await Shell.must("git", ["-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", base, tree], in: dir).split(separator: "\n").map(String.init)
+    }
+
+    /// Reads what the engine left in the checkout and decides what it amounts to.
+    static func collect(_ dir: String, _ answer: String, base: String, before: String? = nil) async throws -> Outcome {
+        let (summary, person) = Brief.read(answer)
         try await Shell.must("git", ["add", "-A"], in: dir)
-        let files = try await Shell.must("git", ["-c", "core.quotepath=off", "diff", "--cached", "--name-only"], in: dir).split(separator: "\n").map(String.init)
-        if files.isEmpty { return .person(person ?? (summary.isEmpty ? "The model changed nothing." : String(summary.suffix(300)))) }
+        let tree = try await Shell.must("git", ["write-tree"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        let files = try await files(dir, base, tree)
+        if files.isEmpty || tree == before { return .person(person ?? (summary.isEmpty ? "The model changed nothing." : String(summary.suffix(300)))) }
         if let person { return .person(person) }  // it changed something and still says it is not settled
-        if let no = Self.refuse(files) { return .person(no) }
-        let diff = try await Shell.must("git", ["diff", "--cached", "--no-color", "--no-ext-diff"], in: dir)
-        keep = true
-        return .ready(Patch(dir: dir, files: files, diff: String(diff.prefix(200_000)), summary: summary))
+        if let no = refuse(files) { return .person(no) }
+        let diff = try await Shell.must("git", ["diff", "--no-color", "--no-ext-diff", base, tree], in: dir)
+        return .ready(Patch(dir: dir, files: files, diff: String(diff.prefix(200_000)), summary: summary, base: base, tree: tree))
+    }
+
+    /// A commit of exactly the files the person was shown, whatever the checkout looks like now.
+    static func commit(_ patch: Patch, message: String, me: GitHub.User) async throws -> String {
+        guard let base = patch.base, let tree = patch.tree else { throw Trouble("This fix was made by an older Tripwire. Throw it away and press Fix.") }
+        let files = try await files(patch.dir, base, tree)
+        guard !files.isEmpty else { throw Trouble("There is nothing in this fix to send.") }
+        if let no = refuse(files) { throw Trouble(no) }
+        let who = ["-c", "user.name=\(me.login)", "-c", "user.email=\(me.id)+\(me.login)@users.noreply.github.com"]
+        return try await Shell.must("git", who + ["commit-tree", tree, "-p", base, "-m", message], in: patch.dir).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     public func open(_ patch: Patch, for issue: Issue) async throws -> URL {
@@ -62,12 +106,9 @@ public struct Fixer: Sendable {
         // A branch with this name may be left from a pull request someone closed. Never push over it.
         let stamp = String(Int(Date().timeIntervalSince1970), radix: 36)
         let branch = "tripwire/issue-\(issue.number)-\(stamp)"
-        let who = ["-c", "user.name=\(me.login)", "-c", "user.email=\(me.id)+\(me.login)@users.noreply.github.com", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false"]
         let title = Self.title(issue)
-        if try await Shell.run("git", ["diff", "--cached", "--quiet"], in: patch.dir).code != 0 {  // already committed if an earlier push failed
-            try await Shell.must("git", who + ["commit", "--quiet", "-m", "\(title) (#\(issue.number))"], in: patch.dir)
-        }
-        try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "HEAD:refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
+        let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
+        try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
         let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(engine.label) through [Tripwire](https://tripwire.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)

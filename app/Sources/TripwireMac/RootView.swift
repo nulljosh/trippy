@@ -1,48 +1,124 @@
 import SwiftUI
+import UserNotifications
 import TripwireCore
+
+/// What the list shows: everything, one pile across every project, or one project.
+enum Filter: Hashable {
+    case all, look, pulls, person, repo(String)
+    var repo: String? { if case .repo(let r) = self { return r }; return nil }
+    var title: String {
+        switch self {
+        case .all: "All issues"
+        case .look: "To look at"
+        case .pulls: "Pull requests"
+        case .person: "Needs you"
+        case .repo(let r): String(r.split(separator: "/").last ?? "")
+        }
+    }
+    @MainActor func issues(_ b: Board) -> [Issue] {
+        switch self {
+        case .all: b.issues
+        case .look: b.issues.filter { b.stage($0) == .ready }
+        case .pulls: b.issues.filter { b.stage($0) == .pr }
+        case .person: b.issues.filter { [.person, .failed].contains(b.stage($0)) }
+        case .repo(let r): b.issues(in: r)
+        }
+    }
+}
 
 struct RootView: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
     @Binding var showSweep: Bool
-    @State var repo: String?
+    @Binding var showNew: Bool
+    @State var filter = Filter.all
     @State var picked: String?
+    @State private var query = ""
+    @State private var keys: Any?
+    @State private var window: NSWindow?
+
+    /// The list in the order it is drawn, so the arrow keys move the way the eye does.
+    var sections: [(String, [Issue])] {
+        let all = filter.issues(board)
+        let shown = query.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query) || "#\($0.number)" == query }
+        let byStage = Dictionary(grouping: shown) { board.stage($0) }
+        return IssueList.order.compactMap { name, stages in
+            let part = stages.flatMap { byStage[$0] ?? [] }
+            return part.isEmpty ? nil : (name, part)
+        }
+    }
 
     var body: some View {
+        let sections = sections
         HStack(spacing: 0) {
-            Sidebar(board: board, prefs: prefs, repo: $repo).frame(width: 216)
+            Sidebar(board: board, prefs: prefs, filter: $filter).frame(width: 216)
             Rectangle().fill(Look.line).frame(width: 1)
-            IssueList(board: board, repo: repo, picked: $picked, showSweep: $showSweep).frame(width: 380)
+            IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep).frame(width: 380)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
-                else { Empty(board: board) }
+                else { Nothing(board: board) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
         .ignoresSafeArea(edges: .top)
-        .sheet(isPresented: $showSweep) { SweepSheet(board: board, prefs: prefs, repo: repo) { showSweep = false } }
+        .sheet(isPresented: $showSweep) { SweepSheet(board: board, prefs: prefs, repo: filter.repo) { showSweep = false } }
+        .sheet(isPresented: $showNew) { NewIssue(board: board, repo: filter.repo) { i in showNew = false; if let i { picked = i.id } }.frame(width: 480) }
+        .overlay { if board.session == .out { SignInPage(board: board) } }
+        .background(WindowFinder(window: $window))
+        .onAppear { listen() }
+        .onDisappear { if let keys { NSEvent.removeMonitor(keys) }; keys = nil }
+        .onChange(of: board.mergeable) { n in NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil }
+        .onChange(of: board.sweeping) { s in if s == nil { NSApp.requestUserAttention(.informationalRequest); Notes.say("Sweep finished", board.trouble ?? board.progress) } }
         .task(id: "checks") {  // open pull requests change on GitHub while the window just sits there
             while !Task.isCancelled { try? await Task.sleep(nanoseconds: 90_000_000_000); await board.checkPulls() }
         }
     }
+
+    /// Up, down, j and k move through the list, unless something is being typed.
+    func listen() {
+        guard keys == nil else { return }
+        keys = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { e in
+            guard let window, e.window === window, board.session != .out, !(window.firstResponder is NSText), e.window?.attachedSheet == nil,
+                  e.modifierFlags.intersection([.command, .option, .control]).isEmpty else { return e }
+            switch (e.keyCode, e.charactersIgnoringModifiers) {
+            case (125, _), (_, "j"): move(1); return nil
+            case (126, _), (_, "k"): move(-1); return nil
+            default: return e
+            }
+        }
+    }
+    func move(_ by: Int) {
+        let ids = sections.flatMap(\.1).map(\.id)
+        guard !ids.isEmpty else { return }
+        guard let at = ids.firstIndex(where: { $0 == picked }) else { picked = by > 0 ? ids.first : ids.last; return }
+        picked = ids[min(max(at + by, 0), ids.count - 1)]
+    }
+}
+
+/// Finds the window this view is in, so keys pressed in Settings are left alone.
+struct WindowFinder: NSViewRepresentable {
+    @Binding var window: NSWindow?
+    func makeNSView(context: Context) -> NSView { let v = NSView(); DispatchQueue.main.async { window = v.window }; return v }
+    func updateNSView(_ v: NSView, context: Context) { if window !== v.window { DispatchQueue.main.async { window = v.window } } }
 }
 
 struct Sidebar: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
-    @Binding var repo: String?
+    @Binding var filter: Filter
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(height: 44)  // the window buttons
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    row("All projects", count: board.issues.count, icon: "tray.full", key: nil)
+                    row(.all, icon: "smallcircle.filled.circle", Look.live)
+                    row(.look, icon: "eye", Look.accent)
+                    row(.pulls, icon: "arrow.triangle.pull", Look.live)
+                    row(.person, icon: "person", Look.wait)
                     Text("Projects").font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 4)
-                    ForEach(board.repos, id: \.repo) { r in
-                        row(String(r.repo.split(separator: "/").last ?? ""), count: r.count, icon: nil, key: r.repo)
-                    }
+                    ForEach(board.repos, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count) }
                 }.padding(.horizontal, 8).padding(.bottom, 8)
             }
             Rectangle().fill(Look.line).frame(height: 1)
@@ -51,7 +127,7 @@ struct Sidebar: View {
                     Image(systemName: "gearshape").foregroundColor(Look.sub)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(prefs.engineLabel).font(.callout.weight(.medium)).lineLimit(1)
-                        Text(board.me.map { "Signed in as \($0.login)" } ?? "Not signed in").font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                        Text(board.me.map { "Signed in as \($0.login)" } ?? (board.session == .offline ? "Offline" : "Signing in")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }.padding(12).contentShape(Rectangle())
@@ -59,16 +135,17 @@ struct Sidebar: View {
         }.background(Look.surface)
     }
 
-    func row(_ name: String, count: Int, icon: String?, key: String?) -> some View {
-        Button { repo = key } label: {
+    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil) -> some View {
+        let n = count ?? f.issues(board).count
+        return Button { filter = f } label: {
             HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).foregroundColor(Look.accent) }
-                Text(name).fontWeight(repo == key ? .semibold : .regular).lineLimit(1)
+                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) }
+                Text(f.title).fontWeight(filter == f ? .semibold : .regular).lineLimit(1)
                 Spacer(minLength: 4)
-                Text("\(count)").font(.caption.monospacedDigit()).foregroundColor(Look.sub)
+                if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
             }
             .padding(.horizontal, 10).frame(height: 28)
-            .background(repo == key ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(filter == f ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -81,38 +158,40 @@ func openSettings() {
 
 struct IssueList: View {
     @ObservedObject var board: Board
-    let repo: String?
+    @ObservedObject var prefs: Prefs
+    let filter: Filter
+    let sections: [(String, [Issue])]
     @Binding var picked: String?
+    @Binding var query: String
     @Binding var showSweep: Bool
-    @State private var query = ""
+    @FocusState private var searching: Bool
+    var repo: String? { filter.repo }
 
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open]), ("Did not work", [.failed]), ("Needs you", [.person])]
 
-    var shown: [Issue] {
-        let all = board.issues(in: repo)
-        return query.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query) }
-    }
-
     var body: some View {
-        let shown = shown, waiting = board.waiting(in: repo).count
+        let count = sections.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(repo.map { String($0.split(separator: "/").last ?? "") } ?? "All projects").font(.title2.weight(.bold)).lineLimit(1)
-                    Text("\(shown.count) open, \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
+                    Text(filter.title).font(.title2.weight(.bold)).lineLimit(1)
+                    Text("\(count) \(count == 1 ? "issue" : "issues"), \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
                 }
                 Spacer()
-                Button { Task { await board.load(); await board.checkPulls() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                Button { Task { await board.refresh() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.loading ? 0.3 : 1).disabled(board.loading).help("Refresh").accessibilityLabel("Refresh")
                 if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
-                else { Button("Sweep") { showSweep = true }.buttonStyle(RedButton()).disabled(waiting == 0).help("Work through every issue here") }
+                else { Button("Sweep") { showSweep = true }.buttonStyle(MainButton()).disabled(waiting == 0).help("Work through every issue here") }
             }.padding(.horizontal, 16).padding(.top, 20).padding(.bottom, 12)
 
             HStack(spacing: 6) {
                 Image(systemName: "magnifyingglass").foregroundColor(Look.sub)
-                TextField("Search issues", text: $query).textFieldStyle(.plain)
-            }.padding(.horizontal, 10).frame(height: 30).background(Look.surface, in: Capsule()).padding(.horizontal, 16).padding(.bottom, 12)
+                TextField("Search issues", text: $query).textFieldStyle(.plain).focused($searching)
+                if !query.isEmpty { Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundColor(Look.sub).accessibilityLabel("Clear") }
+            }.padding(.horizontal, 10).frame(height: 30).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(searching ? Look.accent : Look.line))
+            .background(Button("") { searching = true }.keyboardShortcut("f").opacity(0).accessibilityHidden(true))
+            .padding(.horizontal, 16).padding(.bottom, 12)
 
             if let t = board.trouble {
                 HStack(alignment: .top) {
@@ -129,18 +208,21 @@ struct IssueList: View {
                 }.padding(.horizontal, 16).padding(.bottom, 12)
             }
             Rectangle().fill(Look.line).frame(height: 1)
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Self.order, id: \.0) { name, stages in
-                        let part = shown.filter { stages.contains(board.stage($0)) }
-                        if !part.isEmpty {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(sections, id: \.0) { name, part in
                             Text("\(name)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
-                            ForEach(part) { i in row(i) }
+                            ForEach(part) { i in row(i).id(i.id) }
                         }
-                    }
-                }.padding(.horizontal, 8).padding(.bottom, 16)
+                    }.padding(.horizontal, 8).padding(.bottom, 16)
+                }
+                .onChange(of: picked) { p in if let p { withAnimation(.easeOut(duration: 0.15)) { scroll.scrollTo(p) } } }
             }
-            .overlay { if board.issues.isEmpty && board.loading { ProgressView("Reading your issues") } }
+            .overlay {
+                if board.issues.isEmpty && board.loading { ProgressView("Reading your issues") }
+                else if sections.isEmpty && !board.loading { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
+            }
         }
     }
 
@@ -154,11 +236,23 @@ struct IssueList: View {
                     Text(sub(i, r)).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)
+                if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
         }.buttonStyle(.plain)
+        .contextMenu {
+            if [.open, .person, .failed].contains(r.stage) {
+                // A stranger's words go to the model, so that one is only ever fixed from the page that shows them.
+                if i.trusted { Button("Fix") { picked = i.id; board.fixOne(i, engine: prefs.engine, openPR: prefs.openPRs) } } else { Button("Read Before Fixing") { picked = i.id } }
+            }
+            if r.stage == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } } }
+            if [.person, .failed].contains(r.stage) { Button("Put Back in To Do") { board.putBack(i) } }
+            Divider()
+            Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? i.url) }
+            Button("Copy Link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString((r.pr ?? i.url).absoluteString, forType: .string) }
+        }
     }
 
     func sub(_ i: Issue, _ r: Record) -> String {
@@ -171,7 +265,17 @@ struct IssueList: View {
     }
 }
 
-struct Empty: View {
+/// Notifications, asked for only when someone turns them on.
+enum Notes {
+    static func ask() { UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in } }
+    static func say(_ title: String, _ text: String) {
+        guard UserDefaults.standard.bool(forKey: "notify"), !NSApp.isActive, Bundle.main.bundleIdentifier != nil else { return }
+        let c = UNMutableNotificationContent(); c.title = title; c.body = text
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+}
+
+struct Nothing: View {
     @ObservedObject var board: Board
     var body: some View {
         VStack(spacing: 8) {
@@ -186,6 +290,7 @@ struct Detail: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
     let issue: Issue
+    @State private var note = ""
 
     var body: some View {
         let r = board.record(issue)
@@ -199,15 +304,16 @@ struct Detail: View {
                             StageMark(r.stage); Text(r.stage.words).fontWeight(.medium)
                             if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
                         }.font(.callout)
+                        if !issue.labels.isEmpty { Labels(issue.labels).padding(.top, 2) }
                     }
                     if !r.note.isEmpty { Text(r.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                     if let s = board.pulls[issue.id], r.stage == .pr {
                         Label(s.words, systemImage: s.checks == .failed || s.mergeable == "CONFLICTING" ? "xmark.circle.fill" : s.checks == .running ? "clock" : "checkmark.circle.fill")
-                            .foregroundColor(s.checks == .failed || s.mergeable == "CONFLICTING" ? Look.accent : s.checks == .running ? Look.wait : Look.live)
+                            .foregroundColor(s.checks == .failed || s.mergeable == "CONFLICTING" ? Look.bad : s.checks == .running ? Look.wait : Look.live)
                     }
                     if let p = r.patch {
-                        if !p.summary.isEmpty { Text(p.summary).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-                        DiffView(p.diff)
+                        if !p.summary.isEmpty { Prose(p.summary) }
+                        DiffView(p.diff, files: p.files)
                     }
                     if r.stage == .working, let l = board.logs[issue.id] {
                         VStack(alignment: .leading, spacing: 6) {
@@ -215,32 +321,40 @@ struct Detail: View {
                         }
                     }
                     if r.patch == nil || r.stage != .ready {
-                        if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Text(issue.body).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                        if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
                     }
-                    if !issue.trusted { Text("\(issue.author) cannot push to this repo, so a sweep skips this issue. Read it before you press Fix: its words go to the model.").font(.callout).foregroundColor(Look.accent) }
+                    if !issue.trusted { Text("\(issue.author) cannot push to this repo, so a sweep skips this issue. Read it before you press Fix: its words go to the model.").font(.callout).foregroundColor(Look.wait) }
                 }
                 .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24).padding(.top, 12)
             }
             Rectangle().fill(Look.line).frame(height: 1)
+            if r.stage == .ready, !board.busy.contains(issue.id) {
+                HStack(spacing: 8) {
+                    TextField("Not right? Say what to change and it will try again", text: $note).textFieldStyle(.plain).onSubmit(tryAgain)
+                    if !note.isEmpty { Button("Try Again", action: tryAgain).buttonStyle(QuietButton(height: 26)) }
+                }.padding(.horizontal, 12).frame(height: 38).overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Look.line)).padding([.horizontal, .top], 12)
+            }
             HStack(spacing: 8) { actions(r) }.padding(12)
         }
     }
+
+    func tryAgain() { guard !note.isEmpty else { return }; board.again(issue, note: note, engine: prefs.engine); note = "" }
 
     @ViewBuilder func actions(_ r: Record) -> some View {
         Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? issue.url) }.buttonStyle(QuietButton())
         Spacer()
         switch r.stage {
         case .ready:
-            Button("Throw Away") { board.discard(issue) }.buttonStyle(QuietButton())
-            Button("Open Pull Request") { Task { await board.openPR(issue, engine: prefs.engine) } }.buttonStyle(RedButton())
+            Button("Throw Away") { board.discard(issue) }.buttonStyle(QuietButton()).disabled(board.busy.contains(issue.id))
+            Button(board.busy.contains(issue.id) ? "Opening" : "Open Pull Request") { Task { await board.openPR(issue, engine: prefs.engine) } }.buttonStyle(MainButton()).disabled(board.busy.contains(issue.id))
         case .pr:
-            Button("Merge") { Task { await board.merge(issue) } }.buttonStyle(RedButton()).disabled(board.pulls[issue.id]?.canMerge != true)
+            Button("Merge") { Task { await board.merge(issue) } }.buttonStyle(MainButton()).disabled(board.pulls[issue.id]?.canMerge != true)
                 .help("Squash and merge, which closes the issue")
         case .working, .queued: Button("Stop") { board.stop() }.buttonStyle(QuietButton())
         case .merged: EmptyView()
         case .open, .person, .failed:
-            Button(r.stage == .open ? "Fix" : "Try It Anyway") { board.fixOne(issue, engine: prefs.engine, openPR: prefs.openPRs) }.buttonStyle(RedButton())
+            Button(r.stage == .open ? "Fix" : "Try It Anyway") { board.fixOne(issue, engine: prefs.engine, openPR: prefs.openPRs) }.buttonStyle(MainButton())
         }
     }
 }
@@ -263,13 +377,14 @@ struct SweepSheet: View {
                 GridRow { Text("Stop after"); Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden().frame(width: 200) }
                 GridRow { Text("At once"); Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden().frame(width: 200) }
                 GridRow { Text("When a fix is ready"); Picker("", selection: $prefs.openPRs) { Text("Open the pull request").tag(true); Text("Show me first").tag(false) }.labelsHidden().frame(width: 200) }
+                GridRow { Text("Tell me when done"); Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
                 GridRow { Text("Written by"); Text(prefs.engineLabel).fontWeight(.medium) }
             }
-            Text("Each run uses your own Claude or Codex plan, or your own machine with Ollama. Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+            Text(prefs.kind == .ollama ? "Samantha runs on your own machine, so this costs nothing. Small models miss things: read each fix before you send it." : "Each fix uses your own \(prefs.kind.name) plan. Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
-                Button("Start") { board.start(.init(repo: repo, limit: limit, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine); close() }.buttonStyle(RedButton()).keyboardShortcut(.defaultAction)
+                Button("Start") { board.start(.init(repo: repo, limit: limit, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine); close() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             }
         }
         .padding(24).frame(width: 440).background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
@@ -278,39 +393,101 @@ struct SweepSheet: View {
 
 struct SettingsView: View {
     @ObservedObject var prefs: Prefs
+    @StateObject var setup = LocalSetup()
     @State private var claudeKey = ""
     @State private var codexKey = ""
-    @State private var models: [String] = []
-    @State private var state = ""
+    @State private var other = ""
+    @State private var state: String?
+    @State private var keyed: Set<String> = []   // which tools have an API key saved
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Picker("", selection: $prefs.kind) { ForEach(EngineKind.allCases) { Text($0.name).tag($0) } }.pickerStyle(.segmented).labelsHidden()
-            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
-                switch prefs.kind {
-                case .claude:
-                    GridRow { Text("Model"); Picker("", selection: $prefs.claudeModel) { ForEach(EngineKind.claude.models, id: \.self) { Text($0.capitalized).tag($0) } }.labelsHidden() }
-                    GridRow { Text("API key"); SecureField("Optional", text: $claudeKey).onSubmit { Keychain.write("claude", claudeKey) } }
-                case .codex:
-                    GridRow { Text("Model"); TextField("default", text: $prefs.codexModel) }
-                    GridRow { Text("API key"); SecureField("Optional", text: $codexKey).onSubmit { Keychain.write("codex", codexKey) } }
-                case .ollama:
-                    GridRow { Text("Address"); TextField("", text: $prefs.ollamaHost).onSubmit { Task { await check() } } }
-                    GridRow { Text("Model"); Picker("", selection: $prefs.ollamaModel) { if prefs.ollamaModel.isEmpty { Text("Pick one").tag("") }; ForEach(models, id: \.self) { Text($0).tag($0) } }.labelsHidden() }
-                }
-            }.textFieldStyle(.roundedBorder)
-            Text(prefs.kind == .ollama ? "Free and private, and slower. Small models get small issues right and big ones wrong, so use Show me first. The address can be another machine."
-                 : "Without a key Tripwire uses the \(prefs.kind.name) sign-in already on this Mac. Press Return to save a key; it is kept in your Keychain.")
-                .font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
-            Label(state.isEmpty ? "Ready" : state, systemImage: state.isEmpty ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundColor(state.isEmpty ? Look.live : Look.accent)
+        VStack(alignment: .leading, spacing: 16) {
+            Picker("", selection: $prefs.kind) { Text("Samantha (free)").tag(EngineKind.ollama); Text("Claude Code").tag(EngineKind.claude); Text("Codex").tag(EngineKind.codex) }.pickerStyle(.segmented).labelsHidden()
+            switch prefs.kind {
+            case .ollama: local
+            case .claude: cloud("claude", $claudeKey) { Picker("", selection: $prefs.claudeModel) { ForEach(EngineKind.claude.models, id: \.self) { Text($0.capitalized).tag($0) } }.labelsHidden() }
+            case .codex: cloud("codex", $codexKey) { TextField("default", text: $prefs.codexModel) }
+            }
+            if let state, setup.busy == nil {
+                Label(state.isEmpty ? "Ready" : state, systemImage: state.isEmpty ? "checkmark.circle.fill" : "info.circle.fill")
+                    .foregroundColor(state.isEmpty ? Look.live : Look.wait).fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .padding(24).frame(width: 440).background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
-        .task(id: prefs.kind) { await check() }
-        .onChange(of: prefs.ollamaModel) { _ in Task { await check() } }
+        .textFieldStyle(.roundedBorder)
+        .padding(24).frame(width: 480).background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
+        .onAppear { keyed = Set(["claude", "codex"].filter { Keychain.read($0) != nil }) }
+        .task(id: "\(prefs.kind)\(prefs.ollamaModel)\(prefs.ollamaHost)") { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { await check() } }
+    }
+
+    // MARK: free
+
+    @ViewBuilder var local: some View {
+        let mine = Ollama(host: prefs.ollamaHost, model: "").onThisMac, full = mine ? LocalModel.noRoom() : nil
+        Text("Runs on your own machine through Ollama. Free, private, and no account.").foregroundColor(Look.sub)
+        VStack(spacing: 0) {
+            ForEach(LocalModel.samantha) { m in
+                model(m.id, m.title, "\(m.detail) \(m.size).", blocked: full != nil || (mine && LocalModel.macMemory < m.memory))
+                Rectangle().fill(Look.line).frame(height: 1)
+            }
+            ForEach(setup.models.filter { id in !LocalModel.samantha.contains { $0.id == id } }, id: \.self) { id in
+                model(id, id, "Already on that machine.", blocked: false)
+                Rectangle().fill(Look.line).frame(height: 1)
+            }
+            HStack(spacing: 8) {
+                TextField("Any other model, like llama3.2 or hf.co/you/model", text: $other)
+                Button("Get") { get(other.trimmingCharacters(in: .whitespaces)); other = "" }.buttonStyle(QuietButton(height: 26)).disabled(other.isEmpty || setup.busy != nil || full != nil)
+            }.padding(12)
+        }
+        .background(Look.surface).clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Look.line))
+        if let b = setup.busy {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack { Text(b == "ollama" ? "Installing Ollama" : "Downloading \(LocalModel.named(b)?.title ?? b)"); Spacer(); Text("\(Int(setup.share * 100))%").monospacedDigit(); Button("Stop") { setup.stop() }.buttonStyle(.link) }
+                ProgressView(value: min(max(setup.share, 0), 1)).tint(Look.button)
+            }
+        }
+        if let t = setup.trouble { Text(t).foregroundColor(Look.bad).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+            GridRow { Text("Ollama address"); TextField("", text: $prefs.ollamaHost).onSubmit { if prefs.ollamaHost.isEmpty { prefs.ollamaHost = Ollama.home }; Task { await check() } } }
+            GridRow { Text("Reads at once"); Picker("", selection: $prefs.context) { Text("About 6 files").tag(8192); Text("About 10 files").tag(16384); Text("The most, needs 32 GB").tag(32768) }.labelsHidden() }
+        }
+    }
+
+    func model(_ id: String, _ title: String, _ detail: String, blocked: Bool) -> some View {
+        HStack(spacing: 12) {
+            Image(systemName: prefs.ollamaModel == id ? "largecircle.fill.circle" : "circle").foregroundColor(prefs.ollamaModel == id ? Look.accent : Look.sub)
+            VStack(alignment: .leading, spacing: 1) { Text(title).fontWeight(.medium).lineLimit(1); Text(detail).font(.caption).foregroundColor(Look.sub).lineLimit(1) }
+            Spacer(minLength: 0)
+            if setup.has(id) {
+                Menu { Button("Remove \(title)", role: .destructive) { Task { await setup.remove(id); await check() } } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
+            } else {
+                Button(setup.running ? "Get" : "Install") { get(id) }.buttonStyle(QuietButton(height: 26)).disabled(blocked || setup.busy != nil)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
+        .onTapGesture { prefs.ollamaModel = id }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(prefs.ollamaModel == id ? [.isSelected, .isButton] : .isButton)
+    }
+
+    func get(_ id: String) { setup.get(id, host: prefs.ollamaHost) { prefs.ollamaModel = id; Task { await check() } } }
+
+    // MARK: paid
+
+    func cloud<M: View>(_ name: String, _ key: Binding<String>, @ViewBuilder model: () -> M) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Uses the \(prefs.kind.name) sign-in already on this Mac. Add a key only if you would rather pay by use.").foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
+                GridRow { Text("Model"); model() }
+                GridRow { Text("API key"); HStack {
+                    if keyed.contains(name) { Text("Saved in your Keychain"); Spacer(); Button("Remove") { Keychain.write(name, ""); keyed.remove(name) } }
+                    else { SecureField("Optional, kept in your Keychain", text: key); Button("Save") { Keychain.write(name, key.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)); key.wrappedValue = ""; keyed.insert(name) }.disabled(key.wrappedValue.isEmpty) }
+                } }
+            }
+        }
     }
 
     func check() async {
-        if prefs.kind == .ollama { models = await Ollama(host: prefs.ollamaHost, model: "").models() ?? [] }
-        state = await prefs.engine.missing() ?? ""
+        state = await prefs.engine.missing() ?? ""   // this may start Ollama, so the list is read after it
+        if prefs.kind == .ollama { await setup.look(prefs.ollamaHost) }
     }
 }

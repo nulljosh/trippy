@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" style="border-radius:18px">
 
-![version](https://img.shields.io/badge/version-v1.1.0-b3122f) ![license](https://img.shields.io/badge/license-MIT-b3122f)
+![version](https://img.shields.io/badge/version-v1.2.0-1f883d) ![license](https://img.shields.io/badge/license-MIT-1f883d)
 
 You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
 
@@ -11,10 +11,10 @@ Tripwire reads every open issue on your GitHub account, sorts the ones code can 
 Open it and your issues are there, on the sign-in `gh` already has. Press **Sweep** on one project or on all of them.
 
 1. It sorts first. An issue that needs an account, a screenshot or a decision goes under Needs you, with the reason. It costs you nothing more.
-2. It clones the repo fresh, writes the fix, and shows you the diff or opens the pull request.
+2. It clones the repo fresh, writes the fix, and shows you the diff or opens the pull request. Not right? Say what to change and it tries again.
 3. It watches the checks. Green gets a Merge button, and merging closes the issue.
 
-**You pick who writes the fix:** Claude Code or Codex on the plan you already pay for, an API key, or any Ollama model on your own machine.
+**Free by default.** Samantha is a coding model that runs on your own Mac through Ollama, and Settings installs it. It needs 16 GB of memory. On a smaller Mac, point Tripwire at another machine running Ollama, or use Claude Code or Codex on the plan you already pay for. A bigger model fixes more.
 
 **It stays in its lane.** With Claude Code and Ollama, the model has no shell, cannot leave the checkout and never sees your GitHub token. Codex runs in its own sandbox. A fix that touches CI workflows or keys is refused. Issues written by strangers are never swept.
 

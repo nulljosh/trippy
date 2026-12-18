@@ -2,17 +2,19 @@ import Foundation
 import TripwireCore
 
 // tripwire-cli list [owner/repo]
-// tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold] [--engine claude|codex|ollama] [--model m] [--host url]
+// tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url]
 // tripwire-cli send|status|merge [owner/repo]
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
+// The free local model holds unless --open is given: it is small, so someone should look first.
 setvbuf(stdout, nil, _IOLBF, 0)
 var args = Array(CommandLine.arguments.dropFirst())
 func flag(_ n: String) -> Bool { if let i = args.firstIndex(of: n) { args.remove(at: i); return true }; return false }
 func value(_ n: String) -> String? { guard let i = args.firstIndex(of: n), i + 1 < args.count else { return nil }; let v = args[i + 1]; args.removeSubrange(i...(i + 1)); return v }
 
-let hold = flag("--hold"), limit = value("--limit").flatMap(Int.init) ?? .max, width = value("--width").flatMap(Int.init) ?? 1
-let kind = EngineKind(rawValue: value("--engine") ?? "claude") ?? .claude
-let engine = Engine(kind: kind, model: value("--model") ?? kind.models.first ?? "", host: value("--host") ?? "http://localhost:11434")
+let holdFlag = flag("--hold"), openFlag = flag("--open"), limit = value("--limit").flatMap(Int.init) ?? .max, width = value("--width").flatMap(Int.init) ?? 1
+let kind = EngineKind(rawValue: value("--engine") ?? "ollama") ?? .ollama
+let engine = Engine(kind: kind, model: value("--model") ?? kind.models.first ?? LocalModel.samantha[0].id, host: value("--host") ?? Ollama.home)
+let hold = holdFlag || (kind == .ollama && !openFlag)
 let command = args.first ?? "list", repo = args.dropFirst().first
 func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }
 

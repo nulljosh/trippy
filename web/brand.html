@@ -67,15 +67,15 @@ h2 { font-size: 56px; line-height: 56px; font-weight: 700; letter-spacing: -.035
       </div>
     </div>
     <div class="marks" style="margin-top: var(--sp-4)">
-      <div style="background:#fdfdfd"><b class="mark" style="background:#b3122f"></b></div>
-      <div style="background:#110a0b"><b class="mark" style="background:#f5f2f3"></b></div>
+      <div style="background:#ffffff"><b class="mark" style="background:#1f2328"></b></div>
+      <div style="background:#0d1117"><b class="mark" style="background:#f0f6fc"></b></div>
     </div>
   </section>
 
   <section>
     <h2>Colour</h2>
     <div class="swatches" id="swatches"></div>
-    <p class="foot" style="margin-top: var(--sp-3)">Each chip: light on the left, dark on the right. Red is the only colour Tripwire owns: the accent, the buttons, the frame and the full-bleed band. Green and red inside a diff mean added and removed, nothing else.</p>
+    <p class="foot" style="margin-top: var(--sp-3)">Each chip: light on the left, dark on the right. Cool greys carry the page. Green is for what you do and what passed, blue for links, purple for merged, amber for waiting. Red only ever means removed or failed.</p>
   </section>
 
   <section>
@@ -89,13 +89,13 @@ h2 { font-size: 56px; line-height: 56px; font-weight: 700; letter-spacing: -.035
         <p style="font-weight:400">Regular 400 Stripe renamed a field</p>
         <p style="font-weight:500">Medium 500 3 files call it</p>
         <p style="font-weight:600">Semibold 600 CI is red on main</p>
-        <p style="font-weight:700">Bold 700 Know before prod does</p>
+        <p style="font-weight:700">Bold 700 Your open issues, fixed</p>
       </div>
       <div class="scale">
         <div><span class="foot">Display 64/64 bold</span><span style="font-size:64px;line-height:64px;font-weight:700;letter-spacing:-0.045em">Tripwire</span></div>
-        <div><span class="foot">Title 34/40 bold</span><span style="font-size:34px;line-height:40px;font-weight:700">Changelogs exist</span></div>
+        <div><span class="foot">Title 34/40 bold</span><span style="font-size:34px;line-height:40px;font-weight:700">Press Sweep</span></div>
         <div><span class="foot">Headline 20/28 semibold</span><span style="font-size:20px;line-height:28px;font-weight:600">A PR with the fix</span></div>
-        <div><span class="foot">Body 17/24</span><span>Tripwire tells you what broke, in your code.</span></div>
+        <div><span class="foot">Body 17/24</span><span>It leaves it open and tells you why.</span></div>
         <div><span class="foot">Footnote 13/16</span><span class="foot">tripwire[bot] opened this issue &middot; breaking-api</span></div>
       </div>
       <p class="glyphs">ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 &amp; ? ! @ $ % ( ) &rarr;</p>
@@ -111,12 +111,12 @@ h2 { font-size: 56px; line-height: 56px; font-weight: 700; letter-spacing: -.035
         <div style="border-radius:var(--r-group)">group 20</div>
         <div style="border-radius:var(--r-card)">card 28</div>
         <div style="border-radius:22.5%">icon 22.5%</div>
-        <div style="border-radius:var(--r-sq)">web 2</div>
+        <div style="border-radius:var(--r-sq)">web 6</div>
       </div>
       <div class="row" style="align-items:center">
         <button class="btn btn-solid">Get it on GitHub</button>
         <button class="btn btn-ghost">See what it does</button>
-        <span class="foot">On the web, buttons are 40 point squares with a 2 point radius. In the terminal client and any native surface, controls are 48 point capsules.</span>
+        <span class="foot">On the web, buttons are 40 points tall with a 6 point radius. In the apps they are capsules, 32 points on the Mac and 48 on iPhone.</span>
       </div>
       <pre class="diff"><span style="color:var(--bad)">- POST /v1/charges</span>
 <span style="color:var(--bad)">- charges.customer_id</span>
@@ -132,7 +132,7 @@ h2 { font-size: 56px; line-height: 56px; font-weight: 700; letter-spacing: -.035
   function val(block, name) { var m = block.match(new RegExp('--' + name + ':\\s*(#[0-9a-fA-F]{6})')); return m && m[1]; }
   var light = css.split('prefers-color-scheme: dark')[0];
   var roles = [['accent', 'Accent'], ['btn', 'Button'], ['band', 'Band'], ['band-sub', 'Band text'], ['band-art', 'Band art'], ['bg', 'Background'], ['surface', 'Surface'], ['line', 'Line'], ['text', 'Text'], ['sub', 'Secondary'],
-               ['live', 'Added'], ['bad', 'Removed'], ['accent-light', 'Icon top'], ['accent-deep', 'Icon bottom']];
+               ['live', 'Open, passed'], ['wait', 'Waiting'], ['merged', 'Merged'], ['bad', 'Failed'], ['added', 'Line added'], ['removed', 'Line removed']];
   document.getElementById('swatches').innerHTML = roles.map(function (r) {
     var l = val(light, r[0]), d = val(dark, r[0]) || l;
     return '<div class="sw"><i><b style="background:' + l + '"></b><b style="background:' + d + '"></b></i><p>' + r[1] + '<span>' + l + (d !== l ? ' / ' + d : '') + '</span></p></div>';

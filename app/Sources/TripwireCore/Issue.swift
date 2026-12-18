@@ -58,6 +58,8 @@ public struct Patch: Codable, Sendable, Equatable {
     public var files: [String]
     public var diff: String
     public var summary: String
+    /// The commit it was cloned at and the exact files as they were shown. A pull request sends these and nothing else.
+    public var base: String?, tree: String?
 }
 
 /// What Tripwire remembers about an issue between launches.

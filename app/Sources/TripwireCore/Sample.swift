@@ -3,9 +3,9 @@ import Foundation
 /// Made-up issues for screenshots and for looking round before signing in.
 @MainActor public extension Board {
     static func sample() -> Board {
-        let b = Board(store: nil)
+        let b = Board(store: nil); b.me = .init(login: "you", id: 1); b.session = .signedIn
         func add(_ r: String, _ n: Int, _ t: String, _ s: Stage, _ note: String = "", body: String = "", trusted: Bool = true) {
-            let i = Issue(repo: "you/\(r)", number: n, title: t, body: body, author: trusted ? "you" : "passerby", association: trusted ? "OWNER" : "NONE")
+            let i = Issue(repo: "you/\(r)", number: n, title: t, body: body, labels: n == 12 ? ["bug"] : [], author: trusted ? "you" : "passerby", association: trusted ? "OWNER" : "NONE", updated: Date().addingTimeInterval(-Double(n * n) * 5000))
             b.issues.append(i); b.set(i) { $0.stage = s; $0.note = note }
         }
         add("harbour", 12, "Tide times are an hour out after the clocks change", .ready)
@@ -36,4 +36,8 @@ import Foundation
         b.loadedAt = Date()
         return b
     }
+}
+
+public extension DeviceLogin.Code {
+    static let sample = DeviceLogin.Code(deviceCode: "", userCode: "WDJB-MJHT", verificationUri: URL(string: "https://github.com/login/device")!, expiresIn: 900, interval: 5)
 }

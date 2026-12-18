@@ -1,24 +1,26 @@
-/* Tripwire design tokens. One source for the landing (brand/tokens.css is the same file).
-   Shared house system: 8 point grid, one radius set, 48 point capsule controls, the system font. Red is the only colour Tripwire owns. */
+/* Tripwire design tokens. One source for the apps and the landing (brand/tokens.css and web/tokens.css are the same file).
+   Cool greys, green for what you do, blue for links, purple for merged. Red only ever means removed or failed. */
 :root {
   /* colour */
-  --accent: #b3122f;          /* actions and links, AA on white */
-  --btn: #b3122f;             /* solid buttons, white label */
-  --frame: #b3122f;           /* the thin frame down the window edges */
-  --band: #b3122f;            /* full-bleed red sections */
-  --band-sub: #fbd9df;        /* secondary text on the band, AA */
-  --band-art: #f7a3b1;        /* the diff wall on the band */
-  --band-line: rgba(255, 255, 255, .22);
-  --accent-light: #f5405f;    /* icon gradient top */
-  --accent-deep: #b3122f;     /* icon gradient bottom */
-  --ring: color-mix(in srgb, var(--accent) 30%, transparent);
-  --bg: #fdfdfd;
-  --surface: #f5f3f4;
-  --line: #e3dddf;
-  --text: #1a1a1a;
-  --sub: #5d5a5c;
-  --live: #1a7f37;            /* open issue, added field */
-  --bad: #c0392b;             /* removed field */
+  --accent: #0969da;          /* links and selection, AA on white */
+  --btn: #1f883d;             /* the one solid button, white label */
+  --band: #0d1117;            /* full-bleed midnight sections */
+  --band-sub: #9198a1;        /* secondary text on the band, AA */
+  --band-art: #3fb950;        /* the diff wall on the band */
+  --band-line: rgba(240, 246, 252, .14);
+  --ring: color-mix(in srgb, var(--accent) 35%, transparent);
+  --bg: #ffffff;
+  --surface: #f6f8fa;
+  --raised: #e6eaef;
+  --line: #d1d9e0;
+  --text: #1f2328;
+  --sub: #59636e;
+  --live: #1a7f37;            /* open, passed, added */
+  --wait: #9a6700;            /* working, needs you */
+  --merged: #8250df;
+  --bad: #d1242f;             /* removed, failed */
+  --added: #dafbe1;
+  --removed: #ffebe9;
 
   /* type */
   --font: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Helvetica, Arial, sans-serif;
@@ -30,24 +32,26 @@
   --wrap: 1120px;
 
   /* shape */
-  --control: 48px; --r-card: 28px; --r-group: 20px; --r-row: 8px; --r-pill: 999px; --r-sq: 2px; --r-icon: 22.5%;
+  --control: 48px; --r-card: 28px; --r-group: 20px; --r-row: 8px; --r-pill: 999px; --r-sq: 6px; --r-icon: 22.5%;
   --motion: .2s ease;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --accent: #ff7088;
-    --btn: #c8193a;
-    --frame: #c8193a;
-    --band: #8c0d24;
-    --band-sub: #f6c9d1;
-    --band-art: #e8788c;
-    --bg: #110a0b;
-    --surface: #1d1416;
-    --line: #35262a;
-    --text: #f5f2f3;
-    --sub: #b1a6a9;
-    --live: #4caf6e;
-    --bad: #ff6b6b;
+    --accent: #4493f8;
+    --btn: #238636;
+    --band: #151b23;
+    --bg: #0d1117;
+    --surface: #151b23;
+    --raised: #262c36;
+    --line: #2f3742;
+    --text: #f0f6fc;
+    --sub: #9198a1;
+    --live: #3fb950;
+    --wait: #d29922;
+    --merged: #ab7df8;
+    --bad: #f85149;
+    --added: #12261e;
+    --removed: #2b1a1e;
   }
 }

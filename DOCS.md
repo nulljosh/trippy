@@ -18,7 +18,8 @@ The first run for any watch only stores a baseline. Nothing is diffed until the 
 |------|------|
 | `worker.js` | API drift: fetch, diff, search, issue, cron, tiny API |
 | `ci.js` | CI watch: one issue per red workflow, then dispatches the fixer workflow |
-| `../.github/workflows/fix.yml` | the fixer: Claude Code reproduces, fixes, re-runs, opens the PR |
+| `.github/workflows/fix.yml` | the fixer: Kimi or Gemma writes the change through aider, then it opens the PR |
+| `app/` | the Mac and iPhone apps and the command line tool |
 | `github.js` | GitHub calls, repo list, base64, model-output parsing |
 | `watches.json` | what to watch and which repos care |
 | `web/` | landing page, served as static assets |
@@ -63,7 +64,7 @@ Then deploy and force a run to store the baseline:
 
 ```sh
 npx wrangler deploy
-curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.heyitsmejosh.com/api/run
+curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.jaybulb.com/api/run
 ```
 
 ## Current watches
@@ -121,7 +122,7 @@ curl -s https://petstore3.swagger.io/api/v3/openapi.json \
   | python3 -c "import json,sys;s=json.load(sys.stdin);s['paths']['/v1/gone']={'get':{}};print(json.dumps(s))" > /tmp/mut.json
 env -u CLOUDFLARE_API_TOKEN npx wrangler kv key put --remote \
   --namespace-id d78a9e892eaa44ccb76f61f6f81ace84 spec:petstore --path /tmp/mut.json
-curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.heyitsmejosh.com/api/run
+curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.jaybulb.com/api/run
 ```
 
 Unit check for the diff itself: `node test.js`.
@@ -135,8 +136,3 @@ Unit check for the diff itself: `node test.js`.
   diffed yet. That's the first thing to add if a vendor changes a field type on you.
 - Issues are opened on every change with no dedupe. If a vendor flaps, you get two issues.
 - A watch that errors keeps its old baseline and reports `error`; nothing is lost.
-
-## What v1 looks like
-
-Open a PR instead of an issue. Clone the repo in a Sandbox, hand the diff and call sites to
-an agent, push a branch. Everything else stays the same.
