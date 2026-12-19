@@ -1,23 +1,27 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-18, 23:40. Goal: no open issues in any repo, fixed from inside the app, real fixes only.
+Updated 2026-12-19, 00:05. Goal: no open issues in any repo, fixed from inside the app, real fixes only. 548 at the start, 370 now.
 
 ## Running
-- Trippy on the Dock sweeps every project: `open -a Trippy --args --sweep all`. It carries on by itself after a restart.
-- Samantha (a small model on a free GitHub machine) sits out for a day after three misses, so Sonnet writes the fixes: 17 to 60 seconds each instead of 7 minutes.
-- Pull requests from the app are read, merged and deployed by hand. First one merged: epiphany 351. Waiting for a read and a compile on a Mac: duke 69, 70, 71 and 72, all in `GamesView.swift`, so expect conflicts. Merge one at a time.
+- Trippy on the Dock sweeps every project (`open -a Trippy --args --sweep all`) with auto-merge on: tests pass on two looks a minute apart, Claude reads the diff, then it merges that exact commit. A no shows as "Held for you".
+- It spends the same Claude plan as everything else.
+- Merging is not deploying. Most sites still need their deploy command after a merge. Owed now: Epiphany (353, 354, and 352 once merged): `npm run build && npx wrangler deploy`.
+- Most of the rest cannot be settled by code: about 260 need a person and 74 are labelled blocked.
 
-## Branch `auto-refresh`, pull request 3
-1. Saved issue list (`issues.json`), changes only every minute, the whole list hourly or on Refresh. Written, not committed, in test and build.
-2. A clickable Trippy in the page instead of the hero picture (`web/demo.js`, `web/demo.css`). Sample issues, a sweep that runs, works without a mouse, keeps the picture when scripts are off. jmux and Joshua Tree are the models for the feel.
-3. Choose a model: open models from Hugging Face through Ollama (`hf.co/<owner>/<repo>`), Samantha first, then Qwen, then Sonnet when one stalls. Never load a model on the 8 GB iMac.
-4. Test the iPhone app: the `app` check takes simulator pictures on every push. TestFlight needs the app added in App Store Connect by Joshua first (`com.nulljosh.tripwire`).
-5. Merge, `app/release.sh`, publish v1.4.0 with `Trippy.dmg`, `npx wrangler deploy`.
+## Next, in order
+1. **Release 1.4.0.** `app/release.sh <folder>` was building at 00:05. Check the iPhone and iPad pictures from the App workflow on pull request 3, merge it (puts Apache 2.0, the short README and the tidy on main), publish v1.4.0 with `Trippy.dmg`, `npx wrangler deploy`. The landing pictures and words for 1.4.0 are in the same branch.
+2. **Clickable Trippy in the landing page** instead of the flat picture, like jmux's and Joshua Tree's (`web/demo.js`, `web/demo.css`): sample issues, a sweep that runs, keyboard works, the picture stays when scripts are off. Asked for twice.
+3. **Tests page in the app (1.5).** Designed, no code yet:
+   - `GitHub.builds(login)`: one GraphQL query for each repo's main branch and its open pull requests, with the state of their checks and the failing run.
+   - Sidebar row "Tests" with the number failing. Sections Failing, Running, Passing, No tests. Buttons Fix, Run again (`POST /actions/runs/<id>/rerun-failed-jobs`) and Fix all.
+   - A red build becomes an `Issue` with two new optional fields, `run` and `branch`, so `Fixer`, the live page and the diffs are reused. Main branch red: open a pull request without "Fixes #". Pull request red: clone its head branch and push one commit on top, never by force.
+   - Never for a stranger's pull request or a fork. Never auto-merge a pull request Trippy did not open. Workflow edits stay refused.
+4. Choose a model: open models from Hugging Face through Ollama, Samantha first, then Qwen, then Sonnet when one stalls. Never load a model on the 8 GB iMac.
+5. Vague ideas (22 of them) could move to `docs/IDEAS.md` in their repos and close as not planned. Offered, not answered, not done.
+6. TestFlight needs the app added in App Store Connect by Joshua first (`com.nulljosh.tripwire`).
 
 ## Small things
-- trippy.jaybulb.com is live and tripwire.jaybulb.com forwards to it. `/api` still answers on the old name.
-- Issue titles the worker files still start with `[tripwire]`. The app matches on that, so change both together.
-- A fix's summary sometimes starts with the model talking to itself (duke 69). Tighten the prompt in `Brief`.
-- Atlin 59 was a download limit on the runner; the job was run again. Close it when it is green.
-- Plank: five finished lines still to delete from its roadmap.
-- Branch `arm-test` was a speed test. Delete it.
+- Duke's CI never compiles its Swift app, so read and compile its pull requests (69 to 73) before trusting a green check.
+- The worker's issue titles still start with `[tripwire]`. The app matches on that, so change both together.
+- Branches to delete: `arm-test`, `samantha-on-github`. Prune the finished sections of `roadmap.md`.
+- Never look up a new hostname on the iMac before it exists: it remembers "not found" for half an hour.
