@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-public struct Issue: Identifiable, Hashable, Sendable {
+public struct Issue: Identifiable, Hashable, Codable, Sendable {
     public let repo: String          // owner/name
     public let number: Int
     public let title: String
@@ -60,6 +60,28 @@ public struct Patch: Codable, Sendable, Equatable {
     public var summary: String
     /// The commit it was cloned at and the exact files as they were shown. A pull request sends these and nothing else.
     public var base: String?, tree: String?
+    /// Who wrote it, when it was not the engine that was asked first.
+    public var by: String?
+}
+
+/// What is happening to an issue right now. It is gone once the issue is dealt with.
+public struct Live: Sendable, Equatable {
+    public enum Step: Int, CaseIterable, Sendable {
+        case code, write, check, send
+        public var words: String {
+            switch self { case .code: "Get the code"; case .write: "Write the fix"; case .check: "Check it"; case .send: "Pull request" }
+        }
+    }
+    public var began: Date, stepBegan: Date
+    public var step = Step.code { didSet { if step != oldValue { stepBegan = Date() } } }
+    public var steps = Step.allCases   // without .check when nobody proofreads
+    public var diff = ""               // the change so far
+    public init(began: Date = Date(), steps: [Step] = Step.allCases) { self.began = began; stepBegan = began; self.steps = steps }
+
+    /// How far along the current step looks: quick at first, never full until the step really ends.
+    public func share(_ now: Date) -> Double { 1 - exp(-max(0, now.timeIntervalSince(stepBegan)) / (step == .code || step == .send ? 8 : 120)) }
+    /// The same for the whole issue, 0 to 1.
+    public func whole(_ now: Date) -> Double { (Double(steps.firstIndex(of: step) ?? 0) + share(now)) / Double(max(1, steps.count)) }
 }
 
 /// What Trippy remembers about an issue between launches.
@@ -71,5 +93,9 @@ public struct Record: Codable, Sendable {
     public var patch: Patch?
     public var pr: URL?
     public var seconds: Double?
+    public var reviewed: String?     // the commit that was read before merging by itself
+    public var held: String?         // why that reading said no
+    public var redone: Int?          // how often it was written again because the main branch moved
+    public var sent: Date?           // when the iPhone handed it to GitHub Actions
     public init(fingerprint: String) { self.fingerprint = fingerprint }
 }

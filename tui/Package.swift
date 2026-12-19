@@ -10,8 +10,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "tripwire-tui",
-            dependencies: ["SwiftTUI"],
-            path: "tui"
+            dependencies: ["SwiftTUI"]
         )
     ]
 )

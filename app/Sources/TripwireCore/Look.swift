@@ -17,6 +17,8 @@ public enum Look {
     public static let bad = Color(light: 0xD1242F, dark: 0xF85149)
     public static let added = Color(light: 0xDAFBE1, dark: 0x12261E)
     public static let removed = Color(light: 0xFFEBE9, dark: 0x2B1A1E)
+    public static let addedWord = Color(light: 0xACEEBB, dark: 0x1B4A2A)      // the words that changed, inside the line that did
+    public static let removedWord = Color(light: 0xFFC1BC, dark: 0x6B2A2E)
 
     public static func stage(_ s: Stage) -> Color {
         switch s {
@@ -82,9 +84,133 @@ public struct StageMark: View {
     }
 }
 
+/// The stage in words, for the top of an issue.
+public struct StagePill: View {
+    let stage: Stage
+    public init(_ s: Stage) { stage = s }
+    public var body: some View {
+        HStack(spacing: 6) { StageMark(stage).accessibilityHidden(true); Text(stage.words) }.font(.callout.weight(.medium)).foregroundColor(Look.text)
+            .padding(.horizontal, 10).frame(minHeight: 28).background(Look.stage(stage).opacity(0.14), in: Capsule())
+    }
+}
+
+/// What GitHub says about a pull request's checks.
+public struct ChecksLine: View {
+    let s: PullStatus
+    public init(_ s: PullStatus) { self.s = s }
+    public var body: some View {
+        let bad = s.checks == .failed || s.mergeable == "CONFLICTING"
+        Label(s.words, systemImage: bad ? "xmark.circle.fill" : s.checks == .running ? "clock" : "checkmark.circle.fill")
+            .foregroundColor(bad ? Look.bad : s.checks == .running ? Look.wait : Look.live)
+    }
+}
+
+/// How much of a project is dealt with, as a small pie.
+public struct Pie: View {
+    let share: Double
+    public init(_ share: Double) { self.share = min(1, max(0, share)) }
+    struct Slice: Shape {
+        let share: Double
+        func path(in r: CGRect) -> Path {
+            Path { p in
+                let c = CGPoint(x: r.midX, y: r.midY)
+                p.move(to: c); p.addArc(center: c, radius: r.width / 2, startAngle: .degrees(-90), endAngle: .degrees(-90 + 360 * share), clockwise: false); p.closeSubpath()
+            }
+        }
+    }
+    public var body: some View {
+        ZStack { Circle().strokeBorder(share > 0 ? Look.live : Look.sub, lineWidth: 1.5); if share > 0 { Slice(share: share).fill(Look.live).padding(3) } }
+            .frame(width: 14, height: 14).accessibilityHidden(true)
+    }
+}
+
+/// The app's own icon.
+public struct AppMark: View {
+    let size: CGFloat
+    public init(_ size: CGFloat) { self.size = size }
+    public var body: some View {
+        #if os(macOS)
+        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        #else
+        Image("Mark").resizable().frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)).accessibilityHidden(true)
+        #endif
+    }
+}
+
+/// A page with nothing on it yet, which says why.
+public struct Blank: View {
+    let title: String, text: String
+    public init(_ title: String, _ text: String = "") { self.title = title; self.text = text }
+    public var body: some View {
+        VStack(spacing: 8) {
+            AppMark(88).padding(.bottom, 4)
+            Text(title).font(.title3.weight(.semibold))
+            if !text.isEmpty { Text(text).foregroundColor(Look.sub).multilineTextAlignment(.center).frame(maxWidth: 320) }
+        }.foregroundColor(Look.text).padding(24)
+    }
+}
+
+/// Colours code a little, so a change reads at a glance. Files that are mostly words are left alone.
+public enum Ink {
+    static let word = Color(light: 0x6639BA, dark: 0xD2A8FF), string = Color(light: 0x0A3069, dark: 0xA5D6FF), number = Color(light: 0x0550AE, dark: 0x79C0FF)
+    static let words = Set("as async await break case catch class const continue def default defer del do done elif else end enum esac except export extends extension false False fi final finally fn for from func function guard if implements import in init inout interface is lambda let match mut new nil none None null override pass private protocol pub public raise return self static struct super switch then this throw throws true True try type typealias undefined use var void where while with yield".split(separator: " ").map(String.init))
+    static let slashes = Set("swift js jsx ts tsx mjs cjs c h cc cpp hpp m mm java kt kts go rs css scss json jsonc php dart zig glsl".split(separator: " ").map(String.init))
+    static let hashes = Set("py rb sh zsh bash fish yml yaml toml gd conf cfg pl r dockerfile makefile gemfile".split(separator: " ").map(String.init))
+    static func rule(_ comment: String) -> NSRegularExpression {
+        try! NSRegularExpression(pattern: #"("(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`[^`]*`)|("# + comment + #")|\b(\d[\w.]*)\b|\b([A-Za-z_]\w*)\b"#)
+    }
+    static let slash = rule(#"//.*$|/\*.*?(?:\*/|$)|^\s*\*(?:\s.*)?$"#), hash = rule(#"(?:^|(?<=\s))#.*$"#)
+
+    public static func paint(_ text: String, file: String, changed: [Range<Int>] = [], mark: Color = .clear) -> AttributedString {
+        var out = AttributedString(text)
+        let last = file.split(separator: "/").last.map { $0.lowercased() } ?? "", kind = last.split(separator: ".").last.map(String.init) ?? ""
+        if let rule = slashes.contains(kind) ? slash : hashes.contains(kind) ? hash : nil {
+            let ns = text as NSString
+            for m in rule.matches(in: text, range: NSRange(location: 0, length: ns.length)) {
+                let color: Color? = m.range(at: 1).length > 0 ? string : m.range(at: 2).length > 0 ? Look.sub : m.range(at: 3).length > 0 ? number : words.contains(ns.substring(with: m.range)) ? word : nil
+                if let color, let r = Range(m.range, in: text), let a = AttributedString.Index(r.lowerBound, within: out), let b = AttributedString.Index(r.upperBound, within: out) { out[a..<b].foregroundColor = color }
+            }
+        }
+        for r in changed where r.lowerBound >= 0 && r.upperBound <= text.count {
+            out[out.index(out.startIndex, offsetByCharacters: r.lowerBound)..<out.index(out.startIndex, offsetByCharacters: r.upperBound)].backgroundColor = mark
+        }
+        return out
+    }
+
+    /// Which letters differ between a line and the one that replaced it. Nil when they have little in common.
+    public static func changes(_ old: String, _ new: String) -> ([Range<Int>], [Range<Int>])? {
+        let a = pieces(old), b = pieces(new)
+        guard a.count < 200, b.count < 200 else { return nil }
+        let d = b.difference(from: a)
+        var gone = Set<Int>(), come = Set<Int>()
+        for c in d { switch c { case .remove(let o, _, _): gone.insert(o); case .insert(let o, _, _): come.insert(o) } }
+        func solid(_ p: [String]) -> Int { p.filter { $0.contains { !$0.isWhitespace } }.count }
+        let same = solid(a.indices.filter { !gone.contains($0) }.map { a[$0] })
+        guard same * 2 >= max(solid(a), solid(b)), !(gone.isEmpty && come.isEmpty) else { return nil }
+        return (spans(a, gone), spans(b, come))
+    }
+    static func pieces(_ s: String) -> [String] {
+        var out: [String] = [], inWord = false
+        for c in s { let w = c.isLetter || c.isNumber || c == "_"; if w && inWord { out[out.count - 1].append(c) } else { out.append(String(c)) }; inWord = w }
+        return out
+    }
+    /// Neighbours become one mark, also across a single space.
+    static func spans(_ p: [String], _ hit: Set<Int>) -> [Range<Int>] {
+        var out: [Range<Int>] = [], at = 0
+        for (n, s) in p.enumerated() {
+            let end = at + s.count
+            if hit.contains(n) {
+                if let l = out.last, at - l.upperBound <= (n > 0 && p[n - 1] == " " ? 1 : 0) { out[out.count - 1] = l.lowerBound..<end } else { out.append(at..<end) }
+            }
+            at = end
+        }
+        return out
+    }
+}
+
 /// One file of a unified diff, with the line numbers worked out from its hunk headers.
 public struct DiffFile: Identifiable, Equatable {
-    public struct Line: Identifiable, Equatable { public let id: Int; public let old: Int?, new: Int?; public let mark: Character; public let text: String }
+    public struct Line: Identifiable, Equatable { public let id: Int; public let old: Int?, new: Int?; public let mark: Character; public var text: String; public var changed: [Range<Int>] = [] }
     public let id: Int, name: String
     public var lines: [Line] = [], added = 0, removed = 0
     public var notes: [String] = []   // what happened to the file itself: renamed, deleted, made executable
@@ -112,6 +238,50 @@ public struct DiffFile: Identifiable, Equatable {
             if c == "+" { out[at].added += 1 } else if c == "-" { out[at].removed += 1 }
         }
         return out
+    }
+
+    /// Pairs each removed line with the line after it that took its place, and marks the words that differ.
+    mutating func pair() {
+        var n = 0
+        while n < lines.count {
+            guard lines[n].mark == "-" else { n += 1; continue }
+            var mid = n; while mid < lines.count, lines[mid].mark == "-" { mid += 1 }
+            var end = mid; while end < lines.count, lines[end].mark == "+" { end += 1 }
+            var next = mid
+            for o in n..<mid {
+                for k in next..<min(end, next + 6) {
+                    if let (a, b) = Ink.changes(lines[o].text, lines[k].text) { lines[o].changed = a; lines[k].changed = b; next = k + 1; break }
+                }
+            }
+            n = end
+        }
+    }
+
+    /// Takes off the spaces every line starts with, for a screen too narrow to spend on them.
+    mutating func dedent() {
+        let code = lines.filter { $0.mark != "@" && !$0.text.allSatisfy(\.isWhitespace) }
+        guard let cut = code.map({ $0.text.prefix { $0 == " " }.count }).min(), cut > 0 else { return }
+        for n in lines.indices where lines[n].mark != "@" {
+            lines[n].text = String(lines[n].text.dropFirst(cut))
+            lines[n].changed = lines[n].changed.compactMap { $0.upperBound <= cut ? nil : max(0, $0.lowerBound - cut)..<($0.upperBound - cut) }
+        }
+    }
+
+    /// What a page draws. Kept, because a page is drawn far more often than its diff changes.
+    final class Box { let files: [DiffFile]; init(_ f: [DiffFile]) { files = f } }
+    static let kept = NSCache<NSString, Box>()
+    static func drawn(_ diff: String, all: [String]) -> [DiffFile] {
+        let key = (all.joined(separator: "\n") + "\n\n" + diff) as NSString
+        if let b = kept.object(forKey: key) { return b.files }
+        let files = parse(diff, all: all).map { f in
+            var f = f; f.pair()
+            #if os(iOS)
+            f.dedent()
+            #endif
+            return f
+        }
+        kept.countLimit = 24; kept.setObject(Box(files), forKey: key)
+        return files
     }
 
     static func note(_ raw: String) -> String? {
@@ -144,7 +314,13 @@ public struct DiffCount: View {
 
 public struct DiffView: View {
     let files: [DiffFile]
-    public init(_ diff: String, files all: [String] = []) { files = DiffFile.parse(diff, all: all) }
+    /// `last` keeps only the end of each file's change, for a glance at code that is still being written.
+    public init(_ diff: String, files all: [String] = [], last: Int? = nil) {
+        files = DiffFile.drawn(diff, all: all).map { f in
+            guard let last, f.lines.count > last else { return f }
+            var f = f; f.lines = Array(f.lines.suffix(last)); return f
+        }
+    }
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if files.count > 1 {
@@ -158,7 +334,7 @@ public struct DiffView: View {
                     }.padding(.horizontal, 12).frame(minHeight: 36).background(Look.surface)
                     Rectangle().fill(Look.line).frame(height: 1)
                     ForEach(f.notes, id: \.self) { Text($0).font(.callout).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.vertical, 6) }
-                    LazyVStack(alignment: .leading, spacing: 0) { ForEach(f.lines) { row($0) } }.padding(.bottom, 4)
+                    LazyVStack(alignment: .leading, spacing: 0) { ForEach(f.lines) { row($0, f.name) } }.padding(.bottom, 4)
                     if f.cut { Text("Too long to show in full. Read the rest in the pull request before you merge.").font(.callout).foregroundColor(Look.wait).padding(12) }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -167,15 +343,21 @@ public struct DiffView: View {
         }.textSelection(.enabled)
     }
 
-    @ViewBuilder func row(_ l: DiffFile.Line) -> some View {
+    @ViewBuilder func row(_ l: DiffFile.Line, _ file: String) -> some View {
         if l.mark == "@" {
             Text(l.text.isEmpty ? " " : l.text).font(.system(.caption, design: .monospaced)).foregroundColor(Look.sub).lineLimit(1)
                 .padding(.horizontal, 12).padding(.vertical, 4).frame(maxWidth: .infinity, alignment: .leading).background { Rectangle().fill(Look.surface) }
         } else {
+            // The indent is its own piece, so a line too long for the page carries on under its first letter.
+            let indent = String(l.text.prefix { $0 == " " || $0 == "\t" }), code = String(l.text.dropFirst(indent.count))
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text((l.new ?? l.old).map(String.init) ?? "").foregroundColor(Look.sub).frame(width: 34, alignment: .trailing)
                 Text(String(l.mark)).foregroundColor(l.mark == "+" ? Look.live : l.mark == "-" ? Look.bad : .clear)
-                Text(l.text.isEmpty ? " " : l.text).fixedSize(horizontal: false, vertical: true)
+                HStack(alignment: .firstTextBaseline, spacing: 0) {
+                    if !indent.isEmpty { Text(indent).lineLimit(1).fixedSize() }
+                    Text(code.isEmpty ? " " : Ink.paint(code, file: file, changed: l.changed.compactMap { $0.upperBound <= indent.count ? nil : max(0, $0.lowerBound - indent.count)..<($0.upperBound - indent.count) },
+                                                        mark: l.mark == "+" ? Look.addedWord : Look.removedWord)).fixedSize(horizontal: false, vertical: true)
+                }
                 Spacer(minLength: 0)
             }
             .font(.system(.caption, design: .monospaced)).padding(.trailing, 12).padding(.vertical, 1.5)
@@ -256,6 +438,11 @@ public struct NewIssue: View {
     @State private var words = ""
     @State private var busy = false
     let close: (Issue?) -> Void
+    #if os(iOS)
+    let pad: CGFloat = 14, tall: CGFloat = 44
+    #else
+    let pad: CGFloat = 6, tall: CGFloat = 32
+    #endif
     public init(board: Board, repo: String?, close: @escaping (Issue?) -> Void) {
         self.board = board; self.close = close; _repo = State(initialValue: repo ?? board.repos.first?.repo ?? "")
     }
@@ -264,13 +451,17 @@ public struct NewIssue: View {
             Text("New issue").font(.title2.weight(.bold))
             Picker("Project", selection: $repo) { ForEach(board.repos.map(\.repo).sorted(), id: \.self) { Text(String($0.split(separator: "/").last ?? "")).tag($0) } }.frame(maxWidth: 280, alignment: .leading)
             field { TextField("Title", text: $title).textFieldStyle(.plain).padding(10) }
-            field { TextEditor(text: $words).scrollContentBackground(.hidden).font(.body).padding(6).frame(minHeight: 140) }
-            Text("Say what is wrong and where. The more exact it is, the better the fix.").font(.callout).foregroundColor(Look.sub)
+            field {
+                TextEditor(text: $words).scrollContentBackground(.hidden).font(.body).padding(6).frame(minHeight: 140)
+                    .overlay(alignment: .topLeading) { if words.isEmpty { Text("What is wrong, and where").foregroundColor(Look.sub).padding(.horizontal, 11).padding(.vertical, pad).allowsHitTesting(false).accessibilityHidden(true) } }
+                    .accessibilityLabel("What is wrong, and where")
+            }
+            Text("The more exact it is, the better the fix.").font(.callout).foregroundColor(Look.sub)
             HStack {
                 Spacer()
-                Button("Cancel") { close(nil) }.buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
+                Button("Cancel") { close(nil) }.buttonStyle(QuietButton(height: tall)).keyboardShortcut(.cancelAction)
                 Button("Create") { Task { busy = true; let i = await board.newIssue(repo, title: title, body: words); busy = false; if i != nil { close(i) } } }
-                    .buttonStyle(MainButton()).disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || repo.isEmpty || busy).keyboardShortcut(.return, modifiers: .command)
+                    .buttonStyle(MainButton(height: tall)).disabled(title.trimmingCharacters(in: .whitespaces).isEmpty || repo.isEmpty || busy).keyboardShortcut(.return, modifiers: .command)
             }
             if let t = board.trouble { Text(t).foregroundColor(Look.bad) }
         }.padding(24).foregroundColor(Look.text).background(Look.bg)
@@ -301,5 +492,46 @@ public extension Date {
         case ..<(365 * 86400): return "\(Int(s / 604800))w"
         default: return "\(Int(s / 31536000))y"
         }
+    }
+}
+
+/// How long an issue has been worked on, counting, so a slow one never looks stuck.
+public struct Clock: View {
+    let began: Date
+    public init(began: Date) { self.began = began }
+    public var body: some View {
+        Text(timerInterval: began...began.addingTimeInterval(86_400), countsDown: false).font(.caption.monospacedDigit()).foregroundColor(Look.wait)
+    }
+}
+
+/// One segment for each step of a fix. The one being worked on fills slowly and only completes when the step does.
+public struct StepBar: View {
+    let live: Live, names: Bool
+    public init(_ live: Live, names: Bool = true) { self.live = live; self.names = names }
+    public var body: some View {
+        let at = live.steps.firstIndex(of: live.step) ?? 0
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(Array(live.steps.enumerated()), id: \.offset) { n, s in
+                    VStack(alignment: .leading, spacing: 6) {
+                        FillBar(n < at ? 1 : n == at ? live.share(t.date) : 0, n < at ? Look.live : Look.wait)
+                        if names { Text(s.words).font(.caption.weight(n == at ? .semibold : .regular)).foregroundColor(n == at ? Look.text : Look.sub).lineLimit(1) }
+                    }
+                }
+            }
+        }.accessibilityElement(children: .ignore).accessibilityLabel("Step \(at + 1) of \(live.steps.count): \(live.step.words)")
+    }
+}
+
+public struct FillBar: View {
+    let share: Double, color: Color
+    public init(_ share: Double, _ color: Color) { self.share = min(1, max(0, share)); self.color = color }
+    public var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Look.raised)
+                Capsule().fill(color).frame(width: share == 0 ? 0 : max(4, g.size.width * share)).animation(.linear(duration: 1), value: share)
+            }
+        }.frame(height: 4)
     }
 }

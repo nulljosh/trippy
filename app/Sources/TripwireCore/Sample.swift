@@ -2,7 +2,7 @@ import Foundation
 
 /// Made-up issues for screenshots and for looking round before signing in.
 @MainActor public extension Board {
-    static func sample() -> Board {
+    static func sample(sweeping: Bool = false) -> Board {
         let b = Board(store: nil); b.me = .init(login: "you", id: 1); b.session = .signedIn
         func add(_ r: String, _ n: Int, _ t: String, _ s: Stage, _ note: String = "", body: String = "", trusted: Bool = true) {
             let i = Issue(repo: "you/\(r)", number: n, title: t, body: body, labels: n == 12 ? ["bug"] : [], author: trusted ? "you" : "passerby", association: trusted ? "OWNER" : "NONE", updated: Date().addingTimeInterval(-Double(n * n) * 5000))
@@ -30,9 +30,30 @@ import Foundation
                  }
             """, summary: "Tide times used today's clock offset for every date, so days after a clock change were an hour out. The offset now comes from the station's own time zone on that day. To check, open any day after the change.")
         }
+        b.set(b.issues[2]) { $0.sent = Date().addingTimeInterval(-194) }
         b.set(b.issues[1]) { $0.pr = URL(string: "https://github.com/you/harbour/pull/16") }
         b.pulls["you/harbour#9"] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
-        b.logs["you/ferry#31"] = ["Cloning you/ferry", "Read Sources/Search.swift", "Edited Sources/Search.swift"]
+        b.logs["you/ferry#31"] = ["Getting the code", "Read Sources/Search.swift", "Edited Sources/Search.swift"]
+        if sweeping {
+            b.sweeping = "every repo"; b.progress = "2 fixed, 1 needs you, 4 in progress, 5 waiting"
+            b.logs["you/ferry#31"] = ["Getting the code", "Picked 3 files: Sources/Search.swift, Sources/Index.swift, Tests/SearchTests.swift", "Samantha is thinking", "Edited Sources/Search.swift", "Sonnet is proofreading it"]
+            b.total = 12; b.done = ["you/ferry#28", "you/harbour#9", "you/lantern#2"]
+            for (id, step, ago, at) in [("you/ferry#31", "Sonnet is proofreading it", 194.0, Live.Step.check), ("you/harbour#15", "Samantha is thinking", 62, .write), ("you/lantern#4", "Sonnet is taking over", 735, .write), ("you/harbour#3", "Getting the code", 3, .code)] {
+                guard let i = b.issues.first(where: { $0.id == id }) else { continue }
+                b.set(i) { $0.stage = .working; $0.note = "" }; if id != "you/ferry#31" { b.logs[id] = [step] }
+                var l = Live(began: Date().addingTimeInterval(-ago)); l.step = at; l.stepBegan = Date().addingTimeInterval(-min(ago, 40)); b.live[id] = l
+            }
+            b.live["you/ferry#31"]?.diff = """
+            diff --git a/Sources/Search.swift b/Sources/Search.swift
+            @@ -41,7 +41,10 @@ struct Search {
+                 func matches(_ name: String, _ query: String) -> Bool {
+            -        name.lowercased().contains(query.lowercased())
+            +        // "Jose" finds "José": accents and capitals do not count
+            +        let how: String.CompareOptions = [.diacriticInsensitive, .caseInsensitive]
+            +        return name.range(of: query, options: how) != nil
+                 }
+            """
+        }
         b.loadedAt = Date()
         return b
     }

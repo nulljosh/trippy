@@ -4,17 +4,17 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Trippy. Your open issues, fixed.</title>
-<meta name="description" content="Trippy reads every open issue on your GitHub account, fixes the ones code can settle, and opens a pull request for each. Free with a model on your own Mac, or use Claude Code or Codex.">
+<meta name="description" content="Trippy reads every open issue on your GitHub account, fixes the ones code can settle, and opens a pull request for each. Free with a model on your own Mac or on GitHub, or use Claude Code or Codex.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
-<link rel="canonical" href="https://tripwire.jaybulb.com/">
-<link rel="icon" href="favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="canonical" href="https://trippy.jaybulb.com/">
+<link rel="icon" href="favicon.svg?v=2" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Trippy">
 <meta property="og:title" content="Trippy. Your open issues, fixed.">
 <meta property="og:description" content="Sorts the issues on your GitHub account and opens a pull request for every one code can settle.">
-<meta property="og:url" content="https://tripwire.jaybulb.com/">
+<meta property="og:url" content="https://trippy.jaybulb.com/">
 <meta name="twitter:card" content="summary">
 <link rel="stylesheet" href="tokens.css">
 <link rel="stylesheet" href="landing.css">
@@ -25,9 +25,10 @@
 <header class="nav" aria-label="Site">
   <nav class="nav-links" aria-label="Main">
     <a href="#features">Features</a>
+    <a href="#live">Live view</a>
     <a href="#watch">Watcher</a>
   </nav>
-  <a class="nav-brand" href="#top" aria-label="Trippy home"><img src="icon.svg" alt="" width="28" height="28"><span>Trippy</span></a>
+  <a class="nav-brand" href="#top" aria-label="Trippy home"><img src="icon.svg?v=2" alt="" width="28" height="28"><span>Trippy</span></a>
   <div class="nav-end">
     <a class="nav-get" href="https://github.com/nulljosh/trippy">GitHub</a>
     <a class="btn btn-solid" href="https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg">Download</a>
@@ -44,18 +45,20 @@
       <a class="btn btn-solid" href="https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg">Download for Mac</a>
       <a class="btn btn-ghost" href="#features">See what it does</a>
     </div>
-    <p class="fine">Free. macOS 13 or later. MIT.</p>
+    <p class="fine">Free. macOS 13 or later. Open source.</p>
   </div>
 
   <div class="demo-wrap reveal" id="demo">
     <div class="stage">
       <div class="wall" aria-hidden="true"></div>
       <picture>
-        <source srcset="app-dark.jpg" media="(prefers-color-scheme: dark)">
-        <img class="shot" src="app-light.jpg" width="1160" height="740" alt="Trippy on a Mac: a list of issues sorted into piles, and the diff of a finished fix waiting for a yes">
+        <source srcset="live-dark-phone.jpg?v=140" media="(max-width: 600px) and (prefers-color-scheme: dark)" width="1122" height="1120">
+        <source srcset="live-light-phone.jpg?v=140" media="(max-width: 600px)" width="1122" height="1120">
+        <source srcset="live-dark.jpg?v=140" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="live-light.jpg?v=140" width="1160" height="740" alt="Trippy on a Mac in the middle of a sweep: a progress bar for the whole run, and a card for each issue in hand with its step, its clock and the code written so far">
       </picture>
     </div>
-    <p class="demo-hint">A finished fix, waiting for your yes.</p>
+    <p class="demo-hint">A sweep, with four fixes going at once. Sample projects.</p>
   </div>
 </section>
 
@@ -70,10 +73,36 @@
   <div class="cells">
     <article class="cell reveal"><p class="label">Sort</p><h3>Yours, or code's</h3><p>An issue that needs an account, a screenshot or a decision goes in its own pile, with the reason.</p></article>
     <article class="cell reveal"><p class="label">Fix</p><h3>A fresh clone each time</h3><p>It finds the files, makes the smallest change that settles the issue, and says how to check it.</p></article>
-    <article class="cell reveal"><p class="label">Merge</p><h3>Only when you say so</h3><p>It watches the checks and shows a Merge button when they pass. Merging closes the issue.</p></article>
-    <article class="cell reveal"><p class="label">Free</p><h3>Runs on your Mac</h3><p>Samantha is a local model, installed from Settings. No account, no key, nothing leaves your machine but the pull request.</p></article>
+    <article class="cell reveal"><p class="label">Watch</p><h3>Code as it is written</h3><p>Click anything in hand to see its step, its clock and the change so far, line by line.</p></article>
+    <article class="cell reveal"><p class="label">Free</p><h3>Samantha, a small coding model</h3><p>She runs on your own Mac. If it has under 16 GB of memory, she thinks on a free GitHub machine instead. That one is for public repos only.</p></article>
+    <article class="cell reveal"><p class="label">Checked</p><h3>Claude reads her work</h3><p>Pick a Claude model to proofread each fix. If Samantha is slow or stuck, it writes the fix, and the pull request says who did.</p></article>
     <article class="cell reveal"><p class="label">Or bigger</p><h3>Claude Code and Codex</h3><p>Already pay for one? Trippy uses the plan you have.</p></article>
+    <article class="cell reveal"><p class="label">Try again</p><h3>Say what is wrong</h3><p>Not happy with a fix? Type what to change and it has another go on the same code.</p></article>
+    <article class="cell reveal"><p class="label">Merge</p><h3>By you, or by itself</h3><p>Press Merge when the checks pass. Or let Claude read each tested fix once more and merge the good ones. Anything doubtful waits for you.</p></article>
     <article class="cell reveal"><p class="label">Careful</p><h3>It stays in its lane</h3><p>Fixes that touch CI or keys are refused. Issues written by strangers are never swept.</p></article>
+    <article class="cell reveal"><p class="label">Progress</p><h3>One bar for the lot</h3><p>How many are fixed, in hand, waiting and left for you. It moves with every step, not only at the end.</p></article>
+    <article class="cell reveal"><p class="label">Carries on</p><h3>Quit whenever you like</h3><p>Close Trippy halfway and the sweep picks up where it was the next time you open it.</p></article>
+    <article class="cell reveal"><p class="label">Private repos</p><h3>Kept off GitHub's machines</h3><p>Their logs are public, so private code never goes there. The Claude model you picked writes those fixes.</p></article>
+  </div>
+</section>
+
+<section class="sec" id="live">
+  <div class="wrap center reveal">
+    <p class="label">Live view</p>
+    <h2>Look over its shoulder</h2>
+    <p class="body">Get the code, write the fix, check it, open the pull request. Every issue shows which of the four it is on, and the diff grows while you watch.</p>
+  </div>
+  <div class="demo-wrap reveal">
+    <div class="stage">
+      <div class="wall" aria-hidden="true"></div>
+      <picture>
+        <source srcset="app-dark-phone.jpg?v=140" media="(max-width: 600px) and (prefers-color-scheme: dark)" width="1122" height="1120">
+        <source srcset="app-light-phone.jpg?v=140" media="(max-width: 600px)" width="1122" height="1120">
+        <source srcset="app-dark.jpg?v=140" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="app-light.jpg?v=140" width="1160" height="740" alt="One issue being fixed: the four steps as a bar, the list of what has been done, and the changed lines in red and green">
+      </picture>
+    </div>
+    <p class="demo-hint">One issue, up close.</p>
   </div>
 </section>
 
@@ -89,7 +118,7 @@
       <div class="issue" role="img" aria-label="An example issue Trippy opens when Stripe removes an endpoint you call">
         <div class="issue-head">
           <p class="issue-title">Stripe removed <code>POST /v1/charges</code>, you call it in 3 files</p>
-          <div class="issue-meta"><span class="issue-open">Open</span> tripwire opened this issue</div>
+          <div class="issue-meta"><span class="issue-open">Open</span> Trippy opened this issue</div>
         </div>
         <div class="issue-body">
 <pre><span class="rm">- POST /v1/charges</span>
@@ -100,7 +129,7 @@
         </div>
       </div>
     </div>
-    <p class="demo-hint">An example of the issue it files. <a href="https://github.com/nulljosh/trippy/blob/main/DOCS.md">Set up the watcher</a></p>
+    <p class="demo-hint">An example of the issue it files. <a href="https://github.com/nulljosh/trippy/blob/main/docs/WATCHER.md">Set up the watcher</a></p>
   </div>
 </section>
 
@@ -115,19 +144,19 @@
   </div>
 </section>
 
-<section class="faq" id="faq"><style>.faq{max-width:720px;margin:0 auto;padding:64px 20px}.faq h2{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 20px}.faq details{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding:16px 0}.faq details:last-child{border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}.faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";opacity:.6}.faq details[open] summary::after{content:"\2212"}.faq p{margin:12px 0 0;opacity:.75;line-height:1.5}</style><h2>FAQ</h2><details><summary>Is it free?</summary><p>Yes. The default is Samantha, a model that runs on your own Mac. It needs 16 GB of memory. Claude Code and Codex work too, on the plan you already have.</p></details><details><summary>Will it merge things by itself?</summary><p>No. It opens pull requests. You press Merge.</p></details><details><summary>What can the model see?</summary><p>A fresh copy of the one repo it is fixing. With Samantha and Claude Code it has no shell, and it never sees your GitHub token.</p></details><details><summary>What does it do with an issue it cannot fix?</summary><p>It leaves it open and tells you why, in the app. It does not comment on your repo.</p></details><details><summary>Is there an iPhone app?</summary><p>One is built, and it is not on the App Store yet. It shows the same list and merges the same pull requests.</p></details><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The default is Samantha, a model that runs on your own Mac. It needs 16 GB of memory. Claude Code and Codex work too, on the plan you already have."}}, {"@type": "Question", "name": "Will it merge things by itself?", "acceptedAnswer": {"@type": "Answer", "text": "No. It opens pull requests. You press Merge."}}, {"@type": "Question", "name": "What can the model see?", "acceptedAnswer": {"@type": "Answer", "text": "A fresh copy of the one repo it is fixing. With Samantha and Claude Code it has no shell, and it never sees your GitHub token."}}, {"@type": "Question", "name": "What does it do with an issue it cannot fix?", "acceptedAnswer": {"@type": "Answer", "text": "It leaves it open and tells you why, in the app. It does not comment on your repo."}}, {"@type": "Question", "name": "Is there an iPhone app?", "acceptedAnswer": {"@type": "Answer", "text": "One is built, and it is not on the App Store yet. It shows the same list and merges the same pull requests."}}]}</script></section>
+<section class="faq" id="faq"><style>.faq{max-width:720px;margin:0 auto;padding:64px 20px}.faq h2{font-size:28px;line-height:1.2;font-weight:600;margin:0 0 20px}.faq details{border-top:1px solid color-mix(in srgb,currentColor 18%,transparent);padding:16px 0}.faq details:last-child{border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent)}.faq summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;gap:16px}.faq summary::-webkit-details-marker{display:none}.faq summary::after{content:"+";opacity:.6}.faq details[open] summary::after{content:"\2212"}.faq p{margin:12px 0 0;opacity:.75;line-height:1.5}</style><h2>FAQ</h2><details><summary>Is it free?</summary><p>Yes. The default is Samantha, a model that runs on your own Mac with 16 GB of memory, or on a free GitHub machine if yours has less. Claude Code and Codex work too, on the plan you already have.</p></details><details><summary>Will it merge things by itself?</summary><p>Only if you ask it to. Then Claude reads each fix whose tests passed once more and merges the good ones. Anything doubtful waits for you.</p></details><details><summary>What can the model see?</summary><p>A fresh copy of the one repo it is fixing. With Samantha and Claude Code it has no shell, and it never sees your GitHub token. When Samantha runs on GitHub the parts of the code she reads end up in a public log, so private repos are never sent there. If you picked a Claude model to proofread, it writes those fixes instead.</p></details><details><summary>What does it do with an issue it cannot fix?</summary><p>It leaves it open and tells you why, in the app. It does not comment on your repo.</p></details><details><summary>How long does a fix take?</summary><p>A few minutes each, several at a time. Watch it work, or leave it in the background and it tells you when the sweep is done.</p></details><details><summary>Is there an iPhone app?</summary><p>One is built, and it is not on the App Store yet. It shows the same list and merges the same pull requests.</p></details><script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "Is it free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. The default is Samantha, a model that runs on your own Mac with 16 GB of memory, or on a free GitHub machine if yours has less. Claude Code and Codex work too, on the plan you already have."}}, {"@type": "Question", "name": "Will it merge things by itself?", "acceptedAnswer": {"@type": "Answer", "text": "Only if you ask it to. Then Claude reads each fix whose tests passed once more and merges the good ones. Anything doubtful waits for you."}}, {"@type": "Question", "name": "What can the model see?", "acceptedAnswer": {"@type": "Answer", "text": "A fresh copy of the one repo it is fixing. With Samantha and Claude Code it has no shell, and it never sees your GitHub token. When Samantha runs on GitHub the parts of the code she reads end up in a public log, so private repos are never sent there. If you picked a Claude model to proofread, it writes those fixes instead."}}, {"@type": "Question", "name": "What does it do with an issue it cannot fix?", "acceptedAnswer": {"@type": "Answer", "text": "It leaves it open and tells you why, in the app. It does not comment on your repo."}}, {"@type": "Question", "name": "How long does a fix take?", "acceptedAnswer": {"@type": "Answer", "text": "A few minutes each, several at a time. Watch it work, or leave it in the background and it tells you when the sweep is done."}}, {"@type": "Question", "name": "Is there an iPhone app?", "acceptedAnswer": {"@type": "Answer", "text": "One is built, and it is not on the App Store yet. It shows the same list and merges the same pull requests."}}]}</script></section>
 </main>
 
 <footer class="foot" id="footer">
   <div class="foot-top">
-    <div class="foot-brand"><img src="icon.svg" alt="" width="40" height="40"><b>Trippy</b><p>Your open issues, fixed.</p></div>
+    <div class="foot-brand"><img src="icon.svg?v=2" alt="" width="40" height="40"><b>Trippy</b><p>Your open issues, fixed.</p></div>
     <nav class="foot-cols" aria-label="Footer">
-      <div><p class="label">Trippy</p><a href="#features">Features</a><a href="#watch">Watcher</a><a href="#faq">FAQ</a><a href="https://github.com/nulljosh/trippy/blob/main/watches.json">Watched APIs</a><a href="brand">Brand kit</a></div>
-      <div><p class="label">Source</p><a href="https://github.com/nulljosh/trippy">GitHub</a><a href="https://github.com/nulljosh/trippy/blob/main/DOCS.md">Docs</a><a href="https://github.com/nulljosh/trippy/blob/main/WHITEPAPER.md">Whitepaper</a><a href="https://github.com/nulljosh/trippy/blob/main/SECURITY.md">Security</a><a href="https://github.com/nulljosh/trippy/blob/main/PRIVACY.md">Privacy</a></div>
+      <div><p class="label">Trippy</p><a href="#features">Features</a><a href="#live">Live view</a><a href="#watch">Watcher</a><a href="#faq">FAQ</a><a href="https://github.com/nulljosh/trippy/blob/main/watches.json">Watched APIs</a><a href="brand">Brand kit</a></div>
+      <div><p class="label">Source</p><a href="https://github.com/nulljosh/trippy">GitHub</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/WATCHER.md">Docs</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/ARCHITECTURE.md">How it works</a><a href="https://github.com/nulljosh/trippy/blob/main/.github/SECURITY.md">Security</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/PRIVACY.md">Privacy</a></div>
       <div><p class="label">More</p><a href="mailto:info@jaybulb.com?subject=Trippy">Feedback</a><a href="https://jaybulb.com">More apps</a><a href="#top">Back to top</a></div>
     </nav>
   </div>
-  <p class="legal">&copy; 2026 Joshua Trommel &middot; MIT License</p>
+  <p class="legal">&copy; 2026 Joshua Trommel &middot; Apache License 2.0</p>
   <div class="foot-rings" aria-hidden="true"></div>
 </footer>
 </body>

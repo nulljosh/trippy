@@ -19,11 +19,11 @@ The second watches your own GitHub Actions. When a run goes red, it opens one is
 
 A status page tells everyone the same thing. Trippy tells you what broke in your code.
 
-Setup, adding watches, secrets and testing are in DOCS.md. There is also a terminal client in tui/ if you live in the shell. Ask me anything in the comments.
+Setup, adding watches, secrets and testing are in docs/WATCHER.md. There is also a terminal client in tui/ if you live in the shell. Ask me anything in the comments.
 
 Pricing line:
 Free.
 
 Links:
-Web: https://tripwire.jaybulb.com
+Web: https://trippy.jaybulb.com
 GitHub: https://github.com/nulljosh/trippy

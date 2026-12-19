@@ -16,6 +16,8 @@ public struct PullStatus: Sendable, Equatable {
     public var checks = Checks.none
     public var mergeable = "UNKNOWN"
     public var canMerge: Bool { state == "OPEN" && mergeable == "MERGEABLE" && (checks == .passed || checks == .none) }
+    /// Safe to merge with nobody watching: real checks ran and all of them passed. A repo without checks always waits for a person.
+    public var tested: Bool { canMerge && checks == .passed }
     public var words: String {
         if state == "MERGED" { return "Merged" }
         if state == "CLOSED" { return "Closed without merging" }
@@ -72,7 +74,10 @@ public struct GitHub: Sendable {
 
     struct Found: Decodable {
         struct Label: Decodable { let name: String }
-        let repositoryUrl: String, number: Int, title: String, body: String?, labels: [Label], user: User?, authorAssociation: String, updatedAt: Date, htmlUrl: String
+        let repositoryUrl: String, number: Int, title: String, body: String?, labels: [Label], user: User?, authorAssociation: String, updatedAt: Date, htmlUrl: String, state: String?
+        var issue: Issue {
+            Issue(repo: repo, number: number, title: title, body: body ?? "", labels: labels.map(\.name), author: user?.login ?? "", association: authorAssociation, updated: updatedAt)
+        }
         var repo: String { repositoryUrl.replacingOccurrences(of: "https://api.github.com/repos/", with: "") }
     }
 
@@ -92,10 +97,13 @@ public struct GitHub: Sendable {
     public func issues(_ scope: String) async throws -> [Issue] {
         let q = scope.contains("/") ? "repo:\(scope)" : "user:\(scope)"
         var seen = Set<String>()
-        return try await search(q + " is:issue is:open archived:false").map {
-            Issue(repo: $0.repo, number: $0.number, title: $0.title, body: $0.body ?? "", labels: $0.labels.map(\.name),
-                  author: $0.user?.login ?? "", association: $0.authorAssociation, updated: $0.updatedAt)
-        }.filter { seen.insert($0.id).inserted }
+        return try await search(q + " is:issue is:open archived:false").map(\.issue).filter { seen.insert($0.id).inserted }
+    }
+
+    /// Only what moved since `since`: the issues that are open now, and the ones that are not any more.
+    func changes(_ login: String, since: Date) async throws -> (open: [Issue], gone: Set<String>) {
+        let all = try await search("user:\(login) is:issue archived:false updated:>=\(ISO8601DateFormatter().string(from: since))")
+        return (all.filter { $0.state != "closed" }.map(\.issue), Set(all.filter { $0.state == "closed" }.map(\.issue.id)))
     }
 
     /// Open Trippy pull requests, keyed by the issue each one fixes.
@@ -141,7 +149,7 @@ public struct GitHub: Sendable {
         struct Jobs: Decodable { struct J: Decodable { let id: Int }; let jobs: [J] }
         var run: Int?
         do {
-            for _ in 0..<360 {
+            for _ in 0..<36 {   // 6 minutes
                 try await Task.sleep(nanoseconds: 10_000_000_000)
                 // One bad poll is not the end of a ten minute wait.
                 guard let runs: Runs = try? await get(home + "/workflows/think.yml/runs?per_page=50"),
@@ -150,14 +158,15 @@ public struct GitHub: Sendable {
                 guard r.status == "completed" else { continue }
                 guard r.conclusion == "success" else { throw Trouble("Samantha's GitHub machine stopped early (\(r.conclusion ?? "no reason given")).") }
                 let jobs: Jobs = try await get(home + "/runs/\(r.id)/jobs")
-                guard let j = jobs.jobs.first else { break }
+                guard let j = jobs.jobs.first else { throw Trouble("Samantha finished without an answer.") }
                 return try Self.answer(String(decoding: try await data("GET", home + "/jobs/\(j.id)/logs"), as: UTF8.self))
             }
         } catch {
-            if Task.isCancelled, let run { Task.detached { _ = try? await data("POST", home + "/runs/\(run)/cancel") } }
+            if Task.isCancelled, let run { _ = await Task.detached { try? await data("POST", home + "/runs/\(run)/cancel") }.value }
             throw error
         }
-        throw Trouble("Samantha's GitHub machine never answered.")
+        if let run { _ = try? await data("POST", home + "/runs/\(run)/cancel") }
+        throw Trouble("no answer in 6 minutes.")
     }
 
     static func answer(_ log: String) throws -> String {
@@ -220,16 +229,32 @@ public struct GitHub: Sendable {
         return try Self.decoder.decode(R.self, from: await data("POST", "/repos/\(repo)/pulls", ["title": title, "head": branch, "base": base, "body": body])).htmlUrl
     }
 
-    public func merge(_ pr: URL) async throws {
-        let path = "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/merge"
-        do { _ = try await data("PUT", path, ["merge_method": "squash"]) }
-        catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, ["merge_method": "merge"]) }
+    /// With `sha`, GitHub refuses when anything was pushed since that commit was read.
+    public func merge(_ pr: URL, sha: String? = nil) async throws {
+        let path = "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/merge", pin: [String: Any] = sha.map { ["sha": $0] } ?? [:]
+        do { _ = try await data("PUT", path, pin.merging(["merge_method": "squash"]) { $1 }) }
+        catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, pin.merging(["merge_method": "merge"]) { $1 }) }
+    }
+
+    /// What a reviewer needs: the commit, its whole diff, and the names of the checks that passed on it.
+    public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String]) {
+        struct P: Decodable { struct H: Decodable { let sha: String }; let head: H }
+        struct F: Decodable { let filename: String; let status: String; let patch: String? }
+        struct R: Decodable { struct C: Decodable { let name: String; let conclusion: String? }; let checkRuns: [C] }
+        let repo = Self.repo(of: pr), path = "/repos/\(repo)/pulls/\(Self.number(of: pr))"
+        let sha = try await get(path, as: P.self).head.sha
+        let files = try await get(path + "/files?per_page=100", as: [F].self)
+        let runs = try await get("/repos/\(repo)/commits/\(sha)/check-runs?per_page=100", as: R.self).checkRuns
+        return (sha, files.map { "--- \($0.filename) (\($0.status))\n\($0.patch ?? "(not text, or too long to show)")" }.joined(separator: "\n"), runs.filter { $0.conclusion == "success" }.map(\.name))
     }
 
     public func newIssue(_ repo: String, title: String, body: String) async throws -> Issue {
         let f = try Self.decoder.decode(Found.self, from: await data("POST", "/repos/\(repo)/issues", ["title": title, "body": body]))
         return Issue(repo: repo, number: f.number, title: f.title, body: f.body ?? "", labels: f.labels.map(\.name), author: f.user?.login ?? "", association: f.authorAssociation, updated: f.updatedAt)
     }
+
+    /// Turns a pull request down, for a fix that no longer fits the main branch.
+    public func close(pr: URL) async throws { _ = try await data("PATCH", "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))", ["state": "closed"]) }
 
     public func close(_ issue: Issue) async throws {
         _ = try await data("PATCH", "/repos/\(issue.repo)/issues/\(issue.number)", ["state": "closed", "state_reason": "completed"])

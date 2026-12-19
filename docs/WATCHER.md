@@ -1,4 +1,4 @@
-# Trippy docs
+# The watcher
 
 Everything you need to add a watch, run it, read an issue, and fix it when it breaks.
 
@@ -19,7 +19,6 @@ The first run for any watch only stores a baseline. Nothing is diffed until the 
 | `worker.js` | API drift: fetch, diff, search, issue, cron, tiny API |
 | `ci.js` | CI watch: one issue per red workflow, then dispatches the fixer workflow |
 | `.github/workflows/fix.yml` | the fixer: Kimi or Gemma writes the change through aider, then it opens the PR |
-| `app/` | the Mac and iPhone apps and the command line tool |
 | `github.js` | GitHub calls, repo list, base64, model-output parsing |
 | `watches.json` | what to watch and which repos care |
 | `web/` | landing page, served as static assets |
@@ -64,7 +63,7 @@ Then deploy and force a run to store the baseline:
 
 ```sh
 npx wrangler deploy
-curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.jaybulb.com/api/run
+curl -X POST -H "x-key: $(cat .runkey)" https://trippy.jaybulb.com/api/run
 ```
 
 ## Current watches
@@ -122,7 +121,7 @@ curl -s https://petstore3.swagger.io/api/v3/openapi.json \
   | python3 -c "import json,sys;s=json.load(sys.stdin);s['paths']['/v1/gone']={'get':{}};print(json.dumps(s))" > /tmp/mut.json
 env -u CLOUDFLARE_API_TOKEN npx wrangler kv key put --remote \
   --namespace-id d78a9e892eaa44ccb76f61f6f81ace84 spec:petstore --path /tmp/mut.json
-curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.jaybulb.com/api/run
+curl -X POST -H "x-key: $(cat .runkey)" https://trippy.jaybulb.com/api/run
 ```
 
 Unit check for the diff itself: `node test.js`.

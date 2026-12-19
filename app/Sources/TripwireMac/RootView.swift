@@ -36,6 +36,7 @@ struct RootView: View {
     @State private var query = ""
     @State private var keys: Any?
     @State private var window: NSWindow?
+    @AppStorage("closedPiles") private var closed = ""
 
     /// The list in the order it is drawn, so the arrow keys move the way the eye does.
     var sections: [(String, [Issue])] {
@@ -57,6 +58,7 @@ struct RootView: View {
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
+                else if !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -69,7 +71,7 @@ struct RootView: View {
         .onAppear { listen() }
         .onDisappear { if let keys { NSEvent.removeMonitor(keys) }; keys = nil }
         .onChange(of: board.mergeable) { n in NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil }
-        .onChange(of: board.sweeping) { s in if s == nil { NSApp.requestUserAttention(.informationalRequest); Notes.say("Sweep finished", board.trouble ?? board.progress) } }
+        .onChange(of: board.sweeping) { s in if s != nil { picked = nil }; if s == nil { NSApp.requestUserAttention(.informationalRequest); Notes.say("Sweep finished", board.trouble ?? board.progress) } }
         .task(id: "checks") {  // open pull requests change on GitHub while the window just sits there
             while !Task.isCancelled { try? await Task.sleep(nanoseconds: 90_000_000_000); await board.checkPulls() }
         }
@@ -89,7 +91,8 @@ struct RootView: View {
         }
     }
     func move(_ by: Int) {
-        let ids = sections.flatMap(\.1).map(\.id)
+        let shut = query.isEmpty ? IssueList.set(closed) : []
+        let ids = sections.filter { !shut.contains($0.0) }.flatMap(\.1).map(\.id)
         guard !ids.isEmpty else { return }
         guard let at = ids.firstIndex(where: { $0 == picked }) else { picked = by > 0 ? ids.first : ids.last; return }
         picked = ids[min(max(at + by, 0), ids.count - 1)]
@@ -113,12 +116,13 @@ struct Sidebar: View {
             Color.clear.frame(height: 44)  // the window buttons
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    row(.all, icon: "smallcircle.filled.circle", Look.live)
-                    row(.look, icon: "eye", Look.accent)
-                    row(.pulls, icon: "arrow.triangle.pull", Look.live)
-                    row(.person, icon: "person", Look.wait)
-                    Text("Projects").font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 4)
-                    ForEach(board.repos, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count) }
+                    row(.all, icon: "smallcircle.filled.circle", Look.live, count: board.issues.filter { board.stage($0) != .merged }.count).keyboardShortcut("1")
+                    row(.look, icon: "eye", Look.accent).keyboardShortcut("2")
+                    row(.pulls, icon: "arrow.triangle.pull", Look.live).keyboardShortcut("3")
+                    row(.person, icon: "person", Look.wait).keyboardShortcut("4")
+                    if !board.repos.isEmpty { Text("Projects").font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 4) }
+                    let shares = board.shares
+                    ForEach(board.repos, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count, share: shares[r.repo] ?? 0) }
                 }.padding(.horizontal, 8).padding(.bottom, 8)
             }
             Rectangle().fill(Look.line).frame(height: 1)
@@ -135,11 +139,11 @@ struct Sidebar: View {
         }.background(Look.surface)
     }
 
-    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil) -> some View {
+    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil, share: Double = 0) -> some View {
         let n = count ?? f.issues(board).count
         return Button { filter = f } label: {
             HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) }
+                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) } else { Pie(share).frame(width: 18) }
                 Text(f.title).fontWeight(filter == f ? .semibold : .regular).lineLimit(1)
                 Spacer(minLength: 4)
                 if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
@@ -147,13 +151,61 @@ struct Sidebar: View {
             .padding(.horizontal, 10).frame(height: 28)
             .background(filter == f ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).help(icon == nil ? "\(Int((share * 100).rounded()))% has a fix" : "")
     }
 }
 
 func openSettings() {
     NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
     NSApp.activate(ignoringOtherApps: true)
+}
+
+/// One issue in the list. It watches the board itself: a lazy list keeps the old picture of a row that moves to another section.
+struct IssueRow: View {
+    @ObservedObject var board: Board
+    @ObservedObject var prefs: Prefs
+    let i: Issue, repo: String?   // repo: the one project on show, so its name is not repeated
+    @Binding var picked: String?
+
+    var body: some View {
+        let r = board.record(i)
+        return Button { picked = i.id } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                StageMark(r.stage).font(.callout).frame(width: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(i.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(sub(i, r)).font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let l = board.live[i.id] { Clock(began: l.began) }
+                else if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .contextMenu {
+            if [.open, .person, .failed].contains(r.stage) {
+                // A stranger's words go to the model, so that one is only ever fixed from the page that shows them.
+                if i.trusted { Button("Fix") { picked = i.id; board.fixOne(i, engine: prefs.engine, openPR: prefs.openPRs) } } else { Button("Read Before Fixing") { picked = i.id } }
+            }
+            if r.stage == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } } }
+            if [.person, .failed].contains(r.stage) { Button("Put Back in To Do") { board.putBack(i) } }
+            Divider()
+            Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? i.url) }
+            Button("Copy Link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString((r.pr ?? i.url).absoluteString, forType: .string) }
+        }
+    }
+
+    func sub(_ i: Issue, _ r: Record) -> String {
+        let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
+        if r.stage == .working, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
+        if r.stage == .pr, r.held != nil { return "\(at), \(r.note)" }
+        if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
+        if !i.trusted { return "\(at), from \(i.author), not swept" }
+        if i.blocked && r.stage == .open { return "\(at), labelled \(i.labels.joined(separator: ", "))" }
+        return r.note.isEmpty ? at : "\(at), \(r.note)"
+    }
 }
 
 struct IssueList: View {
@@ -165,21 +217,23 @@ struct IssueList: View {
     @Binding var query: String
     @Binding var showSweep: Bool
     @FocusState private var searching: Bool
+    @AppStorage("closedPiles") private var closed = ""
+    static func set(_ s: String) -> Set<String> { Set(s.split(separator: "\n").map(String.init)) }
     var repo: String? { filter.repo }
 
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open]), ("Did not work", [.failed]), ("Needs you", [.person])]
 
     var body: some View {
-        let count = sections.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
+        let count = sections.filter { $0.0 != "Fixed" }.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(filter.title).font(.title2.weight(.bold)).lineLimit(1)
-                    Text("\(count) \(count == 1 ? "issue" : "issues"), \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
+                    Text("\(count) open, \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
                 }
                 Spacer()
-                Button { Task { await board.refresh() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                Button { Task { await board.refresh(all: true) } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.loading ? 0.3 : 1).disabled(board.loading).help("Refresh").accessibilityLabel("Refresh")
                 if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton()).help("Merge every pull request whose checks passed") }
                 if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
@@ -202,67 +256,46 @@ struct IssueList: View {
                 }.padding(12).background(Look.removed, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(.horizontal, 16).padding(.bottom, 12)
             }
             if !board.progress.isEmpty {
-                HStack(spacing: 8) {
-                    if board.sweeping != nil { ProgressView().controlSize(.small) }
-                    Text(board.progress).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }.padding(.horizontal, 16).padding(.bottom, 12)
+                Button { if board.sweeping != nil { picked = nil } } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(board.progress).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            if board.sweeping != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundColor(Look.sub) }
+                        }
+                        if board.sweeping != nil { SweepBar(board: board) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help(board.sweeping != nil ? "Watch the work" : "").padding(.horizontal, 16).padding(.bottom, 12)
             }
             Rectangle().fill(Look.line).frame(height: 1)
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(sections, id: \.0) { name, part in
-                            Text("\(name)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
-                            ForEach(part) { i in row(i).id(i.id) }
+                            let shut = query.isEmpty && name != "Working" && Self.set(closed).contains(name)
+                            Button { if name == "Working" { picked = nil } else { fold(name) } } label: {
+                                HStack(spacing: 6) {
+                                    Text("\(name)  \(part.count)")
+                                    if name == "Working" { Spacer(minLength: 0); Text("Watch").foregroundColor(Look.accent) }
+                                    else { Image(systemName: shut ? "chevron.right" : "chevron.down").font(.caption2.weight(.semibold)); Spacer(minLength: 0) }
+                                }.font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4).contentShape(Rectangle())
+                            }.buttonStyle(.plain).help(name == "Working" ? "Watch the work" : shut ? "Show these" : "Hide these").accessibilityValue(shut ? "Hidden" : "")
+                            ForEach(shut ? [] : part) { i in IssueRow(board: board, prefs: prefs, i: i, repo: repo, picked: $picked).id(i.id) }
                         }
                     }.padding(.horizontal, 8).padding(.bottom, 16)
                 }
                 .onChange(of: picked) { p in if let p { withAnimation(.easeOut(duration: 0.15)) { scroll.scrollTo(p) } } }
             }
             .overlay {
-                if board.issues.isEmpty && board.loading { ProgressView("Reading your issues") }
+                if board.issues.isEmpty && (board.loading || board.session == .checking) { ProgressView("Reading your issues") }
                 else if sections.isEmpty && !board.loading { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
             }
         }
     }
 
-    func row(_ i: Issue) -> some View {
-        let r = board.record(i)
-        return Button { picked = i.id } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StageMark(r.stage).font(.callout).frame(width: 18)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(i.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text(sub(i, r)).font(.caption).foregroundColor(Look.sub).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-        .contextMenu {
-            if [.open, .person, .failed].contains(r.stage) {
-                // A stranger's words go to the model, so that one is only ever fixed from the page that shows them.
-                if i.trusted { Button("Fix") { picked = i.id; board.fixOne(i, engine: prefs.engine, openPR: prefs.openPRs) } } else { Button("Read Before Fixing") { picked = i.id } }
-            }
-            if r.stage == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } } }
-            if [.person, .failed].contains(r.stage) { Button("Put Back in To Do") { board.putBack(i) } }
-            Divider()
-            Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? i.url) }
-            Button("Copy Link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString((r.pr ?? i.url).absoluteString, forType: .string) }
-        }
-    }
-
-    func sub(_ i: Issue, _ r: Record) -> String {
-        let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
-        if r.stage == .working, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
-        if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
-        if !i.trusted { return "\(at), from \(i.author), not swept" }
-        if i.blocked && r.stage == .open { return "\(at), labelled \(i.labels.joined(separator: ", "))" }
-        return r.note.isEmpty ? at : "\(at), \(r.note)"
+    func fold(_ name: String) {
+        var s = Self.set(closed); if s.remove(name) == nil { s.insert(name) }
+        withAnimation(.easeOut(duration: 0.15)) { closed = s.sorted().joined(separator: "\n") }
     }
 }
 
@@ -276,14 +309,84 @@ enum Notes {
     }
 }
 
+/// The whole sweep as one bar. It moves with the steps of the issues in hand, not only when one is finished.
+struct SweepBar: View {
+    @ObservedObject var board: Board
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            let going = board.live.values.reduce(0) { $0 + $1.whole(t.date) }
+            FillBar(board.total == 0 ? 0 : (Double(board.done.count) + going) / Double(board.total), Look.live)
+        }.accessibilityElement(children: .ignore).accessibilityLabel("\(board.done.count) of \(board.total) done")
+    }
+}
+
+/// Everything in hand at once: the steps, the clock and the code as it is written. Shown when no issue is picked.
+struct LivePage: View {
+    @ObservedObject var board: Board
+    @Binding var picked: String?
+    var body: some View {
+        let going = board.live.sorted { $0.value.began != $1.value.began ? $0.value.began < $1.value.began : $0.key < $1.key }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(board.sweeping == nil ? "Working" : "Sweeping").font(.title2.weight(.bold))
+                    if board.sweeping != nil { Text(board.progress).foregroundColor(Look.sub).monospacedDigit(); if board.total > 0 { SweepBar(board: board) } }
+                }
+                ForEach(going, id: \.key) { id, l in
+                    if let i = board.issues.first(where: { $0.id == id }) { card(i, l) }
+                }
+                let over = board.done.compactMap { id in board.issues.first { $0.id == id } }
+                if !over.isEmpty {
+                    Text("Finished  \(over.count)").font(.headline.monospacedDigit()).padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 2) { ForEach(over) { finished($0) } }
+                }
+            }
+            .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24).padding(.top, 12)
+        }
+    }
+
+    func card(_ i: Issue, _ l: Live) -> some View {
+        Button { picked = i.id } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(i.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                        Text("\(i.name) #\(String(i.number))").font(.callout).foregroundColor(Look.sub)
+                    }
+                    Spacer(minLength: 8)
+                    Clock(began: l.began)
+                }
+                StepBar(l)
+                Text(board.logs[i.id]?.last ?? "Starting").font(.callout).lineLimit(2).multilineTextAlignment(.leading)
+                if !l.diff.isEmpty { DiffView(l.diff, last: 14).allowsHitTesting(false) }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Open this issue")
+    }
+
+    func finished(_ i: Issue) -> some View {
+        let r = board.record(i)
+        return Button { picked = i.id } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                StageMark(r.stage).font(.callout).frame(width: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(i.title).lineLimit(1)
+                    Text(r.note.isEmpty ? r.stage.words : r.note).font(.caption).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }.padding(.vertical, 6).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
 struct Nothing: View {
     @ObservedObject var board: Board
     var body: some View {
-        VStack(spacing: 8) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
-            Text(board.issues.isEmpty && board.loadedAt != nil ? "No open issues" : "Pick an issue, or press Sweep").font(.title3.weight(.semibold))
-            Text("Sweep sorts the issues, fixes the ones code can settle, and opens a pull request for each.").foregroundColor(Look.sub).multilineTextAlignment(.center).frame(maxWidth: 320)
-        }
+        if !board.issues.isEmpty { Blank("Pick an issue, or press Sweep", "Sweep sorts the issues, fixes the ones code can settle, and opens a pull request for each.") }
+        else if board.loadedAt != nil { Blank("No open issues", "Press Command N to write one.") }
+        else { Blank("Trippy", board.session == .offline ? "You are offline. Your issues show up when you are back." : "") }
     }
 }
 
@@ -299,28 +402,37 @@ struct Detail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Link("\(issue.repo) #\(String(issue.number))", destination: issue.url).font(.callout)
+                        Link("\(issue.repo) #\(String(issue.number))", destination: issue.url).font(.callout).foregroundColor(Look.accent)
                         Text(issue.title).font(.title2.weight(.bold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
-                            StageMark(r.stage); Text(r.stage.words).fontWeight(.medium)
-                            if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
+                            StagePill(r.stage)
+                            if let l = board.live[issue.id] { Clock(began: l.began) }
+                            else if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
                         }.font(.callout)
                         if !issue.labels.isEmpty { Labels(issue.labels).padding(.top, 2) }
                     }
                     if !r.note.isEmpty { Text(r.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                     if let s = board.pulls[issue.id], r.stage == .pr {
-                        Label(s.words, systemImage: s.checks == .failed || s.mergeable == "CONFLICTING" ? "xmark.circle.fill" : s.checks == .running ? "clock" : "checkmark.circle.fill")
-                            .foregroundColor(s.checks == .failed || s.mergeable == "CONFLICTING" ? Look.bad : s.checks == .running ? Look.wait : Look.live)
+                        ChecksLine(s)
+                        if prefs.autoMerge, s.tested, r.held == nil { Text("It is read once more, then merges by itself.").foregroundColor(Look.sub) }
                     }
                     if let p = r.patch {
                         if !p.summary.isEmpty { Prose(p.summary) }
                         DiffView(p.diff, files: p.files)
                     }
-                    if r.stage == .working, let l = board.logs[issue.id] {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Array(l.enumerated()), id: \.offset) { _, s in Text(s).font(.callout).foregroundColor(Look.sub) }
-                        }
+                    if r.stage == .working, let l = board.live[issue.id] { StepBar(l).padding(.vertical, 4) }
+                    if r.stage == .working, let l = board.logs[issue.id], !l.isEmpty {
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(Array(l.enumerated()), id: \.offset) { n, s in
+                                let now = n == l.count - 1
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Image(systemName: now ? "circle.dotted" : "checkmark").font(.caption.weight(.semibold)).foregroundColor(now ? Look.wait : Look.live).frame(width: 14)
+                                    Text(s).foregroundColor(now ? Look.text : Look.sub).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                }.font(.callout).accessibilityElement(children: .combine).accessibilityLabel(now ? "Now: \(s)" : "Done: \(s)")
+                            }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
+                    if r.stage == .working, let d = board.live[issue.id]?.diff, !d.isEmpty { Text("The change so far").font(.headline).padding(.top, 8); DiffView(d) }
                     if r.patch == nil || r.stage != .ready {
                         if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
                     }
@@ -377,11 +489,12 @@ struct SweepSheet: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow { Text("Stop after"); Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden().frame(width: 200) }
                 GridRow { Text("At once"); Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden().frame(width: 200) }
-                GridRow { Text("When a fix is ready"); Picker("", selection: $prefs.openPRs) { Text("Open the pull request").tag(true); Text("Show me first").tag(false) }.labelsHidden().frame(width: 200) }
+                GridRow { Text("When a fix is ready"); Picker("", selection: $prefs.after) { Text("Show me first").tag(Prefs.After.hold); Text("Open the pull request").tag(Prefs.After.send); Text("Merge when tests pass").tag(Prefs.After.merge) }.labelsHidden().frame(width: 200) }
                 GridRow { Text("Tell me when done"); Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
                 GridRow { Text("Written by"); Text(prefs.engineLabel).fontWeight(.medium) }
             }
-            Text(prefs.kind == .ollama ? "Samantha runs on your own machine, so this costs nothing. Small models miss things: read each fix before you send it." : "Each fix uses your own \(prefs.kind.name) plan. Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+            Text((prefs.kind == .ollama ? "Samantha runs on \(prefs.ollamaHost == Ollama.github ? "a free GitHub machine" : "your own machine"), so this costs nothing. Small models miss things." : "Each fix uses your own \(prefs.kind.name) plan.")
+                 + (prefs.after == .merge ? " A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful waits for you." : " Nothing is merged until you press Merge.")).font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)

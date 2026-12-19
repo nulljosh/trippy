@@ -9,8 +9,9 @@ public struct Ollama: Sendable {
     public static let github = "github"
     public let host: String, model: String, context: Int
     var runner: GitHub?   // set when the model runs on GitHub
-    public init(host: String, model: String, context: Int = 16384, runner: GitHub? = nil) {
-        self.runner = runner
+    var tries = 2         // how often it may write its edits, when the first ones do not fit
+    public init(host: String, model: String, context: Int = 16384, runner: GitHub? = nil, tries: Int = 2) {
+        self.runner = runner; self.tries = tries
         self.host = host.hasSuffix("/") ? String(host.dropLast()) : host; self.model = model; self.context = context
     }
     public var onThisMac: Bool { ["localhost", "127.0.0.1", "::1", "[::1]"].contains(URL(string: host)?.host ?? "") }
@@ -55,15 +56,18 @@ public struct Ollama: Sendable {
     For a new file leave SEARCH empty.
     """
 
+    /// Tokens kept back for the answer.
+    static func answerRoom(_ context: Int) -> Int { min(4400, context * 2 / 7) }
+
     func fix(_ prompt: String, in dir: String, log: @Sendable (String) -> Void) async throws -> String {
         let tracked = try await Shell.must("git", ["ls-files"], in: dir).split(separator: "\n").map(String.init)
         // About 3 characters a token, with room left to answer. What the prompt already takes comes off the top.
-        let files = FilePicker.pick(prompt, files: tracked, in: dir, budget: max(3000, (context - 4400) * 3 - prompt.count - Self.format.count))
-        log("Handing over \(files.count) files: " + files.joined(separator: ", "))
-        let code = files.compactMap { f in (try? String(contentsOfFile: dir + "/" + f, encoding: .utf8)).map { "FILE: \(f)\n```\n\($0)\n```" } }.joined(separator: "\n\n")
-        var messages: [(role: String, text: String)] = [("user", "\(prompt)\n\n\(Self.format)\n\nThe files most likely to matter:\n\n\(code)")]
-        for attempt in 1...2 {
-            log(attempt == 1 ? "\(LocalModel.named(model)?.title ?? model) is thinking" + (host == Self.github ? " on a GitHub machine, which takes a few minutes" : "") : "Asking again, the edits did not fit")
+        let files = FilePicker.pick(prompt, files: tracked, in: dir, budget: max(3000, (context - Self.answerRoom(context)) * 3 - prompt.count - Self.format.count))
+        log("Picked \(files.count) files: " + files.map(\.name).joined(separator: ", "))
+        let code = files.map { "FILE: \($0.name)\n```\n\($0.text)\n```" }.joined(separator: "\n\n")
+        var messages: [(role: String, text: String)] = [("user", "\(prompt)\n\n\(Self.format)\n\nThe files most likely to matter. \(FilePicker.gap) marks lines left out:\n\n\(code)")]
+        for attempt in 1...max(1, tries) {
+            log(attempt == 1 ? "\(LocalModel.named(model)?.title ?? model) is thinking" : "\(LocalModel.named(model)?.title ?? model) is trying again, the edits did not fit")
             let answer = try await chat(messages)
             try Task.checkCancellation()
             let edits = Edit.parse(answer)
@@ -137,7 +141,7 @@ enum FilePicker {
     static let source = /\.(js|mjs|ts|tsx|jsx|py|go|rs|swift|kt|java|rb|css|html|c|h|cpp|sh|md)$/
     static let skip = /(^|\/)(node_modules|vendor|dist|build)\/|\.min\./
 
-    static func pick(_ text: String, files: [String], in dir: String, budget: Int = 36_000) -> [String] {
+    static func pick(_ text: String, files: [String], in dir: String, budget: Int = 36_000) -> [(name: String, text: String)] {
         var names = Set(text.matches(of: /`([^`\n]{3,60})`/).map { String($0.output.1) })
         names.formUnion(text.matches(of: /\b[A-Z][a-z]+[A-Z][A-Za-z0-9]+\b/).map { String($0.output) })
         let lines: [String] = text.components(separatedBy: "\n")
@@ -146,7 +150,7 @@ enum FilePicker {
         let words: Set<String> = Set(title.lowercased().matches(of: /[a-z]{4,}/).map { String($0.output) }).subtracting(dull)
         var scored: [(Int, String, Int)] = []
         for f in files where f.contains(source) && !f.contains(skip) {
-            guard let src = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8), src.utf8.count < budget else { continue }
+            guard let src = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8), src.utf8.count < 400_000 else { continue }
             let low = src.lowercased()
             var n = 0
             if text.contains(f) { n = 8 } else if text.contains((f as NSString).lastPathComponent) { n = 5 }
@@ -159,9 +163,43 @@ enum FilePicker {
             return a.2 < b.2
         }
         var left = budget
-        var out: [String] = []
-        for (_, f, size) in scored where size <= left && out.count < 10 { out.append(f); left -= size }
+        var out: [(name: String, text: String)] = []
+        let share = max(3000, budget / 3)   // one long file must not push out the rest
+        for (_, f, _) in scored where left > 600 && out.count < 10 {
+            guard let src = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8) else { continue }
+            let part = excerpt(src, names: names, words: words, room: min(left, share))
+            guard !part.isEmpty else { continue }
+            out.append((f, part)); left -= part.utf8.count
+        }
         return out
+    }
+
+    static let gap = "[...]"
+
+    /// The whole file when it fits, otherwise the stretches around the lines that mention the issue, in their own words:
+    /// the model copies SEARCH lines from here, so nothing inside a stretch may be changed.
+    static func excerpt(_ src: String, names: Set<String>, words: Set<String>, room: Int) -> String {
+        if src.utf8.count <= room { return src }
+        let lines = src.components(separatedBy: "\n")
+        let scores: [Int] = lines.map { l in
+            let low = l.lowercased()
+            return names.filter(l.contains).count * 3 + words.filter(low.contains).count
+        }
+        var keep = Set<Int>(), used = 0
+        let best = scores.indices.filter { scores[$0] > 0 }.sorted { scores[$0] != scores[$1] ? scores[$0] > scores[$1] : $0 < $1 }
+        for hit in best.isEmpty ? [0] : best where !keep.contains(hit) {
+            let new = (max(0, hit - 12)...min(lines.count - 1, hit + 20)).filter { !keep.contains($0) }
+            let cost = new.reduce(gap.count + 2) { $0 + lines[$1].utf8.count + 1 }
+            if used + cost > room { continue }
+            keep.formUnion(new); used += cost
+        }
+        var out: [String] = [], last = -1
+        for n in keep.sorted() {
+            if n != last + 1 { out.append(gap) }
+            out.append(lines[n]); last = n
+        }
+        if !keep.isEmpty, last < lines.count - 1 { out.append(gap) }
+        return out.joined(separator: "\n")
     }
 }
 #endif

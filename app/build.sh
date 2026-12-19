@@ -26,7 +26,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 <key>NSHighResolutionCapable</key><true/>
-<key>NSHumanReadableCopyright</key><string>MIT, Joshua Trommel</string>
+<key>NSHumanReadableCopyright</key><string>Copyright 2026 Joshua Trommel. Apache License 2.0</string>
 </dict></plist>
 P
 codesign --force --options runtime -s - "$APP"

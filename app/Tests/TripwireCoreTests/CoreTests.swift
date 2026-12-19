@@ -34,6 +34,37 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(issue(1, "Something", body: "https://github.com/a/b/actions/runs/123").failingRun)
     }
 
+    @MainActor func testOnlyTestedFixesMergeThemselves() {
+        let b = Board(store: nil), t = Date()
+        let green = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
+        XCTAssertFalse(b.ripe("a", green, now: t), "the first look only notes it")
+        XCTAssertFalse(b.ripe("a", green, now: t + 30))
+        XCTAssertTrue(b.ripe("a", green, now: t + 61))
+        XCTAssertFalse(b.ripe("a", PullStatus(state: "OPEN", checks: .running, mergeable: "MERGEABLE"), now: t + 62), "a late check starts the wait again")
+        XCTAssertFalse(b.ripe("a", green, now: t + 63))
+        for s in [PullStatus(state: "OPEN", checks: .none, mergeable: "MERGEABLE"), PullStatus(state: "OPEN", checks: .failed, mergeable: "MERGEABLE"), PullStatus(state: "OPEN", checks: .passed, mergeable: "CONFLICTING")] {
+            XCTAssertFalse(s.tested)
+        }
+    }
+
+    func testOnlyAClearYesMerges() {
+        XCTAssertNil(Brief.readReview("MERGE"))
+        XCTAssertNil(Brief.readReview("It settles the issue.\n**MERGE**"))
+        XCTAssertEqual(Brief.readReview("HOLD: no check builds the app"), "no check builds the app")
+        XCTAssertNotNil(Brief.readReview("MERGE\nHOLD: wait"), "a no wins")
+        XCTAssertNotNil(Brief.readReview("I would not MERGE this"))
+        XCTAssertNotNil(Brief.readReview(""))
+    }
+
+    func testChangedWords() throws {
+        let (a, b) = try XCTUnwrap(Ink.changes("let x = old.value()", "let x = new.value(for: day)"))
+        XCTAssertEqual(a, [8..<11]); XCTAssertEqual(b, [8..<11, 18..<26])
+        XCTAssertNil(Ink.changes("let offset = zone()", "// nothing alike here at all"))
+        var f = DiffFile.parse("diff --git a/a.swift b/a.swift\n@@ -1,2 +1,2 @@\n     a(1)\n-    b(1)\n+    b(2)")[0]
+        f.pair(); f.dedent()
+        XCTAssertEqual(f.lines.map(\.text), ["", "a(1)", "b(1)", "b(2)"]); XCTAssertEqual(f.lines[3].changed, [2..<3])
+    }
+
     func testRefusedPaths() {
         XCTAssertNil(Fixer.refuse(["src/a.swift", ".github/ISSUE_TEMPLATE.md", ".env.example"]))
         for f in [".github/workflows/x.yml", ".env", "a/.env.local", "k/AuthKey.p8", ".claude/settings.json"] { XCTAssertNotNil(Fixer.refuse([f]), f) }

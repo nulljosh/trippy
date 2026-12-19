@@ -1,21 +1,22 @@
-# Architecture
+# How it works
 
-Trippy watches the outside services your code depends on and warns you before they break it.
+Two halves that share a name and a GitHub label: the apps fix issues, the watcher files them.
 
-Most services publish a description of what they offer: which requests they accept, what you have to send, what comes back. Trippy keeps a copy of that description. When the company quietly changes it, drops a feature, renames something, or starts demanding a field it never asked for before, Trippy notices. It then looks through your own code for the parts that used the thing that changed, and files a ticket on your project saying exactly what moved and where it will hurt.
+## The apps
 
-No dashboard to check and no agent to install. It runs itself and only speaks up when something is actually wrong.
-
-## How it runs
-
-One small program runs on Cloudflare's network every hour. It downloads each service's current description, stores it, and compares it to the copy from last time. If anything was removed, renamed, or newly required, it searches your GitHub repository for code that touches it and opens an issue with the details. The web page and the terminal client just read the current status from that same program. Everything it remembers is kept in Cloudflare's key-value storage; there is no database and no server to run.
-
-| File | What it owns |
+| Path | What |
 |---|---|
-| `web/index.html` | Landing page and dashboard. Shows watched APIs, last check times, diffs. |
-| `web/worker.js` | Cloudflare Worker. Polls OpenAPI specs on cron, diffs, searches GitHub repo, opens issues. Stores specs and diffs in KV. |
-| `web/watches.json` | Config: array of vendors to watch. Each entry: name, spec URL, GitHub repo. One-line config to add a vendor. |
-| `tui/` | Terminal UI. SwiftPM + SwiftTUI. Thin client that fetches status from the live Worker API. |
-| `Package.swift` | SwiftPM manifest for the TUI target. |
-| `test.js` | Unit tests for diff logic and parsing. |
-| `wrangler.toml` | Cloudflare Worker deployment config. KV namespace and cron trigger. |
+| `app/Sources/TripwireCore` | Shared by every app |
+| `Board` | Everything on screen, the sweep, and merging |
+| `Fixer` | Clones the repo, has the fix written, opens the pull request |
+| `Engine`, `Ollama`, `Local` | The models: Claude Code and Codex, Samantha, and installing her |
+| `GitHub`, `SignIn` | The GitHub API and the sign-in |
+| `app/Sources/TripwireMac` | The Mac app |
+| `app/Phone` | The iPhone and iPad app. It has no git, so it hands issues to `fix.yml` |
+| `app/Sources/tripwire` | The command line tool |
+
+A sweep sorts the issues first, so only the ones code can settle cost a run. Each fix starts from a fresh clone. The model gets no shell and no token, and `Fixer.refuse` turns down changes to CI and keys. A pull request closes its issue when it is merged, by you or, if you turned that on, by the app once every test has passed.
+
+## The watcher
+
+`worker.js` runs on Cloudflare every hour. It compares each vendor's OpenAPI spec with the copy from last time, finds the calls in your repos, and opens an issue. `ci.js` opens one issue per red workflow and starts `.github/workflows/fix.yml`. State lives in Cloudflare KV. `web/` is the landing page and `tui/` a terminal view of the last report.
