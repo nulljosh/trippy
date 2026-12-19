@@ -33,14 +33,25 @@ import Foundation
         b.set(b.issues[1]) { $0.pr = URL(string: "https://github.com/you/harbour/pull/16") }
         b.pulls["you/harbour#9"] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
         b.logs["you/ferry#31"] = ["Getting the code", "Read Sources/Search.swift", "Edited Sources/Search.swift"]
-        b.since["you/ferry#31"] = Date().addingTimeInterval(-194)
         if sweeping {
             b.sweeping = "every repo"; b.progress = "2 fixed, 1 needs you, 4 in progress, 5 waiting"
             b.logs["you/ferry#31"] = ["Getting the code", "Picked 3 files: Sources/Search.swift, Sources/Index.swift, Tests/SearchTests.swift", "Samantha is thinking", "Edited Sources/Search.swift", "Sonnet is proofreading it"]
-            for (id, step, ago) in [("you/harbour#15", "Samantha is thinking", 62.0), ("you/lantern#4", "Sonnet is taking over", 735), ("you/harbour#3", "Getting the code", 3)] {
+            b.total = 12; b.done = ["you/ferry#28", "you/harbour#9", "you/lantern#2"]
+            for (id, step, ago, at) in [("you/ferry#31", "Sonnet is proofreading it", 194.0, Live.Step.check), ("you/harbour#15", "Samantha is thinking", 62, .write), ("you/lantern#4", "Sonnet is taking over", 735, .write), ("you/harbour#3", "Getting the code", 3, .code)] {
                 guard let i = b.issues.first(where: { $0.id == id }) else { continue }
-                b.set(i) { $0.stage = .working; $0.note = "" }; b.logs[id] = [step]; b.since[id] = Date().addingTimeInterval(-ago)
+                b.set(i) { $0.stage = .working; $0.note = "" }; if id != "you/ferry#31" { b.logs[id] = [step] }
+                var l = Live(began: Date().addingTimeInterval(-ago)); l.step = at; l.stepBegan = Date().addingTimeInterval(-min(ago, 40)); b.live[id] = l
             }
+            b.live["you/ferry#31"]?.diff = """
+            diff --git a/Sources/Search.swift b/Sources/Search.swift
+            @@ -41,7 +41,10 @@ struct Search {
+                 func matches(_ name: String, _ query: String) -> Bool {
+            -        name.lowercased().contains(query.lowercased())
+            +        // "Jose" finds "José": accents and capitals do not count
+            +        let how: String.CompareOptions = [.diacriticInsensitive, .caseInsensitive]
+            +        return name.range(of: query, options: how) != nil
+                 }
+            """
         }
         b.loadedAt = Date()
         return b

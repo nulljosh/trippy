@@ -1,6 +1,22 @@
 #if os(macOS)
 import Foundation
 
+/// Samantha on a free GitHub machine can take six minutes to come up with nothing. After three misses in a row
+/// the proofreader writes the fixes by itself, and she gets another go a day later.
+public enum Bench {
+    static let key = "samanthaMisses", at = "samanthaBenched", limit = 3
+    public static var store = UserDefaults.standard
+    public static func note(hit: Bool, now: Date = Date()) {
+        let n = hit ? 0 : store.integer(forKey: key) + 1
+        store.set(n, forKey: key); if n >= limit { store.set(now, forKey: at) }
+    }
+    public static func sitting(now: Date = Date()) -> Bool {
+        guard store.integer(forKey: key) >= limit, let d = store.object(forKey: at) as? Date else { return false }
+        if now.timeIntervalSince(d) < 86_400 { return true }
+        store.set(limit - 1, forKey: key); return false   // one try, then back to the bench if it fails
+    }
+}
+
 /// One issue, from a fresh clone to a pull request. The model only ever sees the clone; the GitHub token stays out here.
 public struct Fixer: Sendable {
     public let github: GitHub, token: String, me: GitHub.User, engine: Engine
@@ -27,15 +43,40 @@ public struct Fixer: Sendable {
         return nil
     }
 
-    public func work(_ issue: Issue, log: @escaping @Sendable (String) -> Void) async throws -> Outcome {
-        if engine.onGitHub, try await github.isPrivate(issue.repo) { return .person("This repo is private, and Samantha's GitHub machine keeps public logs. Pick Claude Code for it.") }
+    static func folder(_ issue: Issue) -> String { workRoot + "/\(issue.repo.replacingOccurrences(of: "/", with: "-"))-\(issue.number)" }
+
+    /// The change as it stands, while it is still being written. Takes no lock, so it never gets in the way of the fix.
+    static func soFar(_ issue: Issue) async -> String? {
+        let dir = folder(issue)
+        guard let d = try? await Shell.run("git", ["--no-optional-locks", "diff", "--no-color", "--no-ext-diff", "HEAD"], in: dir), d.code == 0 else { return nil }
+        var out = d.out
+        let new = (try? await Shell.run("git", ["--no-optional-locks", "ls-files", "--others", "--exclude-standard"], in: dir))?.out ?? ""
+        for f in new.split(separator: "\n").prefix(8) {
+            guard let t = try? String(contentsOfFile: dir + "/" + f, encoding: .utf8), t.utf8.count < 60_000 else { continue }
+            let l = t.split(separator: "\n", omittingEmptySubsequences: false)
+            out += "diff --git a/\(f) b/\(f)\n--- /dev/null\n+++ b/\(f)\n@@ -0,0 +1,\(l.count) @@\n" + l.map { "+" + $0 }.joined(separator: "\n") + "\n"
+        }
+        return String(out.prefix(100_000))
+    }
+
+    public func work(_ issue: Issue, step: @escaping @Sendable (Live.Step) -> Void = { _ in }, log: @escaping @Sendable (String) -> Void) async throws -> Outcome {
+        // Her machine keeps public logs, so private code never goes there. The proofreader writes those fixes alone.
+        if engine.onGitHub {
+            let hidden = try await github.isPrivate(issue.repo)
+            if hidden || Bench.sitting(), let other = engine.proof?.engine {
+                var out = try await Fixer(github: github, token: token, me: me, engine: other).work(issue, step: step, log: log)
+                if case .ready(var p) = out { p.by = other.label; out = .ready(p) }
+                return out
+            }
+            if hidden { return .person("This repo is private, and Samantha's GitHub machine keeps public logs. Pick Claude Code for it.") }
+        }
         var failing: String?
         if let run = issue.failingRun {
             log("Reading the failing log")
             failing = try await github.failedLog(issue.repo, run: run)
             if failing == nil { return .person("GitHub no longer has the log of the failing run.") }
         }
-        let dir = Self.workRoot + "/\(issue.repo.replacingOccurrences(of: "/", with: "-"))-\(issue.number)"
+        let dir = Self.folder(issue)
         try? FileManager.default.removeItem(atPath: dir)
         try FileManager.default.createDirectory(atPath: Self.workRoot, withIntermediateDirectories: true)
         var keep = false
@@ -47,6 +88,7 @@ public struct Fixer: Sendable {
         let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
 
         if engine.kind != .ollama { log("\(engine.label) is on it") }
+        step(.write)
         let comments = try await github.comments(issue)
         var out: Outcome
         do {
@@ -55,13 +97,16 @@ public struct Fixer: Sendable {
         if let proof = engine.proof?.engine, let name = engine.proof?.name {
             switch out {
             case .ready(let patch):
-                log("\(name) is proofreading it")
+                if engine.onGitHub { Bench.note(hit: true) }
+                step(.check); log("\(name) is proofreading it")
                 out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
             case .person(let why):
+                if engine.onGitHub { Bench.note(hit: false) }
                 // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
                 log("\(engine.label) could not do it: \(why)"); log("\(name) is taking over")
                 try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir)
                 out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, room: proof.room), in: dir, log: log), base: base)
+                step(.check)
                 if case .ready(var p) = out { p.by = proof.label; out = .ready(p) }
             }
         }
@@ -126,7 +171,7 @@ public struct Fixer: Sendable {
         let title = Self.title(issue)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
         try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
-        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://tripwire.jaybulb.com). Read it before you merge."
+        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://trippy.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)
         return url

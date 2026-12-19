@@ -144,7 +144,13 @@ public struct DiffCount: View {
 
 public struct DiffView: View {
     let files: [DiffFile]
-    public init(_ diff: String, files all: [String] = []) { files = DiffFile.parse(diff, all: all) }
+    /// `last` keeps only the end of each file's change, for a glance at code that is still being written.
+    public init(_ diff: String, files all: [String] = [], last: Int? = nil) {
+        files = DiffFile.parse(diff, all: all).map { f in
+            guard let last, f.lines.count > last else { return f }
+            var f = f; f.lines = Array(f.lines.suffix(last)); return f
+        }
+    }
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             if files.count > 1 {
@@ -310,5 +316,37 @@ public struct Clock: View {
     public init(began: Date) { self.began = began }
     public var body: some View {
         Text(timerInterval: began...began.addingTimeInterval(86_400), countsDown: false).font(.caption.monospacedDigit()).foregroundColor(Look.wait)
+    }
+}
+
+/// One segment for each step of a fix. The one being worked on fills slowly and only completes when the step does.
+public struct StepBar: View {
+    let live: Live, names: Bool
+    public init(_ live: Live, names: Bool = true) { self.live = live; self.names = names }
+    public var body: some View {
+        let at = live.steps.firstIndex(of: live.step) ?? 0
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            HStack(alignment: .top, spacing: 6) {
+                ForEach(Array(live.steps.enumerated()), id: \.offset) { n, s in
+                    VStack(alignment: .leading, spacing: 6) {
+                        FillBar(n < at ? 1 : n == at ? live.share(t.date) : 0, n < at ? Look.live : Look.wait)
+                        if names { Text(s.words).font(.caption.weight(n == at ? .semibold : .regular)).foregroundColor(n == at ? Look.text : Look.sub).lineLimit(1) }
+                    }
+                }
+            }
+        }.accessibilityElement(children: .ignore).accessibilityLabel("Step \(at + 1) of \(live.steps.count): \(live.step.words)")
+    }
+}
+
+public struct FillBar: View {
+    let share: Double, color: Color
+    public init(_ share: Double, _ color: Color) { self.share = min(1, max(0, share)); self.color = color }
+    public var body: some View {
+        GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Look.raised)
+                Capsule().fill(color).frame(width: share == 0 ? 0 : max(4, g.size.width * share)).animation(.linear(duration: 1), value: share)
+            }
+        }.frame(height: 4)
     }
 }

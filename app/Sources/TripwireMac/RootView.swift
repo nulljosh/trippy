@@ -57,6 +57,7 @@ struct RootView: View {
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
+                else if !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board) }
             }.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -69,7 +70,7 @@ struct RootView: View {
         .onAppear { listen() }
         .onDisappear { if let keys { NSEvent.removeMonitor(keys) }; keys = nil }
         .onChange(of: board.mergeable) { n in NSApp.dockTile.badgeLabel = n > 0 ? "\(n)" : nil }
-        .onChange(of: board.sweeping) { s in if s == nil { NSApp.requestUserAttention(.informationalRequest); Notes.say("Sweep finished", board.trouble ?? board.progress) } }
+        .onChange(of: board.sweeping) { s in if s != nil { picked = nil }; if s == nil { NSApp.requestUserAttention(.informationalRequest); Notes.say("Sweep finished", board.trouble ?? board.progress) } }
         .task(id: "checks") {  // open pull requests change on GitHub while the window just sits there
             while !Task.isCancelled { try? await Task.sleep(nanoseconds: 90_000_000_000); await board.checkPulls() }
         }
@@ -156,6 +157,53 @@ func openSettings() {
     NSApp.activate(ignoringOtherApps: true)
 }
 
+/// One issue in the list. It watches the board itself: a lazy list keeps the old picture of a row that moves to another section.
+struct IssueRow: View {
+    @ObservedObject var board: Board
+    @ObservedObject var prefs: Prefs
+    let i: Issue, repo: String?   // repo: the one project on show, so its name is not repeated
+    @Binding var picked: String?
+
+    var body: some View {
+        let r = board.record(i)
+        return Button { picked = i.id } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                StageMark(r.stage).font(.callout).frame(width: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(i.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    Text(sub(i, r)).font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if let l = board.live[i.id] { Clock(began: l.began) }
+                else if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+        .contextMenu {
+            if [.open, .person, .failed].contains(r.stage) {
+                // A stranger's words go to the model, so that one is only ever fixed from the page that shows them.
+                if i.trusted { Button("Fix") { picked = i.id; board.fixOne(i, engine: prefs.engine, openPR: prefs.openPRs) } } else { Button("Read Before Fixing") { picked = i.id } }
+            }
+            if r.stage == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } } }
+            if [.person, .failed].contains(r.stage) { Button("Put Back in To Do") { board.putBack(i) } }
+            Divider()
+            Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? i.url) }
+            Button("Copy Link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString((r.pr ?? i.url).absoluteString, forType: .string) }
+        }
+    }
+
+    func sub(_ i: Issue, _ r: Record) -> String {
+        let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
+        if r.stage == .working, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
+        if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
+        if !i.trusted { return "\(at), from \(i.author), not swept" }
+        if i.blocked && r.stage == .open { return "\(at), labelled \(i.labels.joined(separator: ", "))" }
+        return r.note.isEmpty ? at : "\(at), \(r.note)"
+    }
+}
+
 struct IssueList: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
@@ -202,19 +250,30 @@ struct IssueList: View {
                 }.padding(12).background(Look.removed, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(.horizontal, 16).padding(.bottom, 12)
             }
             if !board.progress.isEmpty {
-                HStack(spacing: 8) {
-                    if board.sweeping != nil { ProgressView().controlSize(.small) }
-                    Text(board.progress).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                }.padding(.horizontal, 16).padding(.bottom, 12)
+                Button { if board.sweeping != nil { picked = nil } } label: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack(spacing: 8) {
+                            Text(board.progress).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            if board.sweeping != nil { Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundColor(Look.sub) }
+                        }
+                        if board.sweeping != nil { SweepBar(board: board) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(.plain).help(board.sweeping != nil ? "Watch the work" : "").padding(.horizontal, 16).padding(.bottom, 12)
             }
             Rectangle().fill(Look.line).frame(height: 1)
             ScrollViewReader { scroll in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(sections, id: \.0) { name, part in
-                            Text("\(name)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
-                            ForEach(part) { i in row(i).id(i.id) }
+                            if name == "Working" {
+                                Button { picked = nil } label: {
+                                    HStack(spacing: 4) { Text("Working  \(part.count)"); Image(systemName: "chevron.right"); Spacer(minLength: 0) }.contentShape(Rectangle())
+                                }.buttonStyle(.plain).help("Watch the work").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
+                            } else {
+                                Text("\(name)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
+                            }
+                            ForEach(part) { i in IssueRow(board: board, prefs: prefs, i: i, repo: repo, picked: $picked).id(i.id) }
                         }
                     }.padding(.horizontal, 8).padding(.bottom, 16)
                 }
@@ -227,44 +286,6 @@ struct IssueList: View {
         }
     }
 
-    func row(_ i: Issue) -> some View {
-        let r = board.record(i)
-        return Button { picked = i.id } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                StageMark(r.stage).font(.callout).frame(width: 18)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(i.title).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    Text(sub(i, r)).font(.caption).foregroundColor(Look.sub).lineLimit(1)
-                }
-                Spacer(minLength: 0)
-                if let began = board.since[i.id] { Clock(began: began) }
-                else if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
-        .contextMenu {
-            if [.open, .person, .failed].contains(r.stage) {
-                // A stranger's words go to the model, so that one is only ever fixed from the page that shows them.
-                if i.trusted { Button("Fix") { picked = i.id; board.fixOne(i, engine: prefs.engine, openPR: prefs.openPRs) } } else { Button("Read Before Fixing") { picked = i.id } }
-            }
-            if r.stage == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } } }
-            if [.person, .failed].contains(r.stage) { Button("Put Back in To Do") { board.putBack(i) } }
-            Divider()
-            Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? i.url) }
-            Button("Copy Link") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString((r.pr ?? i.url).absoluteString, forType: .string) }
-        }
-    }
-
-    func sub(_ i: Issue, _ r: Record) -> String {
-        let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
-        if r.stage == .working, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
-        if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
-        if !i.trusted { return "\(at), from \(i.author), not swept" }
-        if i.blocked && r.stage == .open { return "\(at), labelled \(i.labels.joined(separator: ", "))" }
-        return r.note.isEmpty ? at : "\(at), \(r.note)"
-    }
 }
 
 /// Notifications, asked for only when someone turns them on.
@@ -274,6 +295,78 @@ enum Notes {
         guard UserDefaults.standard.bool(forKey: "notify"), !NSApp.isActive, Bundle.main.bundleIdentifier != nil else { return }
         let c = UNMutableNotificationContent(); c.title = title; c.body = text
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: c, trigger: nil))
+    }
+}
+
+/// The whole sweep as one bar. It moves with the steps of the issues in hand, not only when one is finished.
+struct SweepBar: View {
+    @ObservedObject var board: Board
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            let going = board.live.values.reduce(0) { $0 + $1.whole(t.date) }
+            FillBar(board.total == 0 ? 0 : (Double(board.done.count) + going) / Double(board.total), Look.live)
+        }.accessibilityElement(children: .ignore).accessibilityLabel("\(board.done.count) of \(board.total) done")
+    }
+}
+
+/// Everything in hand at once: the steps, the clock and the code as it is written. Shown when no issue is picked.
+struct LivePage: View {
+    @ObservedObject var board: Board
+    @Binding var picked: String?
+    var body: some View {
+        let going = board.live.sorted { $0.value.began != $1.value.began ? $0.value.began < $1.value.began : $0.key < $1.key }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(board.sweeping == nil ? "Working" : "Sweeping").font(.title2.weight(.bold))
+                    if board.sweeping != nil { Text(board.progress).foregroundColor(Look.sub).monospacedDigit(); if board.total > 0 { SweepBar(board: board) } }
+                }
+                ForEach(going, id: \.key) { id, l in
+                    if let i = board.issues.first(where: { $0.id == id }) { card(i, l) }
+                }
+                let over = board.done.compactMap { id in board.issues.first { $0.id == id } }
+                if !over.isEmpty {
+                    Text("Finished  \(over.count)").font(.headline.monospacedDigit()).padding(.top, 8)
+                    VStack(alignment: .leading, spacing: 2) { ForEach(over) { finished($0) } }
+                }
+            }
+            .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
+            .padding(24).padding(.top, 12)
+        }
+    }
+
+    func card(_ i: Issue, _ l: Live) -> some View {
+        Button { picked = i.id } label: {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(i.title).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                        Text("\(i.name) #\(String(i.number))").font(.callout).foregroundColor(Look.sub)
+                    }
+                    Spacer(minLength: 8)
+                    Clock(began: l.began)
+                }
+                StepBar(l)
+                Text(board.logs[i.id]?.last ?? "Starting").font(.callout).lineLimit(2).multilineTextAlignment(.leading)
+                if !l.diff.isEmpty { DiffView(l.diff, last: 14).allowsHitTesting(false) }
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+        }.buttonStyle(.plain).help("Open this issue")
+    }
+
+    func finished(_ i: Issue) -> some View {
+        let r = board.record(i)
+        return Button { picked = i.id } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                StageMark(r.stage).font(.callout).frame(width: 18)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(i.title).lineLimit(1)
+                    Text(r.note.isEmpty ? r.stage.words : r.note).font(.caption).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 0)
+            }.padding(.vertical, 6).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }
 
@@ -304,7 +397,7 @@ struct Detail: View {
                         Text(issue.title).font(.title2.weight(.bold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             StageMark(r.stage); Text(r.stage.words).fontWeight(.medium)
-                            if let began = board.since[issue.id] { Clock(began: began) }
+                            if let l = board.live[issue.id] { Clock(began: l.began) }
                             else if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
                         }.font(.callout)
                         if !issue.labels.isEmpty { Labels(issue.labels).padding(.top, 2) }
@@ -318,7 +411,8 @@ struct Detail: View {
                         if !p.summary.isEmpty { Prose(p.summary) }
                         DiffView(p.diff, files: p.files)
                     }
-                    if r.stage == .working, let l = board.logs[issue.id] {
+                    if r.stage == .working, let l = board.live[issue.id] { StepBar(l).padding(.vertical, 4) }
+                    if r.stage == .working, let l = board.logs[issue.id], !l.isEmpty {
                         VStack(alignment: .leading, spacing: 10) {
                             ForEach(Array(l.enumerated()), id: \.offset) { n, s in
                                 let now = n == l.count - 1
@@ -329,6 +423,7 @@ struct Detail: View {
                             }
                         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
+                    if r.stage == .working, let d = board.live[issue.id]?.diff, !d.isEmpty { Text("The change so far").font(.headline).padding(.top, 8); DiffView(d) }
                     if r.patch == nil || r.stage != .ready {
                         if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
                     }

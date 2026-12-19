@@ -11,6 +11,16 @@ public enum Shell {
         path.map { $0 + "/" + tool }.first(where: FileManager.default.isExecutableFile)
     }
 
+    /// Every program running right now, so none of them outlives the app.
+    final class Running: @unchecked Sendable {
+        private let lock = NSLock(); private var all: [ObjectIdentifier: Process] = [:]
+        func add(_ p: Process) { lock.withLock { all[ObjectIdentifier(p)] = p } }
+        func drop(_ p: Process) { lock.withLock { all[ObjectIdentifier(p)] = nil } }
+        func stop() { for p in lock.withLock({ Array(all.values) }) where p.isRunning { p.terminate() } }
+    }
+    static let running = Running()
+    public static func stopAll() { running.stop() }
+
     final class Box: @unchecked Sendable {
         let lock = NSLock(); var data = Data(); var pending = Data(); var timedOut = false
     }
@@ -52,8 +62,9 @@ public enum Shell {
                     }
                 }
                 group.enter()
-                p.terminationHandler = { _ in group.leave() }
-                do { try p.run() } catch { p.terminationHandler = nil; group.leave(); c.resume(throwing: error); return }
+                p.terminationHandler = { running.drop($0); group.leave() }
+                running.add(p)
+                do { try p.run() } catch { running.drop(p); p.terminationHandler = nil; group.leave(); c.resume(throwing: error); return }
                 if Task.isCancelled { p.terminate() }
                 drain(out, o, lines: true); drain(err, e, lines: false)
                 if let input {

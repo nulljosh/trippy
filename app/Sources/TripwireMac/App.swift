@@ -7,7 +7,21 @@ import TripwireCore
     }
 }
 
+/// Quitting waits a moment, so no helper is left running and Samantha's machine is let go.
+final class Quit: NSObject, NSApplicationDelegate {
+    @MainActor static var board: Board?
+    @MainActor func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
+        guard let board = Self.board, board.sweeping != nil || !board.live.isEmpty else { return .terminateNow }
+        Self.board = nil
+        Task { await board.pause(); app.reply(toApplicationShouldTerminate: true) }
+        Task { try? await Task.sleep(nanoseconds: 5_000_000_000); Shell.stopAll(); app.reply(toApplicationShouldTerminate: true) }
+        return .terminateLater
+    }
+    func applicationWillTerminate(_ note: Notification) { Shell.stopAll() }
+}
+
 struct TripwireApp: App {
+    @NSApplicationDelegateAdaptor(Quit.self) private var quit
     @StateObject private var board = Board()
     @StateObject private var prefs = Prefs()
     @State private var sweeping = false
@@ -17,7 +31,7 @@ struct TripwireApp: App {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
                 .frame(minWidth: 860, minHeight: 520)
-                .task { board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked()
+                .task { Quit.board = board; board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked()
                     await board.keepFresh()
                 }
         }
@@ -35,11 +49,18 @@ struct TripwireApp: App {
         Settings { SettingsView(prefs: prefs) }
     }
 
-    /// `open -a Trippy --args --sweep owner/repo 5` starts on that repo, with the engine picked in Settings.
+    /// `open -a Trippy --args --sweep owner/repo 5` starts on that repo, with the engine picked in Settings. `--sweep all` takes every
+    /// project until nothing is left to try. Without it, a sweep that was cut off by quitting carries on.
     @MainActor func sweepIfAsked() {
+        guard board.session == .signedIn, board.sweeping == nil else { return }
         let a = CommandLine.arguments
-        guard let n = a.firstIndex(of: "--sweep"), a.count > n + 1, board.session == .signedIn else { return }
-        board.start(.init(repo: a[n + 1], limit: a.count > n + 2 ? Int(a[n + 2]) ?? 1 : 1, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine)
+        var want = Board.leftOver()
+        if let n = a.firstIndex(of: "--sweep"), a.count > n + 1 {
+            let all = a[n + 1] == "all"
+            want = (all ? nil : a[n + 1], a.count > n + 2 ? Int(a[n + 2]) ?? 1 : all ? .max : 1)
+        }
+        guard let want else { return }
+        board.start(.init(repo: want.repo, limit: want.limit, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine)
     }
 }
 

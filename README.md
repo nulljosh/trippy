@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" style="border-radius:18px">
 
-![version](https://img.shields.io/badge/version-v1.4.0-1f883d) ![license](https://img.shields.io/badge/license-MIT-1f883d)
+![version](https://img.shields.io/badge/version-v1.4.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
 
 You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
 
@@ -33,7 +33,7 @@ A Cloudflare Worker runs every hour, with no Mac involved.
 - **Your CI.** One issue per red workflow on every repo, closed when it goes green. It also tries a fix with Kimi or Gemma. Mac-only builds and outages get a note instead of a guess.
 - **Other people's APIs.** It diffs each vendor's OpenAPI spec and opens an issue that says `/v1/charges` is gone, you call it in these three files.
 
-Setup, secrets and adding a watch: [DOCS.md](DOCS.md). Live at [tripwire.jaybulb.com](https://tripwire.jaybulb.com).
+Setup, secrets and adding a watch: [DOCS.md](DOCS.md). Live at [trippy.jaybulb.com](https://trippy.jaybulb.com).
 
 ## Architecture
 

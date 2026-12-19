@@ -2,12 +2,15 @@ name = "tripwire"
 main = "worker.js"
 compatibility_date = "2025-07-01"
 workers_dev = true
-routes = [{ pattern = "tripwire.jaybulb.com", custom_domain = true }]
+routes = [
+  { pattern = "trippy.jaybulb.com", custom_domain = true },
+  { pattern = "tripwire.jaybulb.com", custom_domain = true },  # the old name, forwarded by the worker
+]
 
 [assets]
 directory = "web"
 binding = "ASSETS"
-run_worker_first = ["/api", "/api/*"]
+run_worker_first = true
 
 [triggers]
 crons = ["0 * * * *"]

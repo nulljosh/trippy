@@ -1,16 +1,16 @@
 # Trippy brand kit
 
-The live kit, with every value read from `tokens.css`, is at [tripwire.jaybulb.com/brand](https://tripwire.jaybulb.com/brand).
+The live kit, with every value read from `tokens.css`, is at [trippy.jaybulb.com/brand](https://trippy.jaybulb.com/brand).
 
 ## The mark
 
-A #, the way GitHub writes an issue's number. It is also two posts with two live wires strung between them.
+A #, the way GitHub writes an issue's number.
 
 - `icon-tile.svg` is the source of truth, full bleed. `../icon.svg` is the same picture with round corners.
 - `icon-1024.png` is the app icon, drawn from it, with no alpha.
 - `mark.svg` is the same shape in one ink (`currentColor`), for any single-colour use.
 - At 32 px and below use `web/favicon.svg`, the small cut: thicker strokes and no glow.
-- The posts are white, the wires are green, the tile is night blue. Keep clear space as wide as a post.
+- The # is white on one soft blend: blue, melting into green and a little pink. Keep clear space as wide as one bar.
 
 ## Colour
 

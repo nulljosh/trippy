@@ -195,6 +195,11 @@ export default {
   scheduled: (_ev, env, ctx) => ctx.waitUntil(run(env)),
   async fetch(req, env) {
     const url = new URL(req.url);
+    // The old address. Pages forward; /api still answers there, because apps already installed call it.
+    if (url.hostname === 'tripwire.jaybulb.com' && !url.pathname.startsWith('/api')) {
+      url.hostname = 'trippy.jaybulb.com';
+      return Response.redirect(url.href, 301);
+    }
     if (url.pathname === '/api/run' && req.method === 'POST') {
       if (req.headers.get('x-key') !== env.RUN_KEY) return new Response('nope', { status: 401 });
       return Response.json(await run(env));

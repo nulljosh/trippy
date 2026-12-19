@@ -1,6 +1,6 @@
 # Contributing to Trippy
 
-Trippy is an API drift watcher — a Cloudflare Worker that polls endpoints on a schedule and flags when a response shape changes. Live at tripwire.jaybulb.com. See `DOCS.md` for how the watch/diff engine works.
+Trippy is an API drift watcher — a Cloudflare Worker that polls endpoints on a schedule and flags when a response shape changes. Live at trippy.jaybulb.com. See `DOCS.md` for how the watch/diff engine works.
 
 ## Setup
 

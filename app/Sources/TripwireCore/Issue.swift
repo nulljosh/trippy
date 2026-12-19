@@ -64,6 +64,26 @@ public struct Patch: Codable, Sendable, Equatable {
     public var by: String?
 }
 
+/// What is happening to an issue right now. It is gone once the issue is dealt with.
+public struct Live: Sendable, Equatable {
+    public enum Step: Int, CaseIterable, Sendable {
+        case code, write, check, send
+        public var words: String {
+            switch self { case .code: "Get the code"; case .write: "Write the fix"; case .check: "Check it"; case .send: "Pull request" }
+        }
+    }
+    public var began: Date, stepBegan: Date
+    public var step = Step.code { didSet { if step != oldValue { stepBegan = Date() } } }
+    public var steps = Step.allCases   // without .check when nobody proofreads
+    public var diff = ""               // the change so far
+    public init(began: Date = Date(), steps: [Step] = Step.allCases) { self.began = began; stepBegan = began; self.steps = steps }
+
+    /// How far along the current step looks: quick at first, never full until the step really ends.
+    public func share(_ now: Date) -> Double { 1 - exp(-max(0, now.timeIntervalSince(stepBegan)) / (step == .code || step == .send ? 8 : 120)) }
+    /// The same for the whole issue, 0 to 1.
+    public func whole(_ now: Date) -> Double { (Double(steps.firstIndex(of: step) ?? 0) + share(now)) / Double(max(1, steps.count)) }
+}
+
 /// What Trippy remembers about an issue between launches.
 public struct Record: Codable, Sendable {
     public var fingerprint: String

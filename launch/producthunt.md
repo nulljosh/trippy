@@ -25,5 +25,5 @@ Pricing line:
 Free.
 
 Links:
-Web: https://tripwire.jaybulb.com
+Web: https://trippy.jaybulb.com
 GitHub: https://github.com/nulljosh/trippy

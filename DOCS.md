@@ -64,7 +64,7 @@ Then deploy and force a run to store the baseline:
 
 ```sh
 npx wrangler deploy
-curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.jaybulb.com/api/run
+curl -X POST -H "x-key: $(cat .runkey)" https://trippy.jaybulb.com/api/run
 ```
 
 ## Current watches
@@ -122,7 +122,7 @@ curl -s https://petstore3.swagger.io/api/v3/openapi.json \
   | python3 -c "import json,sys;s=json.load(sys.stdin);s['paths']['/v1/gone']={'get':{}};print(json.dumps(s))" > /tmp/mut.json
 env -u CLOUDFLARE_API_TOKEN npx wrangler kv key put --remote \
   --namespace-id d78a9e892eaa44ccb76f61f6f81ace84 spec:petstore --path /tmp/mut.json
-curl -X POST -H "x-key: $(cat .runkey)" https://tripwire.jaybulb.com/api/run
+curl -X POST -H "x-key: $(cat .runkey)" https://trippy.jaybulb.com/api/run
 ```
 
 Unit check for the diff itself: `node test.js`.

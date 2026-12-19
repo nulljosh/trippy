@@ -154,7 +154,7 @@ public struct GitHub: Sendable {
                 return try Self.answer(String(decoding: try await data("GET", home + "/jobs/\(j.id)/logs"), as: UTF8.self))
             }
         } catch {
-            if Task.isCancelled, let run { Task.detached { _ = try? await data("POST", home + "/runs/\(run)/cancel") } }
+            if Task.isCancelled, let run { _ = await Task.detached { try? await data("POST", home + "/runs/\(run)/cancel") }.value }
             throw error
         }
         if let run { _ = try? await data("POST", home + "/runs/\(run)/cancel") }
