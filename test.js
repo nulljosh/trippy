@@ -24,4 +24,28 @@ assert.equal(parseModelJSON('sorry, here is'), null);
 assert.deepEqual(ciPlan([run(5, 2, 'cancelled'), run(5, 1, 'failure')], {}).open.map(r => r.id), [1]); // cancelled newer run doesn't hide the red one
 assert.equal(fromB64(toB64('Beyonc\u00e9 \u2014 ok')), 'Beyonc\u00e9 \u2014 ok');
 assert.equal(fromB64(Buffer.from('caf\u00e9').toString('base64')), 'caf\u00e9');
+// a rerun under way means no verdict yet, in either direction
+assert.deepEqual(ciPlan([{ ...run(6, 2, null), status: 'queued', run_attempt: 2 }, run(6, 1, 'failure')], {}), { open: [], close: [] });
+const { noRunner, ciCheck } = await import('./ci.js');
+assert.equal(noRunner({ run_attempt: 1 }, [{ conclusion: 'success' }, { conclusion: 'cancelled' }]), true);
+assert.equal(noRunner({ run_attempt: 3 }, [{ conclusion: 'cancelled' }]), false); // three tries, then say so
+assert.equal(noRunner({ run_attempt: 1 }, [{ conclusion: 'cancelled' }, { conclusion: 'failure' }]), false);
+// ciCheck end to end: 70 is a deleted workflow (close), 71 went green on an old rerun (close), 72 is still red (leave), 73 never got a runner (rerun, no issue)
+const kv = { 'repos:list': [{ full_name: 'me/r', default_branch: 'main' }], 'ci2:me/r': { 70: { issue: 1 }, 71: { issue: 2 }, 72: { issue: 3 } } };
+const wrote = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init = {}) => {
+  const path = url.replace('https://api.github.com/repos/me/r', '');
+  if (init.method) { wrote.push(`${init.method} ${path}`); return Response.json({}); }
+  if (path.startsWith('/actions/runs?')) return Response.json({ workflow_runs: [run(73, 9, 'failure')] });
+  if (path.startsWith('/actions/runs/9/jobs')) return Response.json({ jobs: [{ conclusion: 'cancelled' }] });
+  if (path === '/actions/workflows/70') return Response.json({ state: 'deleted' });
+  if (/^\/actions\/workflows\/\d+$/.test(path)) return Response.json({ state: 'active' });
+  return Response.json({ workflow_runs: [path.includes('/71/') ? run(71, 5, 'success') : run(72, 4, 'failure')] });
+};
+const flagged = await ciCheck({ KV: { get: async k => structuredClone(kv[k]), put: async (k, v) => { kv[k] = JSON.parse(v); } } });
+globalThis.fetch = realFetch;
+assert.deepEqual(flagged, []);
+assert.deepEqual(wrote.sort(), ['PATCH /issues/1', 'PATCH /issues/2', 'POST /actions/runs/9/rerun-failed-jobs']);
+assert.deepEqual(kv['ci2:me/r'], { 72: { issue: 3 } });
 console.log('ci ok');
