@@ -31,7 +31,7 @@ struct TripwireApp: App {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
                 .frame(minWidth: 860, minHeight: 520)
-                .task { Quit.board = board; board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked()
+                .task { Quit.board = board; board.engineNow = { prefs.engine }; board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked()
                     await board.keepFresh()
                 }
         }
@@ -75,6 +75,12 @@ struct TripwireApp: App {
     @AppStorage("notify") var notify = false
     @AppStorage("width") var width = 1
     @AppStorage("openPRs") var openPRs = false   // the free model is small, so look before it posts
+    @AppStorage("autoMerge") var autoMerge = false
+    enum After: Int { case hold, send, merge }
+    var after: After {   // what happens to a fix that is ready
+        get { !openPRs ? .hold : autoMerge ? .merge : .send }
+        set { openPRs = newValue != .hold; autoMerge = newValue == .merge }
+    }
     var engine: Engine {
         switch kind {
         case .claude: Engine(kind: .claude, model: claudeModel, key: Keychain.read("claude"))
@@ -82,6 +88,8 @@ struct TripwireApp: App {
         case .ollama: Engine(kind: .ollama, model: ollamaModel, host: ollamaHost, context: context, proof: proof.isEmpty ? nil : .init(model: proof, key: Keychain.read("claude")))
         }
     }
+    /// Who reads a fix before it merges by itself.
+    var reviewer: String { (engine.proof?.engine ?? engine).label }
     var engineLabel: String { Engine(kind: kind, model: kind == .claude ? claudeModel : kind == .codex ? codexModel : ollamaModel).label }
 }
 

@@ -16,6 +16,8 @@ public struct PullStatus: Sendable, Equatable {
     public var checks = Checks.none
     public var mergeable = "UNKNOWN"
     public var canMerge: Bool { state == "OPEN" && mergeable == "MERGEABLE" && (checks == .passed || checks == .none) }
+    /// Safe to merge with nobody watching: real checks ran and all of them passed. A repo without checks always waits for a person.
+    public var tested: Bool { canMerge && checks == .passed }
     public var words: String {
         if state == "MERGED" { return "Merged" }
         if state == "CLOSED" { return "Closed without merging" }
@@ -227,16 +229,32 @@ public struct GitHub: Sendable {
         return try Self.decoder.decode(R.self, from: await data("POST", "/repos/\(repo)/pulls", ["title": title, "head": branch, "base": base, "body": body])).htmlUrl
     }
 
-    public func merge(_ pr: URL) async throws {
-        let path = "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/merge"
-        do { _ = try await data("PUT", path, ["merge_method": "squash"]) }
-        catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, ["merge_method": "merge"]) }
+    /// With `sha`, GitHub refuses when anything was pushed since that commit was read.
+    public func merge(_ pr: URL, sha: String? = nil) async throws {
+        let path = "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/merge", pin: [String: Any] = sha.map { ["sha": $0] } ?? [:]
+        do { _ = try await data("PUT", path, pin.merging(["merge_method": "squash"]) { $1 }) }
+        catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, pin.merging(["merge_method": "merge"]) { $1 }) }
+    }
+
+    /// What a reviewer needs: the commit, its whole diff, and the names of the checks that passed on it.
+    public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String]) {
+        struct P: Decodable { struct H: Decodable { let sha: String }; let head: H }
+        struct F: Decodable { let filename: String; let status: String; let patch: String? }
+        struct R: Decodable { struct C: Decodable { let name: String; let conclusion: String? }; let checkRuns: [C] }
+        let repo = Self.repo(of: pr), path = "/repos/\(repo)/pulls/\(Self.number(of: pr))"
+        let sha = try await get(path, as: P.self).head.sha
+        let files = try await get(path + "/files?per_page=100", as: [F].self)
+        let runs = try await get("/repos/\(repo)/commits/\(sha)/check-runs?per_page=100", as: R.self).checkRuns
+        return (sha, files.map { "--- \($0.filename) (\($0.status))\n\($0.patch ?? "(not text, or too long to show)")" }.joined(separator: "\n"), runs.filter { $0.conclusion == "success" }.map(\.name))
     }
 
     public func newIssue(_ repo: String, title: String, body: String) async throws -> Issue {
         let f = try Self.decoder.decode(Found.self, from: await data("POST", "/repos/\(repo)/issues", ["title": title, "body": body]))
         return Issue(repo: repo, number: f.number, title: f.title, body: f.body ?? "", labels: f.labels.map(\.name), author: f.user?.login ?? "", association: f.authorAssociation, updated: f.updatedAt)
     }
+
+    /// Turns a pull request down, for a fix that no longer fits the main branch.
+    public func close(pr: URL) async throws { _ = try await data("PATCH", "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))", ["state": "closed"]) }
 
     public func close(_ issue: Issue) async throws {
         _ = try await data("PATCH", "/repos/\(issue.repo)/issues/\(issue.number)", ["state": "closed", "state_reason": "completed"])

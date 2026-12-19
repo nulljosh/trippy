@@ -1,40 +1,35 @@
-<img src="icon.svg" width="80" style="border-radius:18px">
+<img src="brand/icon.svg" width="80" alt="Trippy">
 
 ![version](https://img.shields.io/badge/version-v1.4.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
 
-You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
+Trippy fixes your open GitHub issues. It sorts the ones code can settle from the ones that need you, writes each fix, and opens a pull request.
 
-Trippy reads every open issue on your GitHub account, sorts the ones code can settle from the ones that need you, and works through the first pile. Each fix is a pull request. Nothing merges until you press Merge.
+<img src="web/live-dark.jpg" width="800" alt="Trippy working through four issues at once, with the code as it is written">
 
-## The app
+**[Download for Mac](https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg)** (macOS 13 or later) or see it at [trippy.jaybulb.com](https://trippy.jaybulb.com).
 
-Open it and your issues are there, on the sign-in `gh` already has. Press **Sweep** on one project or on all of them.
+## How it goes
 
-1. It sorts first. An issue that needs an account, a screenshot or a decision goes under Needs you, with the reason. It costs you nothing more.
-2. It clones the repo fresh, writes the fix, and shows you the diff or opens the pull request. Not right? Say what to change and it tries again.
-   Every issue in hand shows its step and a clock. Pick a Claude model under Proofread by and it checks each of Samantha's fixes, and writes the fix itself when she is slow or stuck.
-3. It watches the checks. Green gets a Merge button, and merging closes the issue.
+1. Open it. Your issues are there, on the sign-in `gh` already has.
+2. Press **Sweep**. Watch the steps and the code, or don't.
+3. Merge the green ones, or let Trippy merge a fix by itself once its tests pass.
 
-**Free by default.** Samantha is a coding model that runs on your own Mac through Ollama, and Settings installs it. It needs 16 GB of memory. On a smaller Mac, set Runs on to GitHub and a free GitHub machine does the thinking (fork this repo first; public repos only), point Trippy at another machine running Ollama, or use Claude Code or Codex on the plan you already pay for. A bigger model fixes more.
+Anything that needs an account, a screenshot or a decision waits under Needs you, with the reason.
 
-**It stays in its lane.** With Claude Code and Ollama, the model has no shell, cannot leave the checkout and never sees your GitHub token. Codex runs in its own sandbox. A fix that touches CI workflows or keys is refused. Issues written by strangers are never swept.
+## Who writes the fixes
 
-The iPhone app shows the same list and merges the same pull requests. A phone has no git, so it sends fixes to [fix.yml](.github/workflows/fix.yml) in GitHub Actions.
+Samantha, a free coding model, on your own Mac (16 GB of memory) or on a free GitHub machine (fork this repo; public repos only). Or Claude Code or Codex, on the plan you already pay for. A bigger model fixes more, and a Claude model can proofread Samantha or take over when she is stuck.
+
+The model has no shell and never sees your GitHub token. Fixes that touch CI or keys are refused, and issues from strangers are never swept.
+
+## Also in here
+
+- **An iPhone and iPad app**, with the same list and the same pull requests.
+- **A watcher** that runs every hour and files an issue when your CI goes red or an API you call changes. [Set it up](docs/WATCHER.md).
 
 ```sh
-cd app && ./build.sh && open dist/Trippy.app   # Mac, macOS 13 or later
-swift run tripwire-cli sweep you/repo --hold     # the same thing in a terminal, diffs only
+cd app && ./build.sh && open dist/Trippy.app     # build it yourself
+swift run tripwire-cli sweep you/repo --hold       # the same thing in a terminal
 ```
 
-## The watcher
-
-A Cloudflare Worker runs every hour, with no Mac involved.
-
-- **Your CI.** One issue per red workflow on every repo, closed when it goes green. It also tries a fix with Kimi or Gemma. Mac-only builds and outages get a note instead of a guess.
-- **Other people's APIs.** It diffs each vendor's OpenAPI spec and opens an issue that says `/v1/charges` is gone, you call it in these three files.
-
-Setup, secrets and adding a watch: [DOCS.md](DOCS.md). Live at [trippy.jaybulb.com](https://trippy.jaybulb.com).
-
-## Architecture
-
-<img src="architecture.svg" width="600">
+[How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Contributing](.github/CONTRIBUTING.md)

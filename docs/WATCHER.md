@@ -1,4 +1,4 @@
-# Trippy docs
+# The watcher
 
 Everything you need to add a watch, run it, read an issue, and fix it when it breaks.
 
@@ -19,7 +19,6 @@ The first run for any watch only stores a baseline. Nothing is diffed until the 
 | `worker.js` | API drift: fetch, diff, search, issue, cron, tiny API |
 | `ci.js` | CI watch: one issue per red workflow, then dispatches the fixer workflow |
 | `.github/workflows/fix.yml` | the fixer: Kimi or Gemma writes the change through aider, then it opens the PR |
-| `app/` | the Mac and iPhone apps and the command line tool |
 | `github.js` | GitHub calls, repo list, base64, model-output parsing |
 | `watches.json` | what to watch and which repos care |
 | `web/` | landing page, served as static assets |

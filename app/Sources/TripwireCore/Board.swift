@@ -40,7 +40,7 @@ import SwiftUI
             records = r.mapValues { r in
                 var r = r
                 // The app quit mid-fix. If that was a second try, the first fix is still good: its exact files are in the checkout's git.
-                if r.stage == .queued || r.stage == .working { r.stage = r.patch?.tree != nil ? .ready : .open }
+                if r.stage == .queued || (r.stage == .working && r.sent == nil) { r.stage = r.patch?.tree != nil ? .ready : .open }
                 if r.stage == .ready, !FileManager.default.fileExists(atPath: r.patch?.dir ?? "") { r.stage = .open; r.patch = nil }
                 return r
             }
@@ -93,6 +93,8 @@ import SwiftUI
                 else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
                     // The issue is open with no open fix: the pull request was merged without closing it, or turned down.
                     set(i) { $0.stage = .person; $0.note = "Its pull request is closed and the issue is still open." }
+                } else if let r = records[i.id], r.stage == .working, let sent = r.sent, began.timeIntervalSince(sent) > 3600 {
+                    set(i) { $0.stage = .person; $0.sent = nil; $0.note = "No pull request came back within an hour. The issue on GitHub says why." }
                 }
             }
             trouble = nil; loadedAt = began
@@ -110,7 +112,11 @@ import SwiftUI
     // MARK: views of the list
 
     public var repos: [(repo: String, count: Int)] {
-        Dictionary(grouping: issues, by: \.repo).map { ($0.key, $0.value.count) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+        Dictionary(grouping: issues, by: \.repo).map { ($0.key, $0.value.filter { stage($0) != .merged }.count) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+    }
+    /// How much of each project has a fix, 0 to 1.
+    public var shares: [String: Double] {
+        Dictionary(grouping: issues, by: \.repo).mapValues { l in Double(l.filter { [.ready, .pr, .merged].contains(stage($0)) }.count) / Double(l.count) }
     }
     public func issues(in repo: String?) -> [Issue] { repo == nil ? issues : issues.filter { $0.repo == repo } }
     /// What a sweep would take.
@@ -125,7 +131,53 @@ import SwiftUI
             guard stage(i) == .pr, let pr = record(i).pr, let s = try? await github.status(pr) else { continue }
             pulls[i.id] = s
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
+            #if os(macOS)
+            if autoMerge, let engine = engineNow?() {
+                if ripe(i.id, s) { await settle(i, pr, engine: engine) }
+                else if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
+            }
+            #endif
         }
+    }
+
+    #if os(macOS)
+    /// The engine picked in Settings, for work nobody pressed a button for.
+    public var engineNow: (() -> Engine)?
+    private var settling: Set<String> = []
+
+    /// Reads a tested fix once more and merges exactly the commit that was read. A no stays on the list with its reason.
+    func settle(_ i: Issue, _ pr: URL, engine: Engine) async {
+        guard let github, !settling.contains(i.id) else { return }
+        settling.insert(i.id); defer { settling.remove(i.id) }
+        do {
+            let (sha, diff, checks) = try await github.review(pr)
+            if record(i).reviewed == sha, record(i).held != nil { return }   // read before, and it was a no
+            let no = record(i).reviewed == sha ? nil : Brief.readReview(try await (engine.proof?.engine ?? engine).ask(Brief.review(i, diff: diff, checks: checks), careful: true))
+            set(i) { $0.reviewed = sha; $0.held = no; $0.note = no.map { "Held for you: \($0)" } ?? "" }
+            guard no == nil, autoMerge, try await github.status(pr).tested else { return }
+            try await github.merge(pr, sha: sha)
+            set(i) { $0.stage = .merged }; pulls[i.id] = PullStatus(state: "MERGED", checks: .passed)
+        } catch { trouble = "\(i.id): \(error.localizedDescription)" }
+    }
+
+    /// The main branch moved under this fix, so it is written again on top of it. Twice at most, one at a time.
+    func redo(_ i: Issue, _ pr: URL, engine: Engine) async {
+        guard let github, singles.isEmpty, i.trusted, record(i).redone ?? 0 < 2 else { return }
+        do { try await github.close(pr: pr) } catch { trouble = error.localizedDescription; return }
+        let n = (record(i).redone ?? 0) + 1
+        pulls[i.id] = nil; set(i) { $0.stage = .open; $0.pr = nil; $0.redone = n }
+        fixOne(i, engine: engine, openPR: true)
+    }
+    #endif
+
+    /// Off until a person turns it on: merge a fix by itself once its tests pass.
+    public var autoMerge: Bool { UserDefaults.standard.bool(forKey: "autoMerge") }
+    var green: [String: Date] = [:]   // when the checks were first seen green
+    /// Green on two looks a minute apart, because a slow check may not have signed up yet at the first one.
+    func ripe(_ id: String, _ s: PullStatus, now: Date = Date()) -> Bool {
+        guard s.tested else { green[id] = nil; return false }
+        guard let first = green[id] else { green[id] = now; return false }
+        return now.timeIntervalSince(first) >= 60
     }
 
     /// Every pull request whose checks passed, one at a time, re-checked before each.
@@ -340,7 +392,6 @@ import SwiftUI
     }
     #endif
 
-    /// iPhone: hand it to GitHub Actions and watch for the pull request.
     /// Reads the list again every minute while a window is open, so issues closed anywhere else drop off it.
     public func keepFresh() async {
         while !Task.isCancelled {
@@ -348,9 +399,10 @@ import SwiftUI
             if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
         }
     }
+    /// iPhone: hand it to GitHub Actions and watch for the pull request.
     public func dispatch(_ i: Issue, fixer: String) async {
         guard let github else { return }
-        do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.note = "Sent to GitHub Actions. The pull request shows up here." } }
+        do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.sent = Date(); $0.note = "Sent to GitHub Actions. The pull request shows up here." } }
         catch { trouble = error.localizedDescription }
     }
     public func newIssue(_ repo: String, title: String, body: String) async -> Issue? {

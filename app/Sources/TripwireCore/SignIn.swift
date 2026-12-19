@@ -241,6 +241,7 @@ public struct SignInPage: View {
     public var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
+                AppMark(72).padding(.bottom, 4)
                 Text("Sign in to GitHub").font(.largeTitle.weight(.bold))
                 Text("Trippy reads your open issues and opens pull requests as you.").font(.title3).foregroundColor(Look.sub)
                 if let n = board.signInNote, flow.wrong == nil { Text(n).foregroundColor(Look.wait) }

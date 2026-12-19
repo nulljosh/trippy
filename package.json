@@ -1,7 +1,7 @@
 {
-  "name": "drift",
+  "name": "trippy",
   "license": "Apache-2.0",
-  "description": "An automated API change detector for your open-source project.",
+  "description": "Your open GitHub issues, fixed. Plus an hourly watch on your CI and the APIs you call.",
   "keywords": [
     "api",
     "change-detection",

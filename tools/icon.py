@@ -32,7 +32,7 @@ def svg(size, rounded=True, small=False):
     return f'<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 1024 1024"><defs>{defs}</defs><g clip-path="url(#c)">{body}</g></svg>\n'
 
 
-for path, text in {"brand/icon-tile.svg": svg(1024, False), "icon.svg": svg(200), "web/icon.svg": svg(200), "web/favicon.svg": svg(64, True, True)}.items():
+for path, text in {"brand/icon-tile.svg": svg(1024, False), "brand/icon.svg": svg(200), "web/icon.svg": svg(200), "web/favicon.svg": svg(64, True, True)}.items():
     open(path, "w").write(text)
 
 from PIL import Image

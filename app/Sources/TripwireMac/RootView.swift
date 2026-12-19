@@ -36,6 +36,7 @@ struct RootView: View {
     @State private var query = ""
     @State private var keys: Any?
     @State private var window: NSWindow?
+    @AppStorage("closedPiles") private var closed = ""
 
     /// The list in the order it is drawn, so the arrow keys move the way the eye does.
     var sections: [(String, [Issue])] {
@@ -90,7 +91,8 @@ struct RootView: View {
         }
     }
     func move(_ by: Int) {
-        let ids = sections.flatMap(\.1).map(\.id)
+        let shut = query.isEmpty ? IssueList.set(closed) : []
+        let ids = sections.filter { !shut.contains($0.0) }.flatMap(\.1).map(\.id)
         guard !ids.isEmpty else { return }
         guard let at = ids.firstIndex(where: { $0 == picked }) else { picked = by > 0 ? ids.first : ids.last; return }
         picked = ids[min(max(at + by, 0), ids.count - 1)]
@@ -114,12 +116,13 @@ struct Sidebar: View {
             Color.clear.frame(height: 44)  // the window buttons
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    row(.all, icon: "smallcircle.filled.circle", Look.live)
-                    row(.look, icon: "eye", Look.accent)
-                    row(.pulls, icon: "arrow.triangle.pull", Look.live)
-                    row(.person, icon: "person", Look.wait)
-                    Text("Projects").font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 4)
-                    ForEach(board.repos, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count) }
+                    row(.all, icon: "smallcircle.filled.circle", Look.live, count: board.issues.filter { board.stage($0) != .merged }.count).keyboardShortcut("1")
+                    row(.look, icon: "eye", Look.accent).keyboardShortcut("2")
+                    row(.pulls, icon: "arrow.triangle.pull", Look.live).keyboardShortcut("3")
+                    row(.person, icon: "person", Look.wait).keyboardShortcut("4")
+                    if !board.repos.isEmpty { Text("Projects").font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 4) }
+                    let shares = board.shares
+                    ForEach(board.repos, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count, share: shares[r.repo] ?? 0) }
                 }.padding(.horizontal, 8).padding(.bottom, 8)
             }
             Rectangle().fill(Look.line).frame(height: 1)
@@ -136,11 +139,11 @@ struct Sidebar: View {
         }.background(Look.surface)
     }
 
-    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil) -> some View {
+    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil, share: Double = 0) -> some View {
         let n = count ?? f.issues(board).count
         return Button { filter = f } label: {
             HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) }
+                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) } else { Pie(share).frame(width: 18) }
                 Text(f.title).fontWeight(filter == f ? .semibold : .regular).lineLimit(1)
                 Spacer(minLength: 4)
                 if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
@@ -148,7 +151,7 @@ struct Sidebar: View {
             .padding(.horizontal, 10).frame(height: 28)
             .background(filter == f ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).help(icon == nil ? "\(Int((share * 100).rounded()))% has a fix" : "")
     }
 }
 
@@ -197,6 +200,7 @@ struct IssueRow: View {
     func sub(_ i: Issue, _ r: Record) -> String {
         let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
         if r.stage == .working, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
+        if r.stage == .pr, r.held != nil { return "\(at), \(r.note)" }
         if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
         if !i.trusted { return "\(at), from \(i.author), not swept" }
         if i.blocked && r.stage == .open { return "\(at), labelled \(i.labels.joined(separator: ", "))" }
@@ -213,18 +217,20 @@ struct IssueList: View {
     @Binding var query: String
     @Binding var showSweep: Bool
     @FocusState private var searching: Bool
+    @AppStorage("closedPiles") private var closed = ""
+    static func set(_ s: String) -> Set<String> { Set(s.split(separator: "\n").map(String.init)) }
     var repo: String? { filter.repo }
 
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open]), ("Did not work", [.failed]), ("Needs you", [.person])]
 
     var body: some View {
-        let count = sections.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
+        let count = sections.filter { $0.0 != "Fixed" }.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(filter.title).font(.title2.weight(.bold)).lineLimit(1)
-                    Text("\(count) \(count == 1 ? "issue" : "issues"), \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
+                    Text("\(count) open, \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
                 }
                 Spacer()
                 Button { Task { await board.refresh(all: true) } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
@@ -266,26 +272,31 @@ struct IssueList: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(sections, id: \.0) { name, part in
-                            if name == "Working" {
-                                Button { picked = nil } label: {
-                                    HStack(spacing: 4) { Text("Working  \(part.count)"); Image(systemName: "chevron.right"); Spacer(minLength: 0) }.contentShape(Rectangle())
-                                }.buttonStyle(.plain).help("Watch the work").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
-                            } else {
-                                Text("\(name)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4)
-                            }
-                            ForEach(part) { i in IssueRow(board: board, prefs: prefs, i: i, repo: repo, picked: $picked).id(i.id) }
+                            let shut = query.isEmpty && name != "Working" && Self.set(closed).contains(name)
+                            Button { if name == "Working" { picked = nil } else { fold(name) } } label: {
+                                HStack(spacing: 6) {
+                                    Text("\(name)  \(part.count)")
+                                    if name == "Working" { Spacer(minLength: 0); Text("Watch").foregroundColor(Look.accent) }
+                                    else { Image(systemName: shut ? "chevron.right" : "chevron.down").font(.caption2.weight(.semibold)); Spacer(minLength: 0) }
+                                }.font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 4).contentShape(Rectangle())
+                            }.buttonStyle(.plain).help(name == "Working" ? "Watch the work" : shut ? "Show these" : "Hide these").accessibilityValue(shut ? "Hidden" : "")
+                            ForEach(shut ? [] : part) { i in IssueRow(board: board, prefs: prefs, i: i, repo: repo, picked: $picked).id(i.id) }
                         }
                     }.padding(.horizontal, 8).padding(.bottom, 16)
                 }
                 .onChange(of: picked) { p in if let p { withAnimation(.easeOut(duration: 0.15)) { scroll.scrollTo(p) } } }
             }
             .overlay {
-                if board.issues.isEmpty && board.loading { ProgressView("Reading your issues") }
+                if board.issues.isEmpty && (board.loading || board.session == .checking) { ProgressView("Reading your issues") }
                 else if sections.isEmpty && !board.loading { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
             }
         }
     }
 
+    func fold(_ name: String) {
+        var s = Self.set(closed); if s.remove(name) == nil { s.insert(name) }
+        withAnimation(.easeOut(duration: 0.15)) { closed = s.sorted().joined(separator: "\n") }
+    }
 }
 
 /// Notifications, asked for only when someone turns them on.
@@ -373,11 +384,9 @@ struct LivePage: View {
 struct Nothing: View {
     @ObservedObject var board: Board
     var body: some View {
-        VStack(spacing: 8) {
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 88, height: 88)
-            Text(board.issues.isEmpty && board.loadedAt != nil ? "No open issues" : "Pick an issue, or press Sweep").font(.title3.weight(.semibold))
-            Text("Sweep sorts the issues, fixes the ones code can settle, and opens a pull request for each.").foregroundColor(Look.sub).multilineTextAlignment(.center).frame(maxWidth: 320)
-        }
+        if !board.issues.isEmpty { Blank("Pick an issue, or press Sweep", "Sweep sorts the issues, fixes the ones code can settle, and opens a pull request for each.") }
+        else if board.loadedAt != nil { Blank("No open issues", "Press Command N to write one.") }
+        else { Blank("Trippy", board.session == .offline ? "You are offline. Your issues show up when you are back." : "") }
     }
 }
 
@@ -393,10 +402,10 @@ struct Detail: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 6) {
-                        Link("\(issue.repo) #\(String(issue.number))", destination: issue.url).font(.callout)
+                        Link("\(issue.repo) #\(String(issue.number))", destination: issue.url).font(.callout).foregroundColor(Look.accent)
                         Text(issue.title).font(.title2.weight(.bold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
-                            StageMark(r.stage); Text(r.stage.words).fontWeight(.medium)
+                            StagePill(r.stage)
                             if let l = board.live[issue.id] { Clock(began: l.began) }
                             else if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
                         }.font(.callout)
@@ -404,8 +413,8 @@ struct Detail: View {
                     }
                     if !r.note.isEmpty { Text(r.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                     if let s = board.pulls[issue.id], r.stage == .pr {
-                        Label(s.words, systemImage: s.checks == .failed || s.mergeable == "CONFLICTING" ? "xmark.circle.fill" : s.checks == .running ? "clock" : "checkmark.circle.fill")
-                            .foregroundColor(s.checks == .failed || s.mergeable == "CONFLICTING" ? Look.bad : s.checks == .running ? Look.wait : Look.live)
+                        ChecksLine(s)
+                        if prefs.autoMerge, s.tested, r.held == nil { Text("It is read once more, then merges by itself.").foregroundColor(Look.sub) }
                     }
                     if let p = r.patch {
                         if !p.summary.isEmpty { Prose(p.summary) }
@@ -480,11 +489,12 @@ struct SweepSheet: View {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 12) {
                 GridRow { Text("Stop after"); Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden().frame(width: 200) }
                 GridRow { Text("At once"); Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden().frame(width: 200) }
-                GridRow { Text("When a fix is ready"); Picker("", selection: $prefs.openPRs) { Text("Open the pull request").tag(true); Text("Show me first").tag(false) }.labelsHidden().frame(width: 200) }
+                GridRow { Text("When a fix is ready"); Picker("", selection: $prefs.after) { Text("Show me first").tag(Prefs.After.hold); Text("Open the pull request").tag(Prefs.After.send); Text("Merge when tests pass").tag(Prefs.After.merge) }.labelsHidden().frame(width: 200) }
                 GridRow { Text("Tell me when done"); Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
                 GridRow { Text("Written by"); Text(prefs.engineLabel).fontWeight(.medium) }
             }
-            Text(prefs.kind == .ollama ? "Samantha runs on your own machine, so this costs nothing. Small models miss things: read each fix before you send it." : "Each fix uses your own \(prefs.kind.name) plan. Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+            Text((prefs.kind == .ollama ? "Samantha runs on \(prefs.ollamaHost == Ollama.github ? "a free GitHub machine" : "your own machine"), so this costs nothing. Small models miss things." : "Each fix uses your own \(prefs.kind.name) plan.")
+                 + (prefs.after == .merge ? " A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful waits for you." : " Nothing is merged until you press Merge.")).font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
             HStack {
                 Spacer()
                 Button("Cancel", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)

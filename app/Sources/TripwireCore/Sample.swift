@@ -30,6 +30,7 @@ import Foundation
                  }
             """, summary: "Tide times used today's clock offset for every date, so days after a clock change were an hour out. The offset now comes from the station's own time zone on that day. To check, open any day after the change.")
         }
+        b.set(b.issues[2]) { $0.sent = Date().addingTimeInterval(-194) }
         b.set(b.issues[1]) { $0.pr = URL(string: "https://github.com/you/harbour/pull/16") }
         b.pulls["you/harbour#9"] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
         b.logs["you/ferry#31"] = ["Getting the code", "Read Sources/Search.swift", "Edited Sources/Search.swift"]

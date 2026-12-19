@@ -6,7 +6,7 @@ The live kit, with every value read from `tokens.css`, is at [trippy.jaybulb.com
 
 A #, the way GitHub writes an issue's number.
 
-- `icon-tile.svg` is the source of truth, full bleed. `../icon.svg` is the same picture with round corners.
+- `icon-tile.svg` is the source of truth, full bleed. `icon.svg` is the same picture with round corners.
 - `icon-1024.png` is the app icon, drawn from it, with no alpha.
 - `mark.svg` is the same shape in one ink (`currentColor`), for any single-colour use.
 - At 32 px and below use `web/favicon.svg`, the small cut: thicker strokes and no glow.

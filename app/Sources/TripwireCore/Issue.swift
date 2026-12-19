@@ -93,5 +93,9 @@ public struct Record: Codable, Sendable {
     public var patch: Patch?
     public var pr: URL?
     public var seconds: Double?
+    public var reviewed: String?     // the commit that was read before merging by itself
+    public var held: String?         // why that reading said no
+    public var redone: Int?          // how often it was written again because the main branch moved
+    public var sent: Date?           // when the iPhone handed it to GitHub Actions
     public init(fingerprint: String) { self.fingerprint = fingerprint }
 }
