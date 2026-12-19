@@ -6,8 +6,6 @@ Trippy fixes your open GitHub issues. It sorts the ones code can settle from the
 
 <img src="web/live-dark.jpg" width="800" alt="Trippy working through four issues at once, with the code as it is written">
 
-**[Download for Mac](https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg)** (macOS 13 or later) or see it at [trippy.jaybulb.com](https://trippy.jaybulb.com).
-
 ## How it goes
 
 1. Open it. Your issues are there, on the sign-in `gh` already has.
