@@ -206,8 +206,7 @@ struct IssueList: View {
                     if board.sweeping != nil { ProgressView().controlSize(.small) }
                     Text(board.progress).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                }.padding(.horizontal, 16).padding(.bottom, board.since.isEmpty ? 12 : 6)
-                if !board.since.isEmpty { Working(board: board).padding(.horizontal, 16).padding(.bottom, 12) }
+                }.padding(.horizontal, 16).padding(.bottom, 12)
             }
             Rectangle().fill(Look.line).frame(height: 1)
             ScrollViewReader { scroll in
@@ -238,7 +237,8 @@ struct IssueList: View {
                     Text(sub(i, r)).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
+                if let began = board.since[i.id] { Clock(began: began) }
+                else if i.updated > .distantPast { Text(i.updated.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
             }
             .padding(.horizontal, 10).padding(.vertical, 8)
             .background(picked == i.id ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -304,7 +304,8 @@ struct Detail: View {
                         Text(issue.title).font(.title2.weight(.bold)).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
                         HStack(spacing: 6) {
                             StageMark(r.stage); Text(r.stage.words).fontWeight(.medium)
-                            if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
+                            if let began = board.since[issue.id] { Clock(began: began) }
+                            else if let s = r.seconds { Text("took \(max(1, Int((s / 60).rounded()))) min").foregroundColor(Look.sub) }
                         }.font(.callout)
                         if !issue.labels.isEmpty { Labels(issue.labels).padding(.top, 2) }
                     }
@@ -318,9 +319,15 @@ struct Detail: View {
                         DiffView(p.diff, files: p.files)
                     }
                     if r.stage == .working, let l = board.logs[issue.id] {
-                        VStack(alignment: .leading, spacing: 6) {
-                            ForEach(Array(l.enumerated()), id: \.offset) { _, s in Text(s).font(.callout).foregroundColor(Look.sub) }
-                        }
+                        VStack(alignment: .leading, spacing: 10) {
+                            ForEach(Array(l.enumerated()), id: \.offset) { n, s in
+                                let now = n == l.count - 1
+                                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                    Image(systemName: now ? "circle.dotted" : "checkmark").font(.caption.weight(.semibold)).foregroundColor(now ? Look.wait : Look.live).frame(width: 14)
+                                    Text(s).foregroundColor(now ? Look.text : Look.sub).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                                }.font(.callout).accessibilityElement(children: .combine).accessibilityLabel(now ? "Now: \(s)" : "Done: \(s)")
+                            }
+                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     if r.patch == nil || r.stage != .ready {
                         if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
@@ -496,24 +503,4 @@ struct SettingsView: View {
         state = await prefs.engine.missing() ?? ""   // this may start Ollama, so the list is read after it
         if prefs.kind == .ollama { await setup.look(prefs.ollamaHost) }
     }
-}
-
-/// What each issue in hand is doing right now and for how long, so a slow one never looks stuck.
-struct Working: View {
-    @ObservedObject var board: Board
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { t in
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(board.since.sorted { $0.value < $1.value }, id: \.key) { id, began in
-                    HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text("#" + (id.split(separator: "#").last ?? "")).fontWeight(.semibold)
-                        Text(board.logs[id]?.last ?? "Starting").lineLimit(1).truncationMode(.tail)
-                        Spacer(minLength: 0)
-                        Text(Self.clock(t.date.timeIntervalSince(began)))
-                    }
-                }
-            }.font(.caption.monospacedDigit()).foregroundColor(Look.sub)
-        }
-    }
-    static func clock(_ s: TimeInterval) -> String { let n = max(0, Int(s)); return String(format: "%d:%02d", n / 60, n % 60) }
 }

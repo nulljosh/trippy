@@ -28,3 +28,9 @@ targets:
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_VERSION: "5.0"
+      configs:
+        Release:   # testflight.yml passes the profile
+          CODE_SIGN_STYLE: Manual
+          DEVELOPMENT_TEAM: QMM486NPYC
+          CODE_SIGN_IDENTITY: Apple Distribution
+          PROVISIONING_PROFILE_SPECIFIER: $(TRIPPY_PROFILE)

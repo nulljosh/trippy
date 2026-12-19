@@ -152,9 +152,9 @@ import SwiftUI
     public func again(_ i: Issue, note: String, engine: Engine) {
         guard singles[i.id] == nil, !busy.contains(i.id), stage(i) == .ready, let patch = record(i).patch, let github, let me else { return }
         singles[i.id] = Task {
-            defer { singles[i.id] = nil }
+            defer { singles[i.id] = nil; since[i.id] = nil }
             if let why = await engine.missing() { trouble = why; return }
-            logs[i.id] = []; let id = i.id
+            logs[i.id] = []; since[i.id] = Date(); let id = i.id
             set(i) { $0.stage = .working; $0.note = "" }
             do {
                 let out = try await Fixer(github: github, token: token, me: me, engine: engine).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } }
@@ -192,7 +192,7 @@ import SwiftUI
                         let i = queue.removeFirst(); busy += 1
                         group.addTask { await self.attempt(i, engine: engine, openPR: plan.openPRs) }
                     }
-                    progress = "\(fixed) fixed, \(busy) being worked on, \(queue.count) waiting"
+                    progress = "\(fixed) fixed, \(busy) in progress, \(queue.count) waiting"
                     guard busy > 0, let (ok, bad) = await group.next() else { break }
                     busy -= 1
                     if ok { fixed += 1 }

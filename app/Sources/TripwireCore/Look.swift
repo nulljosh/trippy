@@ -303,3 +303,12 @@ public extension Date {
         }
     }
 }
+
+/// How long an issue has been worked on, counting, so a slow one never looks stuck.
+public struct Clock: View {
+    let began: Date
+    public init(began: Date) { self.began = began }
+    public var body: some View {
+        Text(timerInterval: began...began.addingTimeInterval(86_400), countsDown: false).font(.caption.monospacedDigit()).foregroundColor(Look.wait)
+    }
+}

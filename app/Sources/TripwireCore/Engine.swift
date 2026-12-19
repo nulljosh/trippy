@@ -151,6 +151,8 @@ public struct Engine: Sendable {
         public var model: String, key: String?
         public init(model: String, key: String? = nil) { self.model = model; self.key = key }
         var engine: Engine { Engine(kind: .claude, model: model, key: key) }
+        /// Short enough for a row in the list: Sonnet, Haiku, Opus.
+        var name: String { model.prefix(1).uppercased() + model.dropFirst() }
     }
     public var onGitHub: Bool { kind == .ollama && host == Ollama.github }
 

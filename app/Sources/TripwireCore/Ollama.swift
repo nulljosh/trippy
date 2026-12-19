@@ -63,11 +63,11 @@ public struct Ollama: Sendable {
         let tracked = try await Shell.must("git", ["ls-files"], in: dir).split(separator: "\n").map(String.init)
         // About 3 characters a token, with room left to answer. What the prompt already takes comes off the top.
         let files = FilePicker.pick(prompt, files: tracked, in: dir, budget: max(3000, (context - Self.answerRoom(context)) * 3 - prompt.count - Self.format.count))
-        log("Handing over \(files.count) files: " + files.map(\.name).joined(separator: ", "))
+        log("Picked \(files.count) files: " + files.map(\.name).joined(separator: ", "))
         let code = files.map { "FILE: \($0.name)\n```\n\($0.text)\n```" }.joined(separator: "\n\n")
         var messages: [(role: String, text: String)] = [("user", "\(prompt)\n\n\(Self.format)\n\nThe files most likely to matter. \(FilePicker.gap) marks lines left out:\n\n\(code)")]
         for attempt in 1...max(1, tries) {
-            log(attempt == 1 ? "\(LocalModel.named(model)?.title ?? model) is thinking" + (host == Self.github ? " on a GitHub machine, which takes a few minutes" : "") : "Asking again, the edits did not fit")
+            log(attempt == 1 ? "\(LocalModel.named(model)?.title ?? model) is thinking" : "\(LocalModel.named(model)?.title ?? model) is trying again, the edits did not fit")
             let answer = try await chat(messages)
             try Task.checkCancellation()
             let edits = Edit.parse(answer)

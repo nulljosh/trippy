@@ -41,25 +41,25 @@ public struct Fixer: Sendable {
         var keep = false
         defer { if !keep { try? FileManager.default.removeItem(atPath: dir) } }
 
-        log("Cloning \(issue.repo)")
+        log("Getting the code")
         try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
 
         let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
 
-        log("\(engine.label) is on it")
+        if engine.kind != .ollama { log("\(engine.label) is on it") }
         let comments = try await github.comments(issue)
         var out: Outcome
         do {
             out = try await Self.collect(dir, try await engine.fix(Brief.fix(issue, comments: comments, log: failing, room: engine.room), in: dir, log: log), base: base)
         } catch let t as Trouble where engine.proof != nil && !t.stops && !Task.isCancelled { out = .person(t.text) }
-        if let proof = engine.proof?.engine {
+        if let proof = engine.proof?.engine, let name = engine.proof?.name {
             switch out {
             case .ready(let patch):
-                log("\(proof.label) is proofreading it")
+                log("\(name) is proofreading it")
                 out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
             case .person(let why):
                 // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
-                log("\(engine.label) did not settle it: \(why)"); log("\(proof.label) is taking over")
+                log("\(engine.label) could not do it: \(why)"); log("\(name) is taking over")
                 try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir)
                 out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, room: proof.room), in: dir, log: log), base: base)
                 if case .ready(var p) = out { p.by = proof.label; out = .ready(p) }
