@@ -142,7 +142,7 @@ public struct Engine: Sendable {
     var runner: GitHub?          // set by Board when the model runs on GitHub
     public init(kind: EngineKind, model: String, host: String = Ollama.home, context: Int = 16384, key: String? = nil, proof: Proof? = nil) {
         self.proof = kind == .ollama ? proof : nil; self.kind = kind; self.model = model; self.host = host; self.key = key
-        // GitHub's free machine reads about 1,500 tokens a minute, so a long read is most of the wait.
+        // GitHub's free machine reads about 2,000 tokens a minute, so a long read is most of the wait.
         self.context = kind == .ollama && host == Ollama.github ? min(context, 7168) : context
     }
 

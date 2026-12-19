@@ -35,7 +35,7 @@ import Foundation
         b.logs["you/ferry#31"] = ["Getting the code", "Read Sources/Search.swift", "Edited Sources/Search.swift"]
         b.since["you/ferry#31"] = Date().addingTimeInterval(-194)
         if sweeping {
-            b.sweeping = "every repo"; b.progress = "2 fixed, 4 in progress, 5 waiting"
+            b.sweeping = "every repo"; b.progress = "2 fixed, 1 needs you, 4 in progress, 5 waiting"
             b.logs["you/ferry#31"] = ["Getting the code", "Picked 3 files: Sources/Search.swift, Sources/Index.swift, Tests/SearchTests.swift", "Samantha is thinking", "Edited Sources/Search.swift", "Sonnet is proofreading it"]
             for (id, step, ago) in [("you/harbour#15", "Samantha is thinking", 62.0), ("you/lantern#4", "Sonnet is taking over", 735), ("you/harbour#3", "Getting the code", 3)] {
                 guard let i = b.issues.first(where: { $0.id == id }) else { continue }

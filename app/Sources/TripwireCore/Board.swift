@@ -185,6 +185,7 @@ import SwiftUI
                 // Sorting only saves money. Without it every issue is tried.
             }
             var queue = batch.filter { stage($0) == .open }
+            let toldBefore = batch.filter { stage($0) == .person }.count   // sorted out before anyone tried
             await withTaskGroup(of: (Bool, Trouble?).self) { group in
                 var busy = 0
                 while true {
@@ -192,7 +193,9 @@ import SwiftUI
                         let i = queue.removeFirst(); busy += 1
                         group.addTask { await self.attempt(i, engine: engine, openPR: plan.openPRs) }
                     }
-                    progress = "\(fixed) fixed, \(busy) in progress, \(queue.count) waiting"
+                    // Everything that has come back counts here, so the line moves whenever an issue does.
+                    let back = batch.map { stage($0) }, yours = back.filter { $0 == .person }.count - toldBefore, broke = back.filter { $0 == .failed }.count
+                    progress = ["\(fixed) fixed", yours > 0 ? "\(yours) \(yours == 1 ? "needs" : "need") you" : "", broke > 0 ? "\(broke) did not work" : "", "\(busy) in progress", "\(queue.count) waiting"].filter { !$0.isEmpty }.joined(separator: ", ")
                     guard busy > 0, let (ok, bad) = await group.next() else { break }
                     busy -= 1
                     if ok { fixed += 1 }
