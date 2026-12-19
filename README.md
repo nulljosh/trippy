@@ -1,6 +1,6 @@
 <img src="icon.svg" width="80" style="border-radius:18px">
 
-![version](https://img.shields.io/badge/version-v1.3.0-1f883d) ![license](https://img.shields.io/badge/license-MIT-1f883d)
+![version](https://img.shields.io/badge/version-v1.4.0-1f883d) ![license](https://img.shields.io/badge/license-MIT-1f883d)
 
 You have forty repos and five hundred open issues. Half are ten-minute fixes nobody gets to.
 
@@ -12,9 +12,10 @@ Open it and your issues are there, on the sign-in `gh` already has. Press **Swee
 
 1. It sorts first. An issue that needs an account, a screenshot or a decision goes under Needs you, with the reason. It costs you nothing more.
 2. It clones the repo fresh, writes the fix, and shows you the diff or opens the pull request. Not right? Say what to change and it tries again.
+   Every issue in hand shows its step and a clock. Pick a Claude model under Proofread by and it checks each of Samantha's fixes, and writes the fix itself when she is slow or stuck.
 3. It watches the checks. Green gets a Merge button, and merging closes the issue.
 
-**Free by default.** Samantha is a coding model that runs on your own Mac through Ollama, and Settings installs it. It needs 16 GB of memory. On a smaller Mac, point Trippy at another machine running Ollama, or use Claude Code or Codex on the plan you already pay for. A bigger model fixes more.
+**Free by default.** Samantha is a coding model that runs on your own Mac through Ollama, and Settings installs it. It needs 16 GB of memory. On a smaller Mac, set Runs on to GitHub and a free GitHub machine does the thinking (fork this repo first; public repos only), point Trippy at another machine running Ollama, or use Claude Code or Codex on the plan you already pay for. A bigger model fixes more.
 
 **It stays in its lane.** With Claude Code and Ollama, the model has no shell, cannot leave the checkout and never sees your GitHub token. Codex runs in its own sandbox. A fix that touches CI workflows or keys is refused. Issues written by strangers are never swept.
 
