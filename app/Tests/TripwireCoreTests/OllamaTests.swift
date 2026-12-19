@@ -52,6 +52,15 @@ final class OllamaTests: XCTestCase {
         XCTAssertEqual(FakeOllama.asked, 2)
         XCTAssertTrue(try String(contentsOfFile: dir + "/greet.js").contains("'hello'"))
     }
+    func testReadsTheAnswerFromAGitHubLog() throws {
+        let log = "2026-12-19T05:00:00Z echo \"ANSWER:$(jq)\"\n2026-12-19T05:01:00Z ANSWER:\(Data(good.utf8).base64EncodedString())\n2026-12-19T05:01:01Z Post job"
+        XCTAssertEqual(try GitHub.answer(log), good)
+        XCTAssertThrowsError(try GitHub.answer("no answer here"))
+    }
+    func testOnlyALocalModelIsProofread() {
+        XCTAssertNotNil(Engine(kind: .ollama, model: "m", proof: .init(model: "sonnet")).proof)
+        XCTAssertNil(Engine(kind: .claude, model: "opus", proof: .init(model: "sonnet")).proof)
+    }
     func testSaysItNeedsAPerson() async throws {
         FakeOllama.answers = ["RESULT: person - needs a screenshot"]
         let a = try await ollama.fix(prompt, in: dir) { _ in }

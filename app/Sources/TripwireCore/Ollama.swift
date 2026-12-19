@@ -5,19 +5,28 @@ import Foundation
 /// hands them over, and applies the edits the model writes back.
 public struct Ollama: Sendable {
     public static let home = "http://localhost:11434"
+    /// In place of an address: a free GitHub machine runs the model (think.yml), for Macs too small to.
+    public static let github = "github"
     public let host: String, model: String, context: Int
-    public init(host: String, model: String, context: Int = 16384) {
+    var runner: GitHub?   // set when the model runs on GitHub
+    public init(host: String, model: String, context: Int = 16384, runner: GitHub? = nil) {
+        self.runner = runner
         self.host = host.hasSuffix("/") ? String(host.dropLast()) : host; self.model = model; self.context = context
     }
     public var onThisMac: Bool { ["localhost", "127.0.0.1", "::1", "[::1]"].contains(URL(string: host)?.host ?? "") }
 
     public func models() async -> [String]? {
+        if host == Self.github { return LocalModel.samantha.map(\.id) }
         struct R: Decodable { struct M: Decodable { let name: String }; let models: [M] }
         guard let u = URL(string: host + "/api/tags"), let (d, _) = try? await URLSession.shared.data(for: URLRequest(url: u, timeoutInterval: 4)) else { return nil }
         return (try? JSONDecoder().decode(R.self, from: d))?.models.map(\.name).filter { !$0.contains("embed") }
     }
 
     func chat(_ messages: [(role: String, text: String)]) async throws -> String {
+        if host == Self.github {
+            guard let runner else { throw Trouble("Not signed in to GitHub.", stops: true) }
+            return try await runner.think(model: model, context: context, messages: messages.map { ["role": $0.role, "content": $0.text] })
+        }
         guard let u = URL(string: host + "/api/chat") else { throw Trouble("That Ollama address does not look right.", stops: true) }
         var r = URLRequest(url: u, timeoutInterval: 20 * 60)
         r.httpMethod = "POST"
@@ -54,7 +63,7 @@ public struct Ollama: Sendable {
         let code = files.compactMap { f in (try? String(contentsOfFile: dir + "/" + f, encoding: .utf8)).map { "FILE: \(f)\n```\n\($0)\n```" } }.joined(separator: "\n\n")
         var messages: [(role: String, text: String)] = [("user", "\(prompt)\n\n\(Self.format)\n\nThe files most likely to matter:\n\n\(code)")]
         for attempt in 1...2 {
-            log(attempt == 1 ? "\(model) is thinking" : "Asking again, the edits did not fit")
+            log(attempt == 1 ? "\(LocalModel.named(model)?.title ?? model) is thinking" + (host == Self.github ? " on a GitHub machine, which takes a few minutes" : "") : "Asking again, the edits did not fit")
             let answer = try await chat(messages)
             try Task.checkCancellation()
             let edits = Edit.parse(answer)

@@ -123,6 +123,48 @@ public struct GitHub: Sendable {
         return try await get("/repos/\(repo)", as: R.self).defaultBranch
     }
 
+    public func isPrivate(_ repo: String) async throws -> Bool {
+        struct R: Decodable { let `private`: Bool }
+        return try await get("/repos/\(repo)", as: R.self).private
+    }
+
+    /// Has think.yml answer a chat on a GitHub machine and waits for it. It runs in the person's own copy of Trippy.
+    func think(model: String, context: Int, messages: [[String: String]]) async throws -> String {
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: messages), as: UTF8.self)
+        guard text.utf8.count < 60_000 else { throw Trouble("This issue and its files are too long to send to GitHub.") }
+        let home = "/repos/\(try await me().login)/trippy/actions", id = UUID().uuidString
+        do {
+            _ = try await data("POST", home + "/workflows/think.yml/dispatches",
+                               ["ref": "main", "inputs": ["id": id, "model": model, "context": String(context), "messages": text]])
+        } catch let t as Trouble where t.status == 404 { throw Trouble("Fork github.com/nulljosh/trippy first, so Samantha has a machine to run on.", stops: true) }
+        struct Runs: Decodable { struct R: Decodable { let id: Int; let displayTitle: String; let status: String; let conclusion: String? }; let workflowRuns: [R] }
+        struct Jobs: Decodable { struct J: Decodable { let id: Int }; let jobs: [J] }
+        var run: Int?
+        do {
+            for _ in 0..<360 {
+                try await Task.sleep(nanoseconds: 10_000_000_000)
+                // One bad poll is not the end of a ten minute wait.
+                guard let runs: Runs = try? await get(home + "/workflows/think.yml/runs?per_page=50"),
+                      let r = runs.workflowRuns.first(where: { $0.displayTitle.hasSuffix(id) }) else { continue }
+                run = r.id
+                guard r.status == "completed" else { continue }
+                guard r.conclusion == "success" else { throw Trouble("Samantha's GitHub machine stopped early (\(r.conclusion ?? "no reason given")).") }
+                let jobs: Jobs = try await get(home + "/runs/\(r.id)/jobs")
+                guard let j = jobs.jobs.first else { break }
+                return try Self.answer(String(decoding: try await data("GET", home + "/jobs/\(j.id)/logs"), as: UTF8.self))
+            }
+        } catch {
+            if Task.isCancelled, let run { Task.detached { _ = try? await data("POST", home + "/runs/\(run)/cancel") } }
+            throw error
+        }
+        throw Trouble("Samantha's GitHub machine never answered.")
+    }
+
+    static func answer(_ log: String) throws -> String {
+        guard let m = log.matches(of: /ANSWER:([A-Za-z0-9+\/=]+)/).last, let d = Data(base64Encoded: String(m.output.1)) else { throw Trouble("Samantha finished without an answer.") }
+        return String(decoding: d, as: UTF8.self)
+    }
+
     /// The end of every failed job's log, or nil when GitHub no longer has one.
     public func failedLog(_ repo: String, run: String) async throws -> String? {
         struct Jobs: Decodable { struct J: Decodable { let id: Int; let name: String; let conclusion: String? }; let jobs: [J] }
