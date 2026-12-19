@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-public struct Issue: Identifiable, Hashable, Sendable {
+public struct Issue: Identifiable, Hashable, Codable, Sendable {
     public let repo: String          // owner/name
     public let number: Int
     public let title: String

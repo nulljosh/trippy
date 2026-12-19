@@ -227,7 +227,7 @@ struct IssueList: View {
                     Text("\(count) \(count == 1 ? "issue" : "issues"), \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
                 }
                 Spacer()
-                Button { Task { await board.refresh() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                Button { Task { await board.refresh(all: true) } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.loading ? 0.3 : 1).disabled(board.loading).help("Refresh").accessibilityLabel("Refresh")
                 if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton()).help("Merge every pull request whose checks passed") }
                 if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }

@@ -71,6 +71,38 @@ final class MemoryStore: TokenStore {
             XCTAssertThrowsError(try GitHub.clean(t), t)
         }
     }
+    // MARK: the saved list
+
+    func testTheListIsThereAtOnceAndOnlyChangesAreRead() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("list-\(UUID().uuidString)"); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let file = dir.appendingPathComponent("state.json")
+        func row(_ n: Int, _ title: String, _ state: String = "open") -> [String: Any] {
+            ["repository_url": "https://api.github.com/repos/a/b", "number": n, "title": title, "labels": [Any](), "author_association": "OWNER", "updated_at": "2026-12-0\(n)T00:00:00Z", "html_url": "https://github.com/a/b/issues/\(n)", "state": state]
+        }
+        var questions: [String] = []
+        func answer(_ rows: [[String: Any]]) {
+            FakeGitHub.reply = { r, _ in
+                if r.url!.path == "/user" { return Answer(headers: ["X-OAuth-Scopes": "repo"], body: ["login": "user1", "id": 1] as [String: Any]) }
+                let q = URLComponents(url: r.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value ?? ""
+                if q.contains("is:pr") { return Answer(body: ["items": [Any](), "total_count": 0] as [String: Any]) }
+                questions.append(q); return Answer(body: ["items": rows, "total_count": rows.count] as [String: Any])
+            }
+        }
+        func open() -> Board { let b = Board(store: file); store.value = good; b.tokens = store; b.cli = { nil }; return b }
+        answer([row(1, "one"), row(2, "two")])
+        let first = open(); XCTAssertTrue(first.issues.isEmpty); await first.refresh()
+        XCTAssertEqual(first.issues.count, 2); XCTAssertFalse(questions[0].contains("updated:"))
+
+        let second = open(); XCTAssertEqual(second.issues.map(\.number).sorted(), [1, 2], "shown before GitHub is asked anything")
+        answer([row(1, "one", "closed"), row(2, "two, edited"), row(3, "three")]); await second.refresh()
+        XCTAssertTrue(questions[1].contains("updated:>=")); XCTAssertEqual(second.issues.map(\.title), ["three", "two, edited"])
+        answer([row(3, "three")]); await second.refresh(all: true)
+        XCTAssertFalse(questions[2].contains("updated:")); XCTAssertEqual(second.issues.map(\.number), [3])
+
+        second.signOut(); XCTAssertTrue(Board(store: file).issues.isEmpty, "signing out forgets the list")
+    }
+
     func testAPasswordIsNeverSent() async {
         let f = SignInFlow(); f.paste(board(), "my password"); await settle(f)
         XCTAssertNotNil(f.wrong); XCTAssertFalse(f.busy); XCTAssertTrue(FakeGitHub.asked.isEmpty)

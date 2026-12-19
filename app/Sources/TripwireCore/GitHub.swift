@@ -72,7 +72,10 @@ public struct GitHub: Sendable {
 
     struct Found: Decodable {
         struct Label: Decodable { let name: String }
-        let repositoryUrl: String, number: Int, title: String, body: String?, labels: [Label], user: User?, authorAssociation: String, updatedAt: Date, htmlUrl: String
+        let repositoryUrl: String, number: Int, title: String, body: String?, labels: [Label], user: User?, authorAssociation: String, updatedAt: Date, htmlUrl: String, state: String?
+        var issue: Issue {
+            Issue(repo: repo, number: number, title: title, body: body ?? "", labels: labels.map(\.name), author: user?.login ?? "", association: authorAssociation, updated: updatedAt)
+        }
         var repo: String { repositoryUrl.replacingOccurrences(of: "https://api.github.com/repos/", with: "") }
     }
 
@@ -92,10 +95,13 @@ public struct GitHub: Sendable {
     public func issues(_ scope: String) async throws -> [Issue] {
         let q = scope.contains("/") ? "repo:\(scope)" : "user:\(scope)"
         var seen = Set<String>()
-        return try await search(q + " is:issue is:open archived:false").map {
-            Issue(repo: $0.repo, number: $0.number, title: $0.title, body: $0.body ?? "", labels: $0.labels.map(\.name),
-                  author: $0.user?.login ?? "", association: $0.authorAssociation, updated: $0.updatedAt)
-        }.filter { seen.insert($0.id).inserted }
+        return try await search(q + " is:issue is:open archived:false").map(\.issue).filter { seen.insert($0.id).inserted }
+    }
+
+    /// Only what moved since `since`: the issues that are open now, and the ones that are not any more.
+    func changes(_ login: String, since: Date) async throws -> (open: [Issue], gone: Set<String>) {
+        let all = try await search("user:\(login) is:issue archived:false updated:>=\(ISO8601DateFormatter().string(from: since))")
+        return (all.filter { $0.state != "closed" }.map(\.issue), Set(all.filter { $0.state == "closed" }.map(\.issue.id)))
     }
 
     /// Open Trippy pull requests, keyed by the issue each one fixes.

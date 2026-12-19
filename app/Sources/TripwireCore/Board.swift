@@ -28,6 +28,10 @@ import SwiftUI
     public var cli: (() async -> String?)?
     var connecting = false
     let file: URL?
+    /// The list as it was last time, so a launch shows it at once and only asks GitHub what changed.
+    struct Saved: Codable { var login: String, id: Int, at: Date, full: Date, issues: [Issue] }
+    var listFile: URL? { file?.deletingLastPathComponent().appendingPathComponent("issues.json") }
+    var readAll: Date?   // when the whole list was last read, not only the changes
 
     /// `store` nil keeps nothing on disk (tests, previews).
     public init(store: URL? = Board.defaultStore) {
@@ -40,6 +44,9 @@ import SwiftUI
                 if r.stage == .ready, !FileManager.default.fileExists(atPath: r.patch?.dir ?? "") { r.stage = .open; r.patch = nil }
                 return r
             }
+        }
+        if let listFile, let d = try? Data(contentsOf: listFile), let s = try? JSONDecoder().decode(Saved.self, from: d) {
+            issues = s.issues; me = .init(login: s.login, id: s.id); loadedAt = s.at; readAll = s.full
         }
     }
 
@@ -60,17 +67,26 @@ import SwiftUI
 
     // MARK: loading
 
-    public func load(_ scope: String? = nil) async {
+    /// Reads the changes since last time when it can. The whole list is read once an hour, when a person presses Refresh, and for one repo.
+    public func load(_ scope: String? = nil, all: Bool = false) async {
         guard let github, let me, !loading else { return }
         loading = true; defer { loading = false }
         do {
-            let s = scope ?? me.login
-            async let a = github.issues(s)
+            let s = scope ?? me.login, began = Date(), old = issues
+            // Search runs a little behind, so each look overlaps the one before it.
+            let since = scope == nil && !all && began.timeIntervalSince(readAll ?? .distantPast) < 3600 ? loadedAt?.addingTimeInterval(-300) : nil
+            @Sendable func list() async throws -> [Issue] {
+                guard let since else { return try await github.issues(s) }
+                let (open, gone) = try await github.changes(s, since: since)
+                let moved = Set(open.map(\.id)).union(gone)
+                return (open + old.filter { !moved.contains($0.id) }).sorted { $0.updated > $1.updated }
+            }
+            async let a = list()
             async let b = github.openFixes(s)
             let (fresh, fixes) = try await (a, b)
             guard self.me?.id == me.id else { return }  // signed out while it was reading
             // An issue that was fixed this session stays visible, so a merge does not just vanish.
-            issues = fresh
+            if issues != fresh { issues = fresh }
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
                 if let pr = fixes[i.id] { set(i) { $0.stage = .pr; $0.pr = pr } }
@@ -79,7 +95,13 @@ import SwiftUI
                     set(i) { $0.stage = .person; $0.note = "Its pull request is closed and the issue is still open." }
                 }
             }
-            trouble = nil; loadedAt = Date()
+            trouble = nil; loadedAt = began
+            if scope == nil {
+                if since == nil { readAll = began }
+                if let listFile, since == nil || old != fresh {
+                    try? JSONEncoder().encode(Saved(login: me.login, id: me.id, at: began, full: readAll ?? began, issues: fresh)).write(to: listFile, options: .atomic)
+                }
+            }
         } catch {
             if Self.unusable(error) { leave(error.localizedDescription) } else { trouble = error.localizedDescription }
         }

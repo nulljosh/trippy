@@ -143,7 +143,7 @@ extension Board {
         session = .checking; trouble = nil
         var why: String?
         let saved = tokens.read()
-        if saved == Self.signedOutMark { session = .out; return }  // signing out sticks, even with the command line tool signed in
+        if saved == Self.signedOutMark { clear(); me = nil; session = .out; return }  // signing out sticks, even with the command line tool signed in
         if let saved, !saved.isEmpty {
             do { try await signIn(saved); return } catch {
                 guard Self.unusable(error) else { session = .offline; trouble = error.localizedDescription; return }
@@ -156,14 +156,14 @@ extension Board {
                 why = error.localizedDescription
             }
         }
-        session = .out; signInNote = why
+        clear(); me = nil; session = .out; signInNote = why
     }
 
     /// Signs in if that is still to do, then reads the issues again.
-    public func refresh() async {
+    public func refresh(all: Bool = false) async {
         if github == nil { await connect() }
         guard github != nil else { return }
-        await load(); await checkPulls()
+        await load(all: all); await checkPulls()
     }
 
     public func signOut() {
@@ -178,7 +178,10 @@ extension Board {
         #endif
         github = nil; token = ""; me = nil; clear(); trouble = nil; session = .out; signInNote = why
     }
-    func clear() { issues = []; pulls = [:]; logs = [:]; loadedAt = nil; progress = "" }
+    func clear() {
+        issues = []; pulls = [:]; logs = [:]; loadedAt = nil; readAll = nil; progress = ""
+        if let listFile { try? FileManager.default.removeItem(at: listFile) }
+    }
 }
 
 /// The state behind the sign-in screen, apart from the screen so it can be tested.

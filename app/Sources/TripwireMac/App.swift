@@ -41,7 +41,7 @@ struct TripwireApp: App {
             CommandGroup(after: .appSettings) { Button("Sign Out of GitHub") { board.signOut() }.disabled(board.session != .signedIn) }
             CommandGroup(replacing: .newItem) {
                 Button("New Issue...") { writing = true }.keyboardShortcut("n").disabled(board.repos.isEmpty)
-                Button("Refresh") { Task { await board.refresh() } }.keyboardShortcut("r")
+                Button("Refresh") { Task { await board.refresh(all: true) } }.keyboardShortcut("r")
                 Button("Sweep...") { sweeping = true }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(board.sweeping != nil)
                 Button("Stop Sweep") { board.stop() }.keyboardShortcut(".").disabled(board.sweeping == nil)
             }
