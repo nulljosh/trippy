@@ -141,7 +141,9 @@ public struct Engine: Sendable {
     public var proof: Engine.Proof?   // who reads a local model's fix before anyone else does
     var runner: GitHub?          // set by Board when the model runs on GitHub
     public init(kind: EngineKind, model: String, host: String = Ollama.home, context: Int = 16384, key: String? = nil, proof: Proof? = nil) {
-        self.proof = kind == .ollama ? proof : nil; self.kind = kind; self.model = model; self.host = host; self.context = context; self.key = key
+        self.proof = kind == .ollama ? proof : nil; self.kind = kind; self.model = model; self.host = host; self.key = key
+        // GitHub's free machine reads about 1,500 tokens a minute, so a long read is most of the wait.
+        self.context = kind == .ollama && host == Ollama.github ? min(context, 7168) : context
     }
 
     /// Claude, checking what a local model wrote.
@@ -153,7 +155,7 @@ public struct Engine: Sendable {
     public var onGitHub: Bool { kind == .ollama && host == Ollama.github }
 
     /// How many characters of issue, log and diff it can be handed. A local model needs the rest of its window for the files.
-    public var room: Int { kind == .ollama ? max(3000, (context - 4400) * 3 / 2) : .max }
+    public var room: Int { kind == .ollama ? max(3000, (context - Ollama.answerRoom(context)) * 3 / 2) : .max }
 
     public var label: String {
         switch kind {
@@ -196,7 +198,7 @@ public struct Engine: Sendable {
             guard r.code == 0 else { throw Self.trouble(r.err.isEmpty ? r.out : r.err) }
             return (try? String(contentsOfFile: last, encoding: .utf8)) ?? r.out
         case .ollama:
-            return try await Ollama(host: host, model: model, context: context, runner: runner).fix(prompt, in: dir, log: log)
+            return try await Ollama(host: host, model: model, context: context, runner: runner, tries: onGitHub && proof != nil ? 1 : 2).fix(prompt, in: dir, log: log)
         }
     }
 

@@ -17,7 +17,7 @@ public struct LocalModel: Identifiable, Sendable, Equatable {
     public static var macMemory: Int { Int(ProcessInfo.processInfo.physicalMemory >> 30) }
     /// The same rule as Samantha's own ram_guard.py: a model on a Mac with under 16 GB freezes it.
     public static func noRoom(_ gb: Int = macMemory) -> String? {
-        gb >= 16 ? nil : "This Mac has \(gb) GB of memory, and a local model needs 16. In Settings, enter the address of a bigger machine running Ollama, or pick Claude Code or Codex."
+        gb >= 16 ? nil : "This Mac has \(gb) GB of memory, and a local model needs 16. In Settings, run it on GitHub, enter the address of a bigger machine running Ollama, or pick Claude Code or Codex."
     }
 }
 

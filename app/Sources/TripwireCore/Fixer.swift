@@ -47,11 +47,23 @@ public struct Fixer: Sendable {
         let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
 
         log("\(engine.label) is on it")
-        let answer = try await engine.fix(Brief.fix(issue, comments: try await github.comments(issue), log: failing, room: engine.room), in: dir, log: log)
-        var out = try await Self.collect(dir, answer, base: base)
-        if case .ready(let patch) = out, let proof = engine.proof?.engine {
-            log("\(proof.label) is proofreading it")
-            out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
+        let comments = try await github.comments(issue)
+        var out: Outcome
+        do {
+            out = try await Self.collect(dir, try await engine.fix(Brief.fix(issue, comments: comments, log: failing, room: engine.room), in: dir, log: log), base: base)
+        } catch let t as Trouble where engine.proof != nil && !t.stops && !Task.isCancelled { out = .person(t.text) }
+        if let proof = engine.proof?.engine {
+            switch out {
+            case .ready(let patch):
+                log("\(proof.label) is proofreading it")
+                out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
+            case .person(let why):
+                // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
+                log("\(engine.label) did not settle it: \(why)"); log("\(proof.label) is taking over")
+                try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir)
+                out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, room: proof.room), in: dir, log: log), base: base)
+                if case .ready(var p) = out { p.by = proof.label; out = .ready(p) }
+            }
         }
         if case .ready = out { keep = true }
         return out
@@ -114,7 +126,7 @@ public struct Fixer: Sendable {
         let title = Self.title(issue)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
         try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
-        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(engine.label)\(engine.proof.map { " and checked by \($0.engine.label)" } ?? "") through [Trippy](https://tripwire.jaybulb.com). Read it before you merge."
+        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://tripwire.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)
         return url

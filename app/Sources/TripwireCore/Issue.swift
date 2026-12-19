@@ -60,6 +60,8 @@ public struct Patch: Codable, Sendable, Equatable {
     public var summary: String
     /// The commit it was cloned at and the exact files as they were shown. A pull request sends these and nothing else.
     public var base: String?, tree: String?
+    /// Who wrote it, when it was not the engine that was asked first.
+    public var by: String?
 }
 
 /// What Trippy remembers about an issue between launches.

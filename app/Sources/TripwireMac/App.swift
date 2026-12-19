@@ -17,7 +17,9 @@ struct TripwireApp: App {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
                 .frame(minWidth: 860, minHeight: 520)
-                .task { board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked() }
+                .task { board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked()
+                    await board.keepFresh()
+                }
         }
         .defaultSize(width: 1160, height: 740)
         .windowStyle(.hiddenTitleBar)

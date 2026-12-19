@@ -206,7 +206,8 @@ struct IssueList: View {
                     if board.sweeping != nil { ProgressView().controlSize(.small) }
                     Text(board.progress).font(.callout.monospacedDigit()).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
-                }.padding(.horizontal, 16).padding(.bottom, 12)
+                }.padding(.horizontal, 16).padding(.bottom, board.since.isEmpty ? 12 : 6)
+                if !board.since.isEmpty { Working(board: board).padding(.horizontal, 16).padding(.bottom, 12) }
             }
             Rectangle().fill(Look.line).frame(height: 1)
             ScrollViewReader { scroll in
@@ -495,4 +496,24 @@ struct SettingsView: View {
         state = await prefs.engine.missing() ?? ""   // this may start Ollama, so the list is read after it
         if prefs.kind == .ollama { await setup.look(prefs.ollamaHost) }
     }
+}
+
+/// What each issue in hand is doing right now and for how long, so a slow one never looks stuck.
+struct Working: View {
+    @ObservedObject var board: Board
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(board.since.sorted { $0.value < $1.value }, id: \.key) { id, began in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text("#" + (id.split(separator: "#").last ?? "")).fontWeight(.semibold)
+                        Text(board.logs[id]?.last ?? "Starting").lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 0)
+                        Text(Self.clock(t.date.timeIntervalSince(began)))
+                    }
+                }
+            }.font(.caption.monospacedDigit()).foregroundColor(Look.sub)
+        }
+    }
+    static func clock(_ s: TimeInterval) -> String { let n = max(0, Int(s)); return String(format: "%d:%02d", n / 60, n % 60) }
 }

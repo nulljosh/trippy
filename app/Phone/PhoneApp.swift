@@ -19,7 +19,7 @@ import TripwireCore
                 if board.session == .out { SignInPage(board: board) } else { Home(board: board) { board.signOut() } }
             }
             .tint(Look.accent).foregroundColor(Look.text)
-            .task { guard !demo else { return }; board.tokens = KeychainStore(); await board.refresh() }
+            .task { guard !demo else { return }; board.tokens = KeychainStore(); await board.refresh(); await board.keepFresh() }
         }
     }
 }
@@ -148,10 +148,11 @@ struct PhoneDetail: View {
         .background(Look.bg)
         .navigationTitle("\(issue.name) #\(String(issue.number))").navigationBarTitleDisplayMode(.inline)
         .safeAreaInset(edge: .bottom) {
-            Group {
+            // no bar at all when there is nothing to press
+            if ![.working, .merged, .ready].contains(r.stage) { Group {
                 if r.stage == .pr { Button("Merge") { Task { await board.merge(issue) } }.disabled(s?.canMerge != true) }
-                else if ![.working, .merged, .ready].contains(r.stage) { Button("Fix") { Task { await board.dispatch(issue, fixer: fixer) } } }
-            }.buttonStyle(MainButton(height: 48)).padding(12).frame(maxWidth: .infinity).background(.regularMaterial)
+                else { Button("Fix") { Task { await board.dispatch(issue, fixer: fixer) } } }
+            }.buttonStyle(MainButton(height: 48)).padding(12).frame(maxWidth: .infinity).background(.regularMaterial) }
         }
         .task { await board.checkPulls(in: issue.repo) }
     }

@@ -6,6 +6,7 @@ import SwiftUI
     @Published public var issues: [Issue] = []
     @Published public var records: [String: Record] = [:]
     @Published public var logs: [String: [String]] = [:]
+    @Published public var since: [String: Date] = [:]   // when work on each issue began
     @Published public var pulls: [String: PullStatus] = [:]
     @Published public var loading = false
     @Published public var trouble: String?
@@ -171,6 +172,7 @@ import SwiftUI
         defer { sweeping = nil; sweep = nil }
         if let why = await engine.missing() { trouble = why; progress = ""; return }
         var fixed = 0, failures = 0, stop = false
+        let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
         var seen = Set<String>()
         while !stop, fixed < plan.limit, !Task.isCancelled {
             let batch = Array(waiting(in: plan.repo).filter { !seen.contains($0.id) }.prefix(40))
@@ -186,11 +188,11 @@ import SwiftUI
             await withTaskGroup(of: (Bool, Trouble?).self) { group in
                 var busy = 0
                 while true {
-                    while busy < max(1, plan.width), !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
+                    while busy < width, !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
                         let i = queue.removeFirst(); busy += 1
                         group.addTask { await self.attempt(i, engine: engine, openPR: plan.openPRs) }
                     }
-                    progress = "\(fixed) fixed, \(queue.count + busy) to go in this batch"
+                    progress = "\(fixed) fixed, \(busy) being worked on, \(queue.count) waiting"
                     guard busy > 0, let (ok, bad) = await group.next() else { break }
                     busy -= 1
                     if ok { fixed += 1 }
@@ -222,6 +224,7 @@ import SwiftUI
         logs[i.id] = []
         set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil }
         let began = Date(), id = i.id
+        since[id] = began; defer { since[id] = nil }
         var engine = engine; engine.runner = github
         let fixer = Fixer(github: github, token: token, me: me, engine: engine)
         do {
@@ -277,6 +280,13 @@ import SwiftUI
     #endif
 
     /// iPhone: hand it to GitHub Actions and watch for the pull request.
+    /// Reads the list again every minute while a window is open, so issues closed anywhere else drop off it.
+    public func keepFresh() async {
+        while !Task.isCancelled {
+            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
+        }
+    }
     public func dispatch(_ i: Issue, fixer: String) async {
         guard let github else { return }
         do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.note = "Sent to GitHub Actions. The pull request shows up here." } }

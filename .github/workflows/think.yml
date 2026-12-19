@@ -14,7 +14,7 @@ permissions: {}
 jobs:
   think:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 20
     env:
       MODEL: ${{ inputs.model }}
       CONTEXT: ${{ inputs.context }}
@@ -36,7 +36,7 @@ jobs:
           ollama pull "$MODEL" > /dev/null 2>&1
       - name: Think
         run: |
-          jq '{model: env.MODEL, stream: false, messages: (.inputs.messages | fromjson), options: {temperature: 0.2, num_ctx: (env.CONTEXT | tonumber)}}' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/ask.json"
-          curl -sSf --max-time 2400 localhost:11434/api/chat -d @"$RUNNER_TEMP/ask.json" > "$RUNNER_TEMP/answer.json"
+          jq '{model: env.MODEL, stream: false, messages: (.inputs.messages | fromjson), options: {temperature: 0.2, num_ctx: (env.CONTEXT | tonumber), num_predict: 2000}}' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/ask.json"
+          curl -sSf --max-time 1000 localhost:11434/api/chat -d @"$RUNNER_TEMP/ask.json" > "$RUNNER_TEMP/answer.json"
           jq -r '"read \(.prompt_eval_count) tokens, wrote \(.eval_count), \(.total_duration / 1e9 | floor) seconds"' "$RUNNER_TEMP/answer.json"
           echo "ANSWER:$(jq -j .message.content "$RUNNER_TEMP/answer.json" | base64 -w0)"

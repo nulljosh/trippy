@@ -39,7 +39,14 @@ final class OllamaTests: XCTestCase {
         let m = await ollama.models()
         XCTAssertEqual(m, ["samantha-mistral:7b"])
     }
-    func testPicksTheRightFile() { XCTAssertEqual(FilePicker.pick(prompt, files: ["other.js", "greet.js"], in: dir), ["greet.js"]) }
+    func testPicksTheRightFile() { XCTAssertEqual(FilePicker.pick(prompt, files: ["other.js", "greet.js"], in: dir).map(\.name), ["greet.js"]) }
+    func testALongFileIsCutToThePartsThatMatter() {
+        let src = (0..<900).map { $0 == 500 ? "func tideTable() {}" : "line \($0)" }.joined(separator: "\n")
+        let cut = FilePicker.excerpt(src, names: ["tideTable"], words: [], room: 2000)
+        XCTAssertTrue(cut.contains("line 499\nfunc tideTable() {}\nline 501"))
+        XCTAssertTrue(cut.hasPrefix(FilePicker.gap) && cut.hasSuffix(FilePicker.gap) && cut.utf8.count <= 2000)
+        XCTAssertEqual(FilePicker.excerpt("short", names: [], words: [], room: 100), "short")
+    }
     func testFixes() async throws {
         FakeOllama.answers = [good]
         let a = try await ollama.fix(prompt, in: dir) { _ in }

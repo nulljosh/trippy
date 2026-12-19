@@ -141,7 +141,7 @@ public struct GitHub: Sendable {
         struct Jobs: Decodable { struct J: Decodable { let id: Int }; let jobs: [J] }
         var run: Int?
         do {
-            for _ in 0..<360 {
+            for _ in 0..<72 {   // 12 minutes
                 try await Task.sleep(nanoseconds: 10_000_000_000)
                 // One bad poll is not the end of a ten minute wait.
                 guard let runs: Runs = try? await get(home + "/workflows/think.yml/runs?per_page=50"),
@@ -150,14 +150,15 @@ public struct GitHub: Sendable {
                 guard r.status == "completed" else { continue }
                 guard r.conclusion == "success" else { throw Trouble("Samantha's GitHub machine stopped early (\(r.conclusion ?? "no reason given")).") }
                 let jobs: Jobs = try await get(home + "/runs/\(r.id)/jobs")
-                guard let j = jobs.jobs.first else { break }
+                guard let j = jobs.jobs.first else { throw Trouble("Samantha finished without an answer.") }
                 return try Self.answer(String(decoding: try await data("GET", home + "/jobs/\(j.id)/logs"), as: UTF8.self))
             }
         } catch {
             if Task.isCancelled, let run { Task.detached { _ = try? await data("POST", home + "/runs/\(run)/cancel") } }
             throw error
         }
-        throw Trouble("Samantha's GitHub machine never answered.")
+        if let run { _ = try? await data("POST", home + "/runs/\(run)/cancel") }
+        throw Trouble("no answer in 12 minutes.")
     }
 
     static func answer(_ log: String) throws -> String {
