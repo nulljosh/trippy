@@ -2,7 +2,7 @@ import Foundation
 import TripwireCore
 
 // tripwire-cli list [owner/repo]
-// tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url]
+// tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url|github] [--proof sonnet]
 // tripwire-cli send|status|merge [owner/repo]
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
 // The free local model holds unless --open is given: it is small, so someone should look first.
@@ -13,7 +13,7 @@ func value(_ n: String) -> String? { guard let i = args.firstIndex(of: n), i + 1
 
 let holdFlag = flag("--hold"), openFlag = flag("--open"), limit = value("--limit").flatMap(Int.init) ?? .max, width = value("--width").flatMap(Int.init) ?? 1
 let kind = EngineKind(rawValue: value("--engine") ?? "ollama") ?? .ollama
-let engine = Engine(kind: kind, model: value("--model") ?? kind.models.first ?? LocalModel.samantha[0].id, host: value("--host") ?? Ollama.home)
+let engine = Engine(kind: kind, model: value("--model") ?? kind.models.first ?? LocalModel.samantha[0].id, host: value("--host") ?? Ollama.home, proof: value("--proof").map { .init(model: $0) })
 let hold = holdFlag || (kind == .ollama && !openFlag)
 let command = args.first ?? "list", repo = args.dropFirst().first
 func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }

@@ -1,0 +1,42 @@
+name: think
+# Samantha's thinking for Macs too small to run a model. The Mac app sends the prompt here (Ollama.chat in
+# app/Sources/TripwireCore), a free 16 GB runner answers with the local model, and the app reads the answer from the log.
+# The prompt holds repo code and these logs are public, so the app never sends a private repo.
+run-name: think ${{ inputs.id }}
+on:
+  workflow_dispatch:
+    inputs:
+      id: { description: how the app finds this run, required: true }
+      model: { description: an Ollama model name, required: true }
+      context: { description: how many tokens it reads at once, required: true }
+      messages: { description: the chat so far as JSON, required: true }
+permissions: {}
+jobs:
+  think:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MODEL: ${{ inputs.model }}
+      CONTEXT: ${{ inputs.context }}
+      OLLAMA_MODELS: ${{ github.workspace }}/models
+    steps:
+      - name: Check inputs
+        id: ok
+        run: |
+          [[ "$MODEL" =~ ^[A-Za-z0-9._:/-]+$ && "$CONTEXT" =~ ^[0-9]+$ ]] || { echo "bad inputs"; exit 1; }
+          echo "key=$(tr -c 'A-Za-z0-9.\n' - <<< "$MODEL")" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with: { path: models, key: "ollama-${{ steps.ok.outputs.key }}" }
+      - name: Start Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          ollama serve > "$RUNNER_TEMP/ollama.log" 2>&1 &
+          for _ in {1..30}; do curl -sf localhost:11434/api/tags > /dev/null && break; sleep 1; done
+          ollama pull "$MODEL" > /dev/null 2>&1
+      - name: Think
+        run: |
+          jq '{model: env.MODEL, stream: false, messages: (.inputs.messages | fromjson), options: {temperature: 0.2, num_ctx: (env.CONTEXT | tonumber)}}' "$GITHUB_EVENT_PATH" > "$RUNNER_TEMP/ask.json"
+          curl -sSf --max-time 2400 localhost:11434/api/chat -d @"$RUNNER_TEMP/ask.json" > "$RUNNER_TEMP/answer.json"
+          jq -r '"read \(.prompt_eval_count) tokens, wrote \(.eval_count), \(.total_duration / 1e9 | floor) seconds"' "$RUNNER_TEMP/answer.json"
+          echo "ANSWER:$(jq -j .message.content "$RUNNER_TEMP/answer.json" | base64 -w0)"

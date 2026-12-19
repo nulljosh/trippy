@@ -64,6 +64,28 @@ public enum Brief {
         """
     }
 
+    public static func proof(_ issue: Issue, diff: String, summary: String) -> String {
+        """
+        You are in a checkout of \(issue.repo). A small local model wrote a fix for this issue. It is in the files already, not committed. You are the only reader before it goes out.
+
+        <issue number="\(issue.number)">
+        \(issue.title)
+
+        \(issue.body.prefix(8000))
+        </issue>
+        <current_fix>
+        \(summary)
+
+        \(diff.prefix(40_000))
+        </current_fix>
+
+        Read the changed files and whatever they touch. Check that the change settles the issue, breaks nothing, and has no invented names, claims or leftovers.
+        Correct what is wrong by editing the files. If it is right, change nothing. If it is beyond saving, or the issue asks for something this repo cannot show to be done, say person.
+        Describe the finished fix, not your review.
+        \(rules)
+        """
+    }
+
     /// Splits an engine's last message into the summary and the verdict. No verdict line means trust the diff.
     public static func read(_ answer: String) -> (summary: String, person: String?) {
         var person: String?
@@ -116,9 +138,19 @@ public struct Engine: Sendable {
     public var host: String      // Ollama only
     public var context = 16384   // Ollama only: how much it can read at once, in tokens
     public var key: String?      // optional API key; without one the tool's own sign-in is used
-    public init(kind: EngineKind, model: String, host: String = Ollama.home, context: Int = 16384, key: String? = nil) {
-        self.kind = kind; self.model = model; self.host = host; self.context = context; self.key = key
+    public var proof: Engine.Proof?   // who reads a local model's fix before anyone else does
+    var runner: GitHub?          // set by Board when the model runs on GitHub
+    public init(kind: EngineKind, model: String, host: String = Ollama.home, context: Int = 16384, key: String? = nil, proof: Proof? = nil) {
+        self.proof = kind == .ollama ? proof : nil; self.kind = kind; self.model = model; self.host = host; self.context = context; self.key = key
     }
+
+    /// Claude, checking what a local model wrote.
+    public struct Proof: Sendable, Equatable {
+        public var model: String, key: String?
+        public init(model: String, key: String? = nil) { self.model = model; self.key = key }
+        var engine: Engine { Engine(kind: .claude, model: model, key: key) }
+    }
+    public var onGitHub: Bool { kind == .ollama && host == Ollama.github }
 
     /// How many characters of issue, log and diff it can be handed. A local model needs the rest of its window for the files.
     public var room: Int { kind == .ollama ? max(3000, (context - 4400) * 3 / 2) : .max }
@@ -137,6 +169,8 @@ public struct Engine: Sendable {
         case .claude: return Shell.find("claude") == nil ? "Claude Code is not installed. Get it at claude.com/code." : nil
         case .codex: return Shell.find("codex") == nil ? "Codex is not installed. Run: npm i -g @openai/codex" : nil
         case .ollama:
+            if proof != nil, let no = await Engine(kind: .claude, model: "").missing() { return no }
+            if onGitHub { return nil }
             let o = Ollama(host: host, model: model)
             if o.onThisMac, let no = LocalModel.noRoom() { return no }
             var have = await o.models()
@@ -162,7 +196,7 @@ public struct Engine: Sendable {
             guard r.code == 0 else { throw Self.trouble(r.err.isEmpty ? r.out : r.err) }
             return (try? String(contentsOfFile: last, encoding: .utf8)) ?? r.out
         case .ollama:
-            return try await Ollama(host: host, model: model, context: context).fix(prompt, in: dir, log: log)
+            return try await Ollama(host: host, model: model, context: context, runner: runner).fix(prompt, in: dir, log: log)
         }
     }
 
@@ -175,7 +209,7 @@ public struct Engine: Sendable {
             let r = try await Shell.run("codex", ["exec", "--sandbox", "read-only", "--skip-git-repo-check", "--cd", dir, "--output-last-message", last, "-"], in: dir, env: keyEnv, input: prompt, timeout: 240)
             guard r.code == 0 else { throw Self.trouble(r.err.isEmpty ? r.out : r.err) }
             return (try? String(contentsOfFile: last, encoding: .utf8)) ?? r.out
-        case .ollama: return try await Ollama(host: host, model: model, context: context).chat([("user", prompt)])
+        case .ollama: return try await Ollama(host: host, model: model, context: context, runner: runner).chat([("user", prompt)])
         }
     }
 

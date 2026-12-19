@@ -28,6 +28,7 @@ public struct Fixer: Sendable {
     }
 
     public func work(_ issue: Issue, log: @escaping @Sendable (String) -> Void) async throws -> Outcome {
+        if engine.onGitHub, try await github.isPrivate(issue.repo) { return .person("This repo is private, and Samantha's GitHub machine keeps public logs. Pick Claude Code for it.") }
         var failing: String?
         if let run = issue.failingRun {
             log("Reading the failing log")
@@ -47,7 +48,11 @@ public struct Fixer: Sendable {
 
         log("\(engine.label) is on it")
         let answer = try await engine.fix(Brief.fix(issue, comments: try await github.comments(issue), log: failing, room: engine.room), in: dir, log: log)
-        let out = try await Self.collect(dir, answer, base: base)
+        var out = try await Self.collect(dir, answer, base: base)
+        if case .ready(let patch) = out, let proof = engine.proof?.engine {
+            log("\(proof.label) is proofreading it")
+            out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
+        }
         if case .ready = out { keep = true }
         return out
     }
@@ -109,7 +114,7 @@ public struct Fixer: Sendable {
         let title = Self.title(issue)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
         try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
-        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(engine.label) through [Trippy](https://tripwire.jaybulb.com). Read it before you merge."
+        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(engine.label)\(engine.proof.map { " and checked by \($0.engine.label)" } ?? "") through [Trippy](https://tripwire.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)
         return url

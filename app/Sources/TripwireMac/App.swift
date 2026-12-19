@@ -17,7 +17,7 @@ struct TripwireApp: App {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
                 .frame(minWidth: 860, minHeight: 520)
-                .task { board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh() }
+                .task { board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked() }
         }
         .defaultSize(width: 1160, height: 740)
         .windowStyle(.hiddenTitleBar)
@@ -32,6 +32,13 @@ struct TripwireApp: App {
         }
         Settings { SettingsView(prefs: prefs) }
     }
+
+    /// `open -a Trippy --args --sweep owner/repo 5` starts on that repo, with the engine picked in Settings.
+    @MainActor func sweepIfAsked() {
+        let a = CommandLine.arguments
+        guard let n = a.firstIndex(of: "--sweep"), a.count > n + 1, board.session == .signedIn else { return }
+        board.start(.init(repo: a[n + 1], limit: a.count > n + 2 ? Int(a[n + 2]) ?? 1 : 1, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine)
+    }
 }
 
 @MainActor final class Prefs: ObservableObject {
@@ -41,6 +48,7 @@ struct TripwireApp: App {
     @AppStorage("ollamaModel") var ollamaModel = LocalModel.samantha[0].id
     @AppStorage("ollamaHost") var ollamaHost = Ollama.home
     @AppStorage("context") var context = 16384
+    @AppStorage("proof") var proof = ""          // the Claude model that reads a local fix, or nobody
     @AppStorage("notify") var notify = false
     @AppStorage("width") var width = 1
     @AppStorage("openPRs") var openPRs = false   // the free model is small, so look before it posts
@@ -48,7 +56,7 @@ struct TripwireApp: App {
         switch kind {
         case .claude: Engine(kind: .claude, model: claudeModel, key: Keychain.read("claude"))
         case .codex: Engine(kind: .codex, model: codexModel.isEmpty ? "default" : codexModel, key: Keychain.read("codex"))
-        case .ollama: Engine(kind: .ollama, model: ollamaModel, host: ollamaHost, context: context)
+        case .ollama: Engine(kind: .ollama, model: ollamaModel, host: ollamaHost, context: context, proof: proof.isEmpty ? nil : .init(model: proof, key: Keychain.read("claude")))
         }
     }
     var engineLabel: String { Engine(kind: kind, model: kind == .claude ? claudeModel : kind == .codex ? codexModel : ollamaModel).label }

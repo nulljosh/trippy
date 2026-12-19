@@ -424,7 +424,8 @@ struct SettingsView: View {
 
     @ViewBuilder var local: some View {
         let mine = Ollama(host: prefs.ollamaHost, model: "").onThisMac, full = mine ? LocalModel.noRoom() : nil
-        Text("Runs on your own machine through Ollama. Free, private, and no account.").foregroundColor(Look.sub)
+        let away = prefs.ollamaHost == Ollama.github
+        Text(away ? "Runs on a free GitHub machine, a few minutes a fix. Public repos only." : "Runs on your own machine through Ollama. Free, private, and no account.").foregroundColor(Look.sub)
         VStack(spacing: 0) {
             ForEach(LocalModel.samantha) { m in
                 model(m.id, m.title, "\(m.detail) \(m.size).", blocked: full != nil || (mine && LocalModel.macMemory < m.memory))
@@ -449,7 +450,9 @@ struct SettingsView: View {
         }
         if let t = setup.trouble { Text(t).foregroundColor(Look.bad).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
         Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 10) {
-            GridRow { Text("Ollama address"); TextField("", text: $prefs.ollamaHost).onSubmit { if prefs.ollamaHost.isEmpty { prefs.ollamaHost = Ollama.home }; Task { await check() } } }
+            GridRow { Text("Runs on"); Picker("", selection: Binding(get: { away }, set: { prefs.ollamaHost = $0 ? Ollama.github : Ollama.home })) { Text("My machine").tag(false); Text("GitHub").tag(true) }.labelsHidden() }
+            GridRow { Text("Proofread by"); Picker("", selection: $prefs.proof) { Text("Nobody").tag(""); ForEach(EngineKind.claude.models, id: \.self) { Text("Claude \($0.capitalized)").tag($0) } }.labelsHidden() }
+            if !away { GridRow { Text("Ollama address"); TextField("", text: $prefs.ollamaHost).onSubmit { if prefs.ollamaHost.isEmpty { prefs.ollamaHost = Ollama.home }; Task { await check() } } } }
             GridRow { Text("Reads at once"); Picker("", selection: $prefs.context) { Text("About 6 files").tag(8192); Text("About 10 files").tag(16384); Text("The most, needs 32 GB").tag(32768) }.labelsHidden() }
         }
     }
@@ -459,7 +462,8 @@ struct SettingsView: View {
             Image(systemName: prefs.ollamaModel == id ? "largecircle.fill.circle" : "circle").foregroundColor(prefs.ollamaModel == id ? Look.accent : Look.sub)
             VStack(alignment: .leading, spacing: 1) { Text(title).fontWeight(.medium).lineLimit(1); Text(detail).font(.caption).foregroundColor(Look.sub).lineLimit(1) }
             Spacer(minLength: 0)
-            if setup.has(id) {
+            if prefs.ollamaHost == Ollama.github { EmptyView() }
+            else if setup.has(id) {
                 Menu { Button("Remove \(title)", role: .destructive) { Task { await setup.remove(id); await check() } } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
             } else {
                 Button(setup.running ? "Get" : "Install") { get(id) }.buttonStyle(QuietButton(height: 26)).disabled(blocked || setup.busy != nil)

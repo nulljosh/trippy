@@ -209,7 +209,8 @@ import SwiftUI
         // A red workflow is always worth a look, and an issue sorted before keeps its answer.
         let new = batch.filter { !record($0).sorted && $0.failingRun == nil }
         guard !new.isEmpty else { return }
-        let verdicts = Brief.readSort(try await engine.ask(Brief.sort(new)), count: new.count)
+        // Sorting is reading, so the proofreader does it when there is one: seconds instead of minutes.
+        let verdicts = Brief.readSort(try await (engine.proof?.engine ?? engine).ask(Brief.sort(new)), count: new.count)
         for (n, v) in verdicts {
             set(new[n]) { $0.sorted = true; if !v.fixable { $0.stage = .person; $0.note = v.why } }
         }
@@ -221,6 +222,7 @@ import SwiftUI
         logs[i.id] = []
         set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil }
         let began = Date(), id = i.id
+        var engine = engine; engine.runner = github
         let fixer = Fixer(github: github, token: token, me: me, engine: engine)
         do {
             let out = try await fixer.work(i) { line in Task { @MainActor in self.log(id, line) } }
