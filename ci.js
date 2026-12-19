@@ -4,7 +4,7 @@ import { gh, listRepos } from './github.js';
 // The fix runs in GitHub Actions (.github/workflows/fix.yml): Claude Code in a
 // throwaway checkout reproduces the failure, fixes the root cause, re-runs the step and opens the
 // PR. A Worker can't run a test suite, so it only hands the job off.
-const FIXER = 'nulljosh/tripwire';
+const FIXER = 'nulljosh/trippy';
 const dispatchFix = (env, repo, run, issue) => gh(env, `/repos/${FIXER}/actions/workflows/fix.yml/dispatches`, {
   method: 'POST',
   body: JSON.stringify({ ref: 'main', inputs: { repo, run_id: String(run.id), issue: String(issue) } })

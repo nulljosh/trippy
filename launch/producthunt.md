@@ -26,4 +26,4 @@ Free.
 
 Links:
 Web: https://tripwire.jaybulb.com
-GitHub: https://github.com/nulljosh/tripwire
+GitHub: https://github.com/nulljosh/trippy

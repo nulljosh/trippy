@@ -39,7 +39,7 @@ struct Home: View {
     static let piles: [(String, [Stage]?)] = [("All", nil), ("To do", [.open]), ("Pull requests", [.pr]), ("Needs you", [.person, .failed])]
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open]), ("Did not work", [.failed]), ("Needs you", [.person])]
-    var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/tripwire" : fixer }
+    var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/trippy" : fixer }
 
     var body: some View {
         let want = Self.piles.first { $0.0 == pile }?.1
@@ -102,7 +102,7 @@ struct Home: View {
             .sheet(isPresented: $settings) {
                 NavigationStack {
                     Form {
-                        Section { TextField(target, text: $fixer).textInputAutocapitalization(.never).autocorrectionDisabled() } header: { Text("Fixer repo") } footer: { Text("The repo whose fix.yml workflow writes the fixes. Fork nulljosh/tripwire to have your own.") }
+                        Section { TextField(target, text: $fixer).textInputAutocapitalization(.never).autocorrectionDisabled() } header: { Text("Fixer repo") } footer: { Text("The repo whose fix.yml workflow writes the fixes. Fork nulljosh/trippy to have your own.") }
                         Section { Button("Sign Out", role: .destructive) { settings = false; signOut() } } footer: { Text(board.me.map { "Signed in as \($0.login)" } ?? "") }
                     }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { settings = false } }
                 }
