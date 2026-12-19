@@ -1,5 +1,5 @@
-/* The clickable Trippy in the hero. demo.js swaps it in for the picture. */
-.tr{position:relative;display:grid;grid-template-columns:168px 270px 1fr;max-width:1040px;height:560px;margin:0 auto;overflow:hidden;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--text);font:13px/1.4 var(--font);text-align:left;box-shadow:0 24px 60px rgba(0,0,0,.28)}
+/* The hero is the app's window, edge to edge under the menu. demo.js builds it. */
+.tr{position:relative;display:grid;grid-template-columns:220px 340px 1fr;height:calc(100vh - 56px);height:calc(100svh - 56px);min-height:560px;overflow:hidden;border-bottom:1px solid var(--line);background:var(--bg);color:var(--text);font:14px/1.4 var(--font);text-align:left}
 .tr button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;text-align:left}
 .tr button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .tr-side{background:var(--surface);border-right:1px solid var(--line);padding:14px 8px;overflow:auto}
@@ -19,5 +19,10 @@
 .tr-steps{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-bottom:16px}.tr-steps span{border-top:4px solid var(--raised);padding-top:5px;font-size:11px;color:var(--sub)}.tr-steps .on{border-color:var(--live)}.tr-steps .now{border-color:var(--wait);color:var(--text);font-weight:600}
 .tr-diff{overflow:auto;margin:0 0 16px;border:1px solid var(--line);border-radius:8px;font:12px/1.65 ui-monospace,Menlo,monospace}.tr-diff b,.tr-diff code{display:block;padding:0 12px;white-space:pre;font-family:inherit}.tr-diff b{padding-block:6px;background:var(--surface)}.tr-diff .a{background:var(--added)}.tr-diff .r{background:var(--removed)}
 .tr-back{display:none}
-@media (max-width:860px){.tr{grid-template-columns:240px 1fr}.tr-side{display:none}}
-@media (max-width:600px){.tr{grid-template-columns:1fr;height:500px}.tr-list{border:0}.tr-page{display:none;position:absolute;inset:0;background:var(--bg)}.tr.open .tr-page{display:block}.tr .tr-back{display:block;min-height:44px;color:var(--accent)}.tr-row{min-height:48px}.tr .tr-go{min-height:44px}}
+#hero{padding:0;background:none}
+.tr.home .tr-page{display:grid;place-items:center;padding:32px}
+.tr .hero-copy{width:auto;max-width:640px;margin:0;padding:0;text-align:center}.tr .hero-copy h1{font-size:clamp(44px,5.2vw,84px);line-height:1.04}.tr .hero-copy p{font-size:17px}.tr .hero-copy .label{font-size:12px}.tr .hero-copy .fine{font-size:13px}
+#live .wall{display:none}#live .stage{padding:0;background:none}
+@media (max-width:1000px){.tr{grid-template-columns:280px 1fr}.tr-side{display:none}}
+@media (max-width:600px){.tr{grid-template-columns:1fr;height:auto;min-height:0}.tr.home .tr-page{display:grid;position:static;order:-1;padding:40px 16px 28px}.tr-list{border:0;border-top:1px solid var(--line)}.tr.open{min-height:560px}.tr-page{display:none;position:absolute;inset:0;background:var(--bg)}.tr.open .tr-page{display:block}.tr .tr-back{display:block;min-height:44px;color:var(--accent)}.tr-row{min-height:48px}.tr .tr-go{min-height:44px}}
+.tr .hero-copy h1{margin-bottom:16px}.tr .hero-copy .cta{margin:24px 0 16px}

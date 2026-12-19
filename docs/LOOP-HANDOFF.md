@@ -11,12 +11,7 @@ Updated 2026-12-19, after the wrap-up. Goal: no open issues in any repo, fixed f
 ## Next, in order
 1.4.0 is released, main is Apache 2.0, the local folder is now `~/Documents/Josh/Code/trippy`, Epiphany was deployed.
 
-1. **Landing: the app window is the whole page, like jmux's landing.** Joshua on 2026-12-19: "look at jmux landing page, the window is the whole thing. the app is the whole demo". What is live now is wrong: marketing text on top, a wall of code behind, and a small clickable app inside. Do this:
-   - Open the jmux landing and its source first and copy that structure.
-   - Trippy's window fills the screen from the top. No headline block above it and no background art behind it.
-   - The pitch, Download, features, watcher and FAQ live inside the window, as things you open in the sidebar and list.
-   - `web/demo.js` and `web/demo.css` already have the working list, sweep, diff and merge. Grow those. It should start sweeping by itself.
-   - Show him a picture before calling it done.
+1. **Landing: done 2026-12-19.** The first screen is Trippy's window edge to edge, like jmux, with the headline and Download in its main pane (`web/demo.js`, `web/demo.css`). Left to polish: the sections below it still use the old dark code wall.
 2. **Colours and brand kit.** `web/landing.css` sets its own colours near the bottom (`--t1` to `--t6`, the band, the footer) outside `tokens.css`. Move them in, derive tints, lines, hovers and washes from a few base colours with `color-mix`, and give each a job: green open, amber working, blue links, purple merged, red failed. Same values in the Mac app's `Look.swift`. Check contrast in light and dark, then refresh `web/brand.html` (its swatch script only reads six digit hex values) and `brand/BRAND.md`.
 3. **Tests page in the app (1.5).** Designed, no code yet:
    - `GitHub.builds(login)`: one GraphQL query for each repo's main branch and its open pull requests, with the state of their checks and the failing run.

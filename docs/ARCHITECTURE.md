@@ -20,3 +20,7 @@ A sweep sorts the issues first, so only the ones code can settle cost a run. Eac
 ## The watcher
 
 `worker.js` runs on Cloudflare every hour. It compares each vendor's OpenAPI spec with the copy from last time, finds the calls in your repos, and opens an issue. `ci.js` opens one issue per red workflow and starts `.github/workflows/fix.yml`. State lives in Cloudflare KV. `web/` is the landing page and `tui/` a terminal view of the last report.
+
+## Landing page
+
+`web/index.html` is static. `web/demo.js` turns its first section into a working sample of the app: made-up issues, a sweep that runs, diffs and Merge. It sends nothing anywhere. Without scripts the headline and a picture stay. Colours and sizes come from `web/tokens.css`, shown at `/brand`.
