@@ -48,3 +48,6 @@ Direct call from Joshua after a mixup where he assumed tripwire already watched 
 
 ## Ingested 2026-12-13
 - [ ] (Note "Trippy") Needs better configuration and verification. The idea is there.
+
+## Ingested 2026-12-19
+- [ ] (Note "Trippy") Needs a better color scheme, and a brand kit etc.
