@@ -25,7 +25,10 @@ jobs:
       - name: Mac app and its screens
         run: |
           ./build.sh
-          mkdir -p shots && dist/Trippy.app/Contents/MacOS/Trippy --shots shots
+          mkdir -p shots; dist/Trippy.app/Contents/MacOS/Trippy --shots shots & app=$!
+          for i in $(seq 180); do kill -0 $app 2>/dev/null || break; sleep 1; done  # half a minute is normal
+          if kill -0 $app 2>/dev/null; then sample $app 3 -file shots/stuck.txt; kill -9 $app; echo "::error::The Mac app froze while its screens were drawn, see stuck.txt"; exit 1; fi
+          wait $app
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: mac, path: app/shots, if-no-files-found: ignore }
