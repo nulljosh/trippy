@@ -7,8 +7,8 @@
 Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app that runs on the Claude plan you already have.
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="web/sweep-dark.gif">
-  <img src="web/sweep-light.gif" width="800" alt="Trippy fixing an issue: it reads the code, the change grows line by line, the pull request opens, its checks pass and it merges">
+  <source media="(prefers-color-scheme: dark)" srcset="web/trippy-dark.gif">
+  <img src="web/trippy-light.gif" width="800" alt="Trippy fixing an issue, then its pull requests, failing tests, an App Store rejection being fixed, better search words, and the menu bar panel">
 </picture>
 
 [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Contributing](.github/CONTRIBUTING.md)

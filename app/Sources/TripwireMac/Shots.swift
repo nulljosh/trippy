@@ -138,10 +138,11 @@ import TripwireStore
         prefs.kind = was; exit(0)
     }
 
-    /// The second film: red tests, then an app Apple turned down, its fix, and its search words.
+    /// The rest of the film: pull requests, red tests, an app Apple turned down, its fix, its search words, and the menu bar.
     static func tour(to folder: String, dark: Bool, _ prefs: Prefs) {
         let b = Board.sample(), app = b.apps[0], t0 = Board.title(app, app.latest[0])
-        func film(_ v: RootView, _ from: Int, _ frames: Int, _ step: (Double) -> Void) {
+        var from = 0
+        func film(_ v: some View, _ frames: Int, _ step: (Double) -> Void) {
             let host = stage(v, 1160, 740, dark); step(0)
             for _ in 0..<8 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
             host.window?.makeFirstResponder(nil)
@@ -149,11 +150,12 @@ import TripwireStore
                 step(Double(f) / 8); RunLoop.main.run(until: Date().addingTimeInterval(0.06)); host.layoutSubtreeIfNeeded()
                 snap(host, "\(folder)/tour-\(String(format: "%03d", from + f)).png")
             }
-            host.window?.contentView = nil
+            host.window?.contentView = nil; from += frames
         }
         func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: f, picked: picked) }
-        film(root(.tests), 0, 22) { _ in }
-        film(root(.apps), 22, 26) { _ in }
+        film(root(.pulls, "you/harbour#9"), 20) { _ in }
+        film(root(.tests), 20) { _ in }
+        film(root(.apps), 24) { _ in }
         let i = Issue(repo: "you/harbour", number: 41, title: t0, body: b.rejections["1"]!.said, author: "you", updated: Date())
         b.issues.insert(i, at: 0)
         let diff = """
@@ -166,13 +168,19 @@ import TripwireStore
              <key>UILaunchScreen</key>
         """.components(separatedBy: "\n")
         let lines: [(Double, String)] = [(0, "Getting the code"), (0.6, "Claude Code (Sonnet) is on it"), (1, "Read Harbour/Info.plist"), (1.6, "Edited Harbour/Info.plist")]
-        film(root(.apps, i.id), 48, 36) { t in
+        film(root(.apps, i.id), 36) { t in
             b.set(i) { $0.stage = .working }; b.logs[i.id] = lines.filter { $0.0 <= t }.map(\.1)
             var l = Live(began: Date().addingTimeInterval(-t * 22), steps: [.code, .write, .send]); l.step = t < 0.6 ? .code : .write; l.stepBegan = l.began
             l.diff = t < 1.6 ? "" : diff.prefix(4 + Int((t - 1.6) / 0.3)).joined(separator: "\n"); b.live[i.id] = l
         }
         b.live[i.id] = nil; b.set(i) { $0.stage = .pr }
         StorePage.opensOnWords = true
-        film(root(.apps), 84, 36) { t in if t >= 2 { b.sampleWords = "sailing,boat,tides,marine,moon,surf,fishing,beach,coast,weather,wind,swell,anchor,knots,nautical" } }
+        film(root(.apps), 34) { t in if t >= 1.6 { b.sampleWords = "sailing,boat,tides,marine,moon,surf,fishing,beach,coast,weather,wind,swell,anchor,knots,nautical" } }
+        // Last, the menu bar panel, over the window it belongs to.
+        let busy = Board.sample(sweeping: true)
+        film(ZStack(alignment: .topTrailing) {
+            RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)).overlay(Color.black.opacity(dark ? 0.45 : 0.18))
+            MenuPanel(board: busy, prefs: prefs).frame(width: 320).background(Look.bg).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).shadow(color: .black.opacity(0.35), radius: 24, y: 8).padding(20)
+        }, 26) { _ in }
     }
 }
