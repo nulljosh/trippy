@@ -73,6 +73,30 @@ public enum Brief {
         """
     }
 
+    /// An open pull request that can't merge yet: a check is red, or the last reader said no.
+    public static func mend(_ issue: Issue, diff: String, log: String?, objection: String?, room: Int = .max) -> String {
+        var s = """
+        You are in a checkout of \(issue.repo), on the branch of an open pull request for this issue. It cannot be merged as it is. Correct it.
+
+        <issue number="\(issue.number)">
+        \(issue.title)
+
+        \(issue.body.prefix(min(8000, room / 6)))
+        </issue>
+        <pull_request_so_far>
+        \(diff.prefix(min(24000, room / 3)))
+        </pull_request_so_far>
+
+        """
+        if let log { s += "<failing_checks>\n\(log.suffix(min(24000, room / 3)))\n</failing_checks>\nFind the root cause. If a check enforces a rule of the repo, such as a version number to raise or two files to keep in step, follow the rule everywhere it applies.\n" }
+        if let objection { s += "<objection>\(objection)</objection>\nThat is why the last reader would not merge it. If they are right, put it right. If the objection is that a person has to approve something (money, sign-in, security, people's data, legal words), that is not yours to settle.\n" }
+        return s + """
+        Keep what is good about the pull request and change only what this needs. Say stuck if this change did not cause it and nothing in these files can fix it: an outage, a missing secret, a main branch that was broken already, or something only the owner can approve.
+        Describe only what you corrected.
+
+        """ + rules
+    }
+
     public static func proof(_ issue: Issue, diff: String, summary: String) -> String {
         """
         You are in a checkout of \(issue.repo). A small local model wrote a fix for this issue. It is in the files already, not committed. You are the only reader before it goes out.

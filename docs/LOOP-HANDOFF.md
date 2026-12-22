@@ -2,10 +2,12 @@
 
 Updated 2026-12-22 08:40. Goal: no open issues in any repo, fixed from inside the app, real fixes only. 548 at the start, about 415 now (new ones were filed from Joshua's notes on Dec 20).
 
-## 1.5.0 is out
+## 1.5.1 is out
 Mac release, site and /privacy are live, and it runs on the iMac with background mode on, three fixes at a time. What is in it: autopilot (nothing is "Needs you", stuck ones are Parked and tried again after 7, 14, 28, then 56 days), Sonnet picks the model, automatic plan limits (85% of 5 hours, 95% of the week), menu bar, GitHub login (OAuth app 4138352, no secret), Dock badge, glass look.
 
-Found after the glass build and fixed in the release: two sweeps could start in the same moment and delete each other's work folders ("the file doesn't exist"), and a finished fix whose push failed was never sent again (`Record.unsent`).
+1.5.1 adds `Board.mend`: a red check or a no from the reader is corrected on the same branch, three times at most, and checks GitHub dropped are started again. `app/film.sh` makes the README GIFs.
+
+Fixed in 1.5.0: two sweeps could start in the same moment and delete each other's work folders ("the file doesn't exist"), and a finished fix whose push failed was never sent again (`Record.unsent`).
 
 ## Next
 1. Pull request #5 (`v1.5`) is not merged. It waits for the App workflow, which waits for a GitHub Mac. Push with `[skip ci]` until it has run, or it goes to the back of the line.

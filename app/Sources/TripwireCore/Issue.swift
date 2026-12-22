@@ -106,6 +106,8 @@ public struct Record: Codable, Sendable {
     public var done: String?         // what shows it was settled already
     public var closed: Date?         // when Trippy closed it for that reason
     public var sent: Date?           // when the iPhone handed it to GitHub Actions
+    public var mended: Int?          // how often its pull request was corrected after a red check or a no from the reader
+    public var reran: Int?           // how often checks that GitHub dropped were started again
     public var unsent: Bool?         // finished, but the pull request did not go through
     public init(fingerprint: String) { self.fingerprint = fingerprint }
 }

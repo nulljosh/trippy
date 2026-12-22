@@ -31,17 +31,75 @@ import TripwireCore
     }
 
     static func shot<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool, _ path: String) {
+        let host = stage(v, w, tall, dark)
+        for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+        snap(host, path); print(path)
+    }
+
+    /// A window nobody sees, with the view in it.
+    static func stage<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool) -> NSView {
         let h = tall ?? ceil(NSHostingView(rootView: v.frame(width: w)).fittingSize.height)
         let win = NSWindow(contentRect: NSRect(x: -5000, y: -5000, width: w, height: h), styleMask: [.borderless], backing: .buffered, defer: false)
+        win.isReleasedWhenClosed = false; kept.append(win)
         NSApp.appearance = NSAppearance(named: dark ? .darkAqua : .aqua); win.appearance = NSApp.appearance
         let host = NSHostingView(rootView: v.frame(width: w, height: h).environment(\.colorScheme, dark ? .dark : .light))
         host.frame = NSRect(x: 0, y: 0, width: w, height: h)
         win.contentView = host
-        for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+        return host
+    }
+    static var kept: [NSWindow] = []
+
+    static func snap(_ host: NSView, _ path: String) {
+        let w = host.bounds.width, h = host.bounds.height
         let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(w * 2), pixelsHigh: Int(h * 2), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
         rep.size = NSSize(width: w, height: h)
         NSApp.appearance!.performAsCurrentDrawingAppearance { host.cacheDisplay(in: host.bounds, to: rep) }
         try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: path))
-        print(path)
+    }
+
+    // MARK: the film
+
+    /// Trippy --film <folder> <dark or light>: one made-up issue from picked up to merged, a picture for every eighth of a second.
+    /// app/film.sh turns them into the README's GIFs.
+    static func film(to folder: String, dark: Bool) {
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let b = Board.sample(sweeping: true), prefs = Prefs(), was = prefs.kind; prefs.kind = .claude
+        let id = "you/ferry#31", i = b.issues.first { $0.id == id }!, diff = b.live[id]!.diff.components(separatedBy: "\n")
+        let others = b.live.filter { $0.key != id }.mapValues { Date().timeIntervalSince($0.began) }
+        let speed = 22.0, start = b.done   // seconds on the clock for each second of film
+        func scene(_ t: Double) {
+            for (o, ago) in others { b.live[o]?.began = Date().addingTimeInterval(-(ago + t * speed)); b.live[o]?.stepBegan = Date().addingTimeInterval(-(40 + t * speed)) }
+            guard t < 8.6 else {
+                if b.live[id] != nil {
+                    b.live[id] = nil; b.done = [id] + start
+                    var p = b.record(b.issues[0]).patch!; p.files = ["Sources/Search.swift"]; p.diff = diff.joined(separator: "\n")
+                    p.summary = "Searching for Jose did not find José, because accents counted as different letters. Names are now compared without accents or capitals. To check, search for jose."
+                    b.set(i) { $0.patch = p }
+                    b.progress = "3 fixed, 1 parked, 3 in progress, 5 waiting"
+                }
+                b.pulls[id] = b.pulls["you/harbour#9"]; b.pulls[id]?.checks = t < 10.2 ? .running : .passed
+                b.set(i) { $0.stage = t < 11.2 ? .pr : .merged; $0.pr = URL(string: "https://github.com/you/ferry/pull/32") }
+                return
+            }
+            let lines: [(Double, String)] = [(0, "Getting the code"), (1.2, "Claude Code (Sonnet) is on it"), (1.8, "Read Sources/Search.swift"), (2.4, "Read Tests/SearchTests.swift"), (3, "Edited Sources/Search.swift"), (7.4, "Opening the pull request")]
+            b.logs[id] = lines.filter { $0.0 <= t }.map(\.1)
+            var l = Live(began: Date().addingTimeInterval(-t * speed), steps: [.code, .write, .send])
+            let from = t < 1.2 ? 0 : t < 7.4 ? 1.2 : 7.4
+            l.step = from == 0 ? .code : from < 7 ? .write : .send; l.stepBegan = Date().addingTimeInterval(-(t - from) * speed)
+            l.diff = t < 3 ? "" : diff.prefix(4 + Int((t - 3) / 0.45)).joined(separator: "\n")
+            b.live[id] = l
+        }
+        scene(0)
+        let window = stage(RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: id), 1160, 740, dark)
+        // The panel gets shorter when an issue is done, so it sits on a page of its first height.
+        let tall = ceil(NSHostingView(rootView: MenuPanel(board: b, prefs: prefs).frame(width: 340)).fittingSize.height)
+        let menu = stage(VStack(spacing: 0) { MenuPanel(board: b, prefs: prefs); Spacer(minLength: 0) }.frame(width: 340, height: tall).background(Look.bg), 340, tall, dark)
+        for _ in 0..<6 { window.layoutSubtreeIfNeeded(); menu.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+        for f in 0..<104 {
+            scene(Double(f) / 8)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.06)); window.layoutSubtreeIfNeeded(); menu.layoutSubtreeIfNeeded()
+            let n = String(format: "%03d", f); snap(window, "\(folder)/window-\(n).png"); snap(menu, "\(folder)/menu-\(n).png")
+        }
+        prefs.kind = was; exit(0)
     }
 }

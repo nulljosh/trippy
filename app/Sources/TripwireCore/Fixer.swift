@@ -192,6 +192,32 @@ public struct Fixer: Sendable {
         return url
     }
 
+    /// Only a branch Trippy made for this very issue, in the repo itself, is ever pushed to a second time.
+    static func ours(_ branch: String, _ repo: String, _ issue: Issue) -> Bool { repo == issue.repo && branch.hasPrefix("tripwire/issue-\(issue.number)-") }
+
+    /// Corrects an open pull request with one more commit on its own branch. Returns nil when that went out, or why it could not be done.
+    public func mend(_ pr: URL, branch: String, sha: String, for issue: Issue, failing: String?, objection: String?, step: @escaping @Sendable (Live.Step) -> Void = { _ in }, log: @escaping @Sendable (String) -> Void) async throws -> String? {
+        let dir = Self.folder(issue)
+        try? FileManager.default.removeItem(atPath: dir)
+        try FileManager.default.createDirectory(atPath: Self.workRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        log("Getting the pull request")
+        try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "--branch", branch, "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
+        let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard base == sha else { throw Trouble("The pull request changed in the meantime.") }
+        let diff = try await github.diff(pr)
+        step(.write); log("\(engine.label) is correcting it")
+        switch try await Self.collect(dir, try await engine.fix(Brief.mend(issue, diff: diff, log: failing, objection: objection, room: engine.room), in: dir, log: log), base: base) {
+        case .person(let why), .done(let why): return why
+        case .ready(let patch):
+            step(.send)
+            let commit = try await Self.commit(patch, message: "\(failing != nil ? "Fix what the checks found" : "Fix what the review found") (#\(issue.number))\n\n\(patch.summary)", me: me)
+            // Never by force: if anyone else pushed to it, git refuses this and nothing is lost.
+            try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: dir, env: gitEnv, timeout: 300)
+            return nil
+        }
+    }
+
     static func title(_ issue: Issue) -> String {
         let t = issue.title.replacingOccurrences(of: "[tripwire] CI failing:", with: "CI:").replacing(/^\(Note "[^"]*"\)\s*/, with: "").trimmingCharacters(in: .whitespaces)
         return "Fix: " + (t.count > 90 ? String(t.prefix(87)) + "..." : t)

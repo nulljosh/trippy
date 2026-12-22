@@ -171,8 +171,10 @@ import SwiftUI
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
             #if os(macOS)
             if autoMerge, let engine = engineNow?(), !full(engine) {
-                if ripe(i.id, s) { await settle(i, pr, engine: engine) }
-                else if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
+                let no = record(i).held != nil && s.sha != nil && record(i).reviewed == s.sha   // read already, and the answer was no
+                if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
+                else if s.state == "OPEN", s.checks == .failed || no { await mend(i, pr, s, engine: engine) }
+                else if ripe(i.id, s) { await settle(i, pr, engine: engine) }
             }
             #endif
         }
@@ -228,6 +230,53 @@ import SwiftUI
             guard no == nil, autoMerge, try await github.status(pr).tested else { return }
             try await github.merge(pr, sha: sha)
             set(i) { $0.stage = .merged }; pulls[i.id] = PullStatus(state: "MERGED", checks: .passed)
+        } catch { trouble = "\(i.id): \(error.localizedDescription)" }
+    }
+
+    /// Three corrections to a pull request, and then it waits for a person.
+    nonisolated static let mends = 3
+    var looked: [String: Date] = [:]   // when a red pull request was last looked into; GitHub only answers so many questions an hour
+
+    /// A pull request that can't merge is not left lying there. A red check or a no from the reader is corrected on its own branch,
+    /// and checks that never got a machine are started again. It then has to pass the checks and the reader like any other.
+    func mend(_ i: Issue, _ pr: URL, _ s: PullStatus, engine: Engine, now: Date = Date()) async {
+        let r = record(i), tried = r.mended ?? 0
+        guard let github, let me, let sha = s.sha, i.trusted, !i.blocked, live[i.id] == nil, singles.isEmpty, tried < Self.mends,
+              now.timeIntervalSince(looked[i.id] ?? .distantPast) > 600 else { return }
+        looked[i.id] = now
+        // The first go is Sonnet's at least. After that it is Opus's.
+        let engine = engine.proof?.engine ?? (tried > 0 ? engine.top : engine.at(max(2, r.level ?? 2), thrifty: thrifty))
+        guard engine.kind != .ollama else { return }
+        do {
+            var failing: String?
+            if s.checks == .failed {
+                switch try await github.red(i.repo, sha: sha) {
+                case .waiting: return
+                case .dropped(let runs):
+                    guard r.reran ?? 0 < 3 else { return }
+                    for run in runs { try? await github.rerun(i.repo, run: run) }
+                    set(i) { $0.reran = ($0.reran ?? 0) + 1 }; return
+                case .broke(let log): failing = log
+                }
+            }
+            let head = try await github.head(pr)
+            guard head.sha == sha, Fixer.ours(head.branch, head.repo, i), singles.isEmpty, live[i.id] == nil else { return }
+            let fixer = Fixer(github: github, token: token, me: me, engine: engine), id = i.id, objection = failing == nil ? r.held : nil, log = failing
+            logs[id] = []; live[id] = Live(steps: [.code, .write, .send])
+            singles[id] = Task {
+                defer { singles[id] = nil; live[id] = nil }
+                do {
+                    let why = try await fixer.mend(pr, branch: head.branch, sha: sha, for: i, failing: log, objection: objection, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } }
+                    set(i) {
+                        if let why { $0.mended = Self.mends; $0.held = $0.held ?? why; $0.reviewed = sha; $0.note = "Held for you: \($0.held ?? why)" }
+                        else { $0.mended = tried + 1; $0.held = nil; $0.reviewed = nil; $0.note = ""; $0.reran = nil }
+                    }
+                    if why == nil { pulls[id] = nil; green[id] = nil }
+                } catch {
+                    if Task.isCancelled || (error as? Trouble)?.stops == true { return }   // the plan or the setup, not this fix
+                    set(i) { $0.mended = tried + 1 }; self.log(id, error.localizedDescription)
+                }
+            }
         } catch { trouble = "\(i.id): \(error.localizedDescription)" }
     }
 
@@ -430,7 +479,7 @@ import SwiftUI
         guard live[i.id] == nil else { return (false, nil) }   // two at once would share one folder
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
         logs[i.id] = []
-        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil }
+        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.mended = nil; $0.reran = nil }
         let began = Date(), id = i.id
         live[id] = Live(began: began, steps: Live.Step.allCases.filter { ($0 != .check || engine.proof != nil) && ($0 != .send || openPR) })
         let watch = follow(i)

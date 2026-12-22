@@ -196,6 +196,7 @@ struct IssueRow: View {
     func sub(_ i: Issue, _ r: Record) -> String {
         let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
         if r.stage == .working, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
+        if r.stage == .pr, board.live[i.id] != nil, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
         if r.stage == .pr, r.held != nil { return "\(at), \(r.note)" }
         if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
         if !i.trusted { return "\(at), from \(i.author), not swept" }
@@ -419,7 +420,7 @@ struct Detail: View {
                         DiffView(p.diff, files: p.files)
                     } else if r.stage == .pr, let d = board.diffs[issue.id] { DiffView(d) }
                     if r.stage == .person, let t = r.again { Text("Tried again \(t.formatted(.dateTime.month(.wide).day())), or when the issue changes.").foregroundColor(Look.sub) }
-                    if r.stage == .working, let l = board.live[issue.id] { StepBar(l).padding(.vertical, 4) }
+                    if let l = board.live[issue.id] { StepBar(l).padding(.vertical, 4) }
                     if r.stage == .working, let l = board.logs[issue.id], !l.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(l.enumerated()), id: \.offset) { n, s in

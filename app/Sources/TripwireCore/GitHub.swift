@@ -14,6 +14,7 @@ public struct PullStatus: Sendable, Equatable {
     public enum Checks: String, Sendable { case passed, failed, running, none }
     public var state = "OPEN"
     public var checks = Checks.none
+    public var sha: String?   // the commit the checks ran on
     public var mergeable = "UNKNOWN"
     public var canMerge: Bool { state == "OPEN" && mergeable == "MERGEABLE" && (checks == .passed || checks == .none) }
     /// Safe to merge with nobody watching: real checks ran and all of them passed. A repo without checks always waits for a person.
@@ -186,7 +187,7 @@ public struct GitHub: Sendable {
     /// The end of every failed job's log, or nil when GitHub no longer has one.
     public func failedLog(_ repo: String, run: String) async throws -> String? {
         struct Jobs: Decodable { struct J: Decodable { let id: Int; let name: String; let conclusion: String? }; let jobs: [J] }
-        let jobs: Jobs = try await get("/repos/\(repo)/actions/runs/\(run)/jobs")
+        let jobs: Jobs = try await get("/repos/\(repo)/actions/runs/\(run)/jobs?per_page=100")
         var out = ""
         for j in jobs.jobs where ["failure", "timed_out"].contains(j.conclusion ?? "") {
             guard let d = try? await data("GET", "/repos/\(repo)/actions/jobs/\(j.id)/logs") else { continue }
@@ -196,13 +197,38 @@ public struct GitHub: Sendable {
         return out.isEmpty ? nil : out
     }
 
+    /// Why a commit's checks are red.
+    public enum Red: Equatable, Sendable {
+        case broke(String)      // a job failed; the end of its log
+        case dropped([Int])     // GitHub had no machine for a job, or stopped it. The runs to start again
+        case waiting            // nothing to read yet
+    }
+    public func red(_ repo: String, sha: String) async throws -> Red {
+        struct Runs: Decodable { struct R: Decodable { let id: Int; let status: String; let conclusion: String? }; let workflowRuns: [R] }
+        let runs = try await get("/repos/\(repo)/actions/runs?head_sha=\(sha)&per_page=50", as: Runs.self).workflowRuns
+        let bad = runs.filter { $0.status != "completed" || !["success", "skipped", "neutral"].contains($0.conclusion ?? "") }
+        var log = ""
+        for r in bad { log += try await failedLog(repo, run: String(r.id)) ?? "" }
+        if !log.isEmpty { return .broke(log) }
+        let gone = bad.filter { $0.status == "completed" }.map(\.id)
+        return gone.isEmpty || gone.count < bad.count ? .waiting : .dropped(gone)
+    }
+    public func rerun(_ repo: String, run: Int) async throws { _ = try await data("POST", "/repos/\(repo)/actions/runs/\(run)/rerun-failed-jobs") }
+
+    /// The branch a pull request comes from, and whose it is.
+    public func head(_ pr: URL) async throws -> (repo: String, branch: String, sha: String) {
+        struct P: Decodable { struct H: Decodable { struct R: Decodable { let fullName: String }; let ref: String; let sha: String; let repo: R? }; let head: H }
+        let h = try await get("/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))", as: P.self).head
+        return (h.repo?.fullName ?? "", h.ref, h.sha)
+    }
+
     public static func number(of pr: URL) -> Int { Int(pr.lastPathComponent) ?? 0 }
     public static func repo(of pr: URL) -> String { pr.pathComponents.dropFirst().prefix(2).joined(separator: "/") }
 
     public func status(_ pr: URL) async throws -> PullStatus {
         let parts = Self.repo(of: pr).split(separator: "/")
         let q = """
-        query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable \
+        query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable headRefOid \
         commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}
         """
         let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": Self.number(of: pr)]])
@@ -213,7 +239,7 @@ public struct GitHub: Sendable {
         struct R: Decodable {
             struct D: Decodable { let repository: Repo? }
             struct Repo: Decodable { let pullRequest: PR? }
-            struct PR: Decodable { let state: String; let mergeable: String; let commits: Cs }
+            struct PR: Decodable { let state: String; let mergeable: String; let headRefOid: String?; let commits: Cs }
             struct Cs: Decodable { let nodes: [N] }
             struct N: Decodable { let commit: C }
             struct C: Decodable { let statusCheckRollup: S? }
@@ -228,7 +254,8 @@ public struct GitHub: Sendable {
         case "PENDING", "EXPECTED": checks = .running
         default: checks = .failed
         }
-        return PullStatus(state: p.state, checks: checks, mergeable: p.mergeable)
+        var s = PullStatus(state: p.state, checks: checks, mergeable: p.mergeable); s.sha = p.headRefOid
+        return s
     }
 
     // MARK: writing
