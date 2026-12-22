@@ -114,44 +114,7 @@
   }
   // The menu bar panel further down the page is the same sweep, seen with the window closed.
   document.addEventListener('DOMContentLoaded', () => menu())   // it comes after this script on the page
-  // The iPhone app, on the same sample issues: its list, its piles and one issue with the button you need under the thumb.
-  let pile = 'All', held = null
-  const piles = { All: '', 'To do': 'open', 'Pull requests': 'pr', Parked: 'person', Tests: null }
-  function phone() {
-    const p = document.querySelector('#phone'); if (!p) return
-    if (!p.onclick) p.onclick = () => { touched = true }
-    if (!touched) pile = piles[show] === undefined ? 'All' : show, held = null
-    if (held && !L.includes(held)) held = null
-    const was = p.contains(document.activeElement) && document.activeElement.dataset.k, old = p.querySelector('.ph-rows'), tops = old ? [old.dataset.of, old.scrollTop, p.querySelector('.ph-chips')?.scrollLeft] : []
-    const key = (b, k) => { b.dataset.k = 'ph ' + k; return b }, go = f => () => { touched = true; f(); draw() }
-    const bar = el('div', 'ph-top'), rows = el('div', 'ph-rows'), foot = el('div', 'ph-foot'), n = s => L.filter(i => s ? i.stage === s : i.stage !== 'merged').length, red = T.filter(r => r.state === 'red')
-    rows.dataset.of = held ? held.repo + held.n : pile
-    const row = (title, under, b, wait) => { const t = el('span', '', title); t.append(el('small', '', under)); b.append(t); if (wait) b.append(el('small', 'wait', wait)); return b }
-    if (held) {
-      bar.append(key(btn('ph-back', 'All projects', go(() => { held = null })), 'back')); rows.append(el('small', '', `${held.repo} #${held.n}`), el('h3', '', held.title), el('span', 'tr-pill', words[held.stage]))
-      if (held.stage === 'pr') rows.append(el('p', '', 'Every check passed.'))
-      if (held.lines) rows.append(diff(held)); rows.append(el('p', '', held.why && held.stage !== 'open' && held.stage !== 'working' ? held.why : held.stage === 'working' ? 'Being fixed now.' : ''))
-      if (held.stage === 'pr') foot.append(key(btn('tr-go', 'Merge', go(() => merge(held))), 'merge')); else if (held.stage === 'open') foot.append(key(btn('tr-go', 'Fix', go(() => timer ? todo.unshift(held) : start(held))), 'fix'))
-    } else {
-      const chips = el('div', 'ph-chips'); bar.append(el('b', '', 'All projects'), chips)
-      for (const k in piles) chips.append(key(btn('', `${k}  ${piles[k] === null ? red.length : n(piles[k])}`, go(() => { pile = k }), pile === k), k))
-      const head = (k, c) => { const g = el('div', 'tr-pile', k + ' '); g.append(el('small', '', c)); rows.append(g) }
-      if (pile === 'Tests') for (const s of ['red', 'running', 'green']) {
-        const part = T.filter(r => r.state === s); if (part.length) head(said.Tests[s], part.length)
-        for (const r of part) { const d = row(r.repo, r.name, el('div', 'tr-row')); if (s === 'red') d.append(key(btn('tr-quiet', 'Fix', go(() => { if (!r.issue) { r.issue = issue(r.fix); L.unshift(r.issue) } held = r.issue; if (held.stage === 'open') timer ? todo.unshift(held) : start(held) })), 'fix ' + r.id)); rows.append(d) }
-      } else for (const [k, s] of [['Working', 'working'], ['Pull requests', 'pr'], ['Fixed', 'merged'], ['To do', 'open'], ['Parked', 'person']]) {
-        const part = L.filter(i => i.stage === s && (!piles[pile] || piles[pile] === s)); if (!part.length) continue
-        head(k, part.length); for (const i of part) rows.append(key(row(i.title, `${i.repo} #${i.n}` + (s === 'pr' ? ', ready to merge' : s === 'working' ? ', being fixed' : ''), btn('tr-row', null, go(() => { held = i })), s === 'working' && clock(i)), i.repo + i.n))
-      }
-      if (!rows.children.length) rows.append(el('small', '', 'Nothing here'))
-      if (pile !== 'Tests') { if (n('pr')) foot.append(key(btn('tr-quiet', `Merge ${n('pr')}`, go(() => L.forEach(i => { if (i.stage === 'pr') merge(i) }))), 'merge')); const s = key(btn('tr-go', timer ? 'Sweeping' : 'Sweep', go(() => { if (!timer && n('open')) start() })), 'sweep'); s.disabled = !!timer || !n('open'); foot.append(s) }
-    }
-    p.replaceChildren(el('i', 'ph-isle'), bar, rows, ...foot.children.length ? [foot] : [])
-    if (tops[0] === rows.dataset.of) rows.scrollTop = tops[1]; const c = p.querySelector('.ph-chips'); if (c) { c.scrollLeft = tops[2] || 0; if (!touched) c.scrollLeft = Math.max(0, c.querySelector('[aria-pressed=true]').offsetLeft - 90) }
-    if (was) p.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true })
-  }
   function menu() {
-    phone()
     const panel = document.querySelector('#menu'); if (!panel) return
     const busy = L.filter(i => i.stage === 'working'), done = L.filter(i => i.stage === 'pr' || i.stage === 'merged').length, all = L.filter(i => i.file).length, bar = el('div', 'tr-bar'), f = el('i'); f.style.width = done / all * 100 + '%'; bar.append(f)
     panel.replaceChildren(el('b', '', busy.length ? 'Fixing issues' : 'All caught up'), el('small', '', `${done} fixed, ${busy.length} in progress, ${L.filter(i => i.stage === 'open').length} waiting`), bar,
