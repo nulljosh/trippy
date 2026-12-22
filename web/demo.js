@@ -31,14 +31,14 @@
   const btn = (cls, text, go, on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on != null) b.setAttribute('aria-pressed', on); return b }
   const app = el('div', 'tr'), side = el('div', 'tr-side'), list = el('div', 'tr-list'), page = el('div', 'tr-page')
   app.setAttribute('role', 'group'); app.setAttribute('aria-label', 'A working sample of Trippy'); app.append(side, list, page)
-  let show = 'All issues', at = null, timer, todo = []
+  let show = 'Issues', at = null, timer, todo = []
   const said = { Tests: { red: 'Failing', running: 'Running', green: 'Passing' }, 'App Store': { red: 'Rejected', running: 'With Apple', green: 'Live' } }
   const isTest = r => T.includes(r), rowsOf = k => k === 'Tests' ? T : k === 'App Store' ? A : null
-  const views = { 'All issues': () => true, 'Pull requests': i => i.stage === 'pr' }
+  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr' }
   const pick = i => views[show] ? views[show](i) : i.repo === show
   function draw() {
     const was = app.contains(document.activeElement) && document.activeElement.dataset.k, tops = [list.querySelector('.tr-rows')?.scrollTop, page.scrollTop]
-    const nav = k => { const b = btn('', k, () => { show = k; const r = rowsOf(k); if (r) at = r[0]; else if (rowsOf('Tests').includes(at) || A.includes(at)) at = L[0]; draw() }, !!at && show === k); b.dataset.k = k; b.append(el('small', '', rowsOf(k) ? rowsOf(k).filter(r => r.state === 'red').length : L.filter(i => (views[k] ? views[k](i) : i.repo === k) && i.stage !== 'merged').length)); return b }
+    const nav = k => { const b = btn('', k, () => { show = k; const r = rowsOf(k); if (r) at = r[0]; else if (rowsOf('Tests').includes(at) || A.includes(at)) at = L[0]; draw() }, !!at && show === k); b.dataset.k = k; b.append(el('small', rowsOf(k) ? 'bad' : '', rowsOf(k) ? rowsOf(k).filter(r => r.state === 'red').length || '' : L.filter(i => (views[k] ? views[k](i) : i.repo === k) && i.stage !== 'merged').length)); return b }
     const dots = el('div', 'tr-dots'); dots.append(el('i'), el('i'), el('i'))
     const hi = btn('', 'Trippy', () => { at = null; app.classList.remove('open'); draw() }, !at); hi.dataset.k = 'home'
     side.replaceChildren(dots, hi, ...Object.keys(views).map(nav), nav('Tests'), nav('App Store'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern'].map(nav))
@@ -47,16 +47,16 @@
     const red = rowsOf(show)?.filter(r => r.state === 'red').length
     head.append(el('b', '', show), el('small', '', red == null ? `${L.filter(i => i.stage !== 'merged').length} open, ${left} to try` : red ? `${red} ${said[show].red.toLowerCase()}` : show === 'Tests' ? 'Nothing is failing' : 'Nothing is rejected'))
     const go = timer ? btn('tr-go', 'Stop', stop) : green && !left ? btn('tr-go', `Merge ${green}`, () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); draw() })
-      : left ? btn('tr-go', 'Sweep', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'All issues'; at = null; app.classList.remove('open'); draw() })
+      : left ? btn('tr-go', 'Sweep', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; at = null; app.classList.remove('open'); draw() })
     go.dataset.k = 'go'; top.append(head); if (red == null) top.append(go)
-    const tabs = el('div', 'tr-tabs'); tabs.append(...['All issues', 'Tests', 'App Store'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
+    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Tests', 'App Store'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
     if (red != null) for (const r of rowsOf(show)) {
       const b = btn('tr-row', null, () => { at = r; app.classList.add('open'); draw() }, at === r), t = el('span', '', show === 'Tests' ? r.repo : r.name)
-      b.dataset.k = r.id; t.append(el('small', '', `${show === 'Tests' ? r.name : r.ver}, ${said[show][r.state].replace(/^./, c => c.toLowerCase())}`)); b.append(el('i', 'tr-dot ' + r.state), t); rows.append(b)
+      b.dataset.k = r.id; t.append(el('small', '', `${show === 'Tests' ? r.name : r.ver}, ${said[show][r.state].replace(/^./, c => c.toLowerCase())}`)); if (r.state === 'red') t.lastChild.className = 'bad'; b.append(t); rows.append(b)
     }
     else    for (const i of L.filter(pick)) {
       const b = btn('tr-row', null, () => { at = i; app.classList.add('open'); draw() }, at === i), t = el('span', '', i.title)
-      b.dataset.k = i.n; t.append(el('small', '', `${i.repo} #${i.n}, ${i.stage === 'working' ? steps[i.step].toLowerCase() : words[i.stage].toLowerCase()}`)); b.append(el('i', 'tr-dot ' + i.stage), t); rows.append(b)
+      b.dataset.k = i.n; t.append(el('small', '', `${i.repo} #${i.n}, ${i.stage === 'working' ? steps[i.step].toLowerCase() : words[i.stage].toLowerCase()}`)); if (i.stage === 'working') t.lastChild.className = 'wait'; b.append(t); rows.append(b)
     }
     if (!rows.children.length) rows.append(el('small', '', 'Nothing here yet. Press Sweep.'))
     list.replaceChildren(top, tabs, rows)
@@ -77,7 +77,7 @@
     if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true })
   }
   // A red test or a rejection turns into an issue, and from there it goes like any other.
-  function file(r) { if (!r.issue) { r.issue = issue(r.fix); L.unshift(r.issue) } at = r.issue; show = 'All issues'; app.classList.add('open'); if (r.issue.stage !== 'open') draw(); else if (timer) { todo.unshift(r.issue); draw() } else start(r.issue) }
+  function file(r) { if (!r.issue) { r.issue = issue(r.fix); L.unshift(r.issue) } at = r.issue; show = 'Issues'; app.classList.add('open'); if (r.issue.stage !== 'open') draw(); else if (timer) { todo.unshift(r.issue); draw() } else start(r.issue) }
   function merge(i) { i.stage = 'merged'; for (const r of [...T, ...A]) if (r.issue === i) { r.fixed = true; if (isTest(r)) { r.state = 'green'; r.log = ['Every test passed'] } } }
   const fixer = r => btn('tr-go', r.issue ? 'Open its issue' : 'Fix', () => file(r))
   function testPage(r) {
