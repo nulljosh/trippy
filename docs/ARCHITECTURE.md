@@ -8,7 +8,9 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 |---|---|
 | `app/Sources/TripwireCore` | Shared by every app |
 | `Board` | Everything on screen, the sweep, and merging |
-| `Fixer` | Clones the repo, has the fix written, opens the pull request |
+| `Fixer` | Gets the code, has the fix written, opens the pull request |
+| `Shelf` | One shared copy of each project's code, so a fix only downloads what changed |
+| `Builds` | The Tests page: the newest verdict of every workflow on every main branch. Fix files it as an issue |
 | `Engine`, `Ollama`, `Local` | The models: Claude Code and Codex, Samantha, and installing her |
 | `GitHub`, `SignIn` | The GitHub API and the sign-in |
 | `app/Sources/TripwireMac` | The Mac app. `Background` owns everything that runs with the window closed, and the menu bar item |

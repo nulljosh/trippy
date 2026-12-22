@@ -2,7 +2,7 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v1.5.3-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+![version](https://img.shields.io/badge/version-v2.0.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
 
 Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
 
@@ -18,6 +18,8 @@ Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and open
 3. Merge the green ones, or let Trippy merge a fix once its tests pass.
 
 If a check comes back red, Trippy reads the log and corrects the same pull request, three times at most. If GitHub dropped the check, it starts it again.
+
+The **Tests** page shows every project whose main branch is red. Press **Fix** and it goes the same way.
 
 What code cannot do (an account, a store, a device) is parked with the reason and tried again later. An issue that turns out to be done already is shown with the proof.
 
