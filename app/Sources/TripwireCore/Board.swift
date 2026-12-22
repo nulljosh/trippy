@@ -30,7 +30,7 @@ import SwiftUI
     @Published public internal(set) var storeTrouble: String?
     public internal(set) var appsAt: Date?
     @Published public var sampleWords: String?   // the film types with this
-    var homes = UserDefaults.standard.dictionary(forKey: "appHomes") as? [String: String] ?? [:]   // app to project; empty means none was found
+    var homes = (UserDefaults.standard.dictionary(forKey: "appHomes") as? [String: String] ?? [:]).filter { !$0.value.isEmpty && !$0.value.hasSuffix(".github.io") }   // app to project; empty means none was found
     @Published public var diffs: [String: String] = [:]   // the code in a pull request that was not written on this device
 
     @Published public var session = Session.checking

@@ -40,10 +40,16 @@ public extension Board {
 
     func home(_ a: StoreApp) -> String? { homes[a.id].flatMap { $0.isEmpty ? nil : $0 } }
     func apps(in repo: String) -> [StoreApp] { apps.filter { homes[$0.id] == repo } }
+    /// "Bugles" is made in bugle, "Co-Stanza" in costanza, "Pan Graphing" in pan.
+    nonisolated static func named(_ app: String, in repos: Set<String>) -> String? {
+        func plain(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+        let first = plain(app.split(separator: " ").first.map(String.init) ?? ""), tries = [plain(app), first, first.hasSuffix("s") ? String(first.dropLast()) : first]
+        let names = Dictionary(repos.sorted().map { (plain($0.split(separator: "/").last.map(String.init) ?? ""), $0) }) { a, _ in a }
+        return tries.lazy.filter { !$0.isEmpty }.compactMap { names[$0] }.first
+    }
     /// By name when that is plain, otherwise by the bundle id in the code. GitHub only answers ten code searches a minute, so the answer is kept.
     func findHome(_ a: StoreApp) async {
-        let known = Set(issues.map(\.repo) + builds.map(\.repo)), short = SearchWords.parts(a.name).first ?? ""
-        if let r = known.first(where: { $0.split(separator: "/").last?.lowercased() == short }) { homes[a.id] = r }
+        if let r = Self.named(a.name, in: Set(issues.map(\.repo) + builds.map(\.repo))) { homes[a.id] = r }
         else if let github, let me, !a.bundle.isEmpty {
             do { homes[a.id] = try await github.repo(holding: a.bundle, of: me.login) ?? "" } catch { return }   // asked again next time
             try? await Task.sleep(nanoseconds: 6_500_000_000)
@@ -107,7 +113,7 @@ extension GitHub {
     func repo(holding bundle: String, of login: String) async throws -> String? {
         struct R: Decodable { struct I: Decodable { struct P: Decodable { let fullName: String }; let repository: P }; let items: [I] }
         let q = "\"\(bundle)\" user:\(login)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
-        return try await get("/search/code?per_page=5&q=\(q)", as: R.self).items.first?.repository.fullName
+        return try await get("/search/code?per_page=5&q=\(q)", as: R.self).items.map(\.repository.fullName).first { !$0.hasSuffix(".github.io") }   // a portfolio names every app
     }
 }
 

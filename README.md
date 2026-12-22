@@ -2,7 +2,7 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v2.1.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
+![version](https://img.shields.io/badge/version-v2.1.1-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
 
 Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
 

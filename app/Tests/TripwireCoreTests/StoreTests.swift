@@ -17,6 +17,12 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(apps[1].facts, "Zed on iPhone: 1.6 is rejected, and 1.2 is live.")
     }
 
+    func testAnAppFindsItsProjectByName() {
+        let all: Set = ["me/bugle", "me/costanza", "me/pan", "me/pancake", "me/tocks", "me/me.github.io"]
+        for (a, r) in [("Bugles", "me/bugle"), ("Co-Stanza", "me/costanza"), ("Pan Graphing", "me/pan"), ("Tocks", "me/tocks")] { XCTAssertEqual(Board.named(a, in: all), r) }
+        XCTAssertNil(Board.named("Doorstock", in: all)); XCTAssertNil(Board.named("", in: all))
+    }
+
     func testStages() {
         for (s, w) in [("REJECTED", StoreVersion.Stage.rejected), ("METADATA_REJECTED", .rejected), ("INVALID_BINARY", .rejected), ("DEVELOPER_REJECTED", .draft), ("PREPARE_FOR_SUBMISSION", .draft),
                        ("WAITING_FOR_REVIEW", .review), ("IN_REVIEW", .review), ("PENDING_DEVELOPER_RELEASE", .review), ("READY_FOR_DISTRIBUTION", .live)] { XCTAssertEqual(v("IOS", "1", s).stage, w, s) }

@@ -52,7 +52,7 @@ final class JamTests: XCTestCase {
     @MainActor func testAProjectWithThreeFixesInLineWaitsAndTheOthersGoOn() {
         let b = Board(store: nil); b.session = .signedIn
         func add(_ r: String, _ n: Int, _ s: Stage, _ c: PullStatus.Checks? = nil, _ t: String = "Fix it") {
-            let i = Issue(repo: "me/" + r, number: n, title: t); b.issues.append(i)
+            let i = Issue(repo: "me/" + r, number: n, title: t, body: ""); b.issues.append(i)
             b.set(i) { $0.stage = s; if c != nil { $0.pr = URL(string: "https://github.com/me/\(r)/pull/\(n + 100)") } }
             if let c { b.pulls[i.id] = PullStatus(checks: c) }
         }
