@@ -6,8 +6,6 @@
 
 Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
 
-**[Download for Mac](https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg)** · [trippy.jaybulb.com](https://trippy.jaybulb.com) · macOS 13 or later
-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="web/sweep-dark.gif">
   <img src="web/sweep-light.gif" width="800" alt="Trippy fixing an issue: it reads the code, the change grows line by line, the pull request opens, its checks pass and it merges">
