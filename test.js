@@ -22,6 +22,10 @@ assert.deepEqual(parseModelJSON('```json\n{"a.js":"x"}\n```'), { 'a.js': 'x' });
 assert.deepEqual(parseModelJSON({ 'a.js': 'x' }), { 'a.js': 'x' });
 assert.equal(parseModelJSON('sorry, here is'), null);
 assert.deepEqual(ciPlan([run(5, 2, 'cancelled'), run(5, 1, 'failure')], {}).open.map(r => r.id), [1]); // cancelled newer run doesn't hide the red one
+// a red run started by hand files nothing and leaves the older verdict standing; a green one can still close an issue
+const byHand = (wf, id, c) => ({ ...run(wf, id, c), event: 'workflow_dispatch' });
+assert.deepEqual(ciPlan([byHand(7, 2, 'failure'), byHand(8, 4, 'failure'), run(8, 3, 'failure'), byHand(9, 5, 'success')], { 9: { issue: 90 } }),
+  { open: [run(8, 3, 'failure')], close: [{ wf: 9, issue: 90 }] });
 assert.equal(fromB64(toB64('Beyonc\u00e9 \u2014 ok')), 'Beyonc\u00e9 \u2014 ok');
 assert.equal(fromB64(Buffer.from('caf\u00e9').toString('base64')), 'caf\u00e9');
 // a rerun under way means no verdict yet, in either direction
@@ -48,4 +52,16 @@ globalThis.fetch = realFetch;
 assert.deepEqual(flagged, []);
 assert.deepEqual(wrote.sort(), ['PATCH /issues/1', 'PATCH /issues/2', 'POST /actions/runs/9/rerun-failed-jobs']);
 assert.deepEqual(kv['ci2:me/r'], { 72: { issue: 3 } });
+// the app filed this one already: it is adopted, not filed twice
+const kv2 = { 'repos:list': [{ full_name: 'me/r', default_branch: 'main' }] }, posts = [];
+globalThis.fetch = async (url, init = {}) => {
+  const path = url.replace('https://api.github.com/repos/me/r', '');
+  if (init.method) { posts.push(`${init.method} ${path}`); return Response.json({}); }
+  if (path.startsWith('/actions/runs?')) return Response.json({ workflow_runs: [{ ...run(74, 9, 'failure'), name: 'Tests', run_number: 41 }] });
+  if (path.startsWith('/issues?')) return Response.json([{ number: 12, title: '[tripwire] CI failing: Tests #40' }]);
+  return Response.json({ jobs: [{ conclusion: 'failure' }] });
+};
+await ciCheck({ KV: { get: async k => structuredClone(kv2[k]), put: async (k, v) => { kv2[k] = JSON.parse(v); } } });
+globalThis.fetch = realFetch;
+assert.deepEqual([posts, kv2['ci2:me/r']], [[], { 74: { run: 9, issue: 12 } }]);
 console.log('ci ok');
