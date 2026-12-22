@@ -4,6 +4,7 @@ import TripwireCore
 @main struct Main {
     @MainActor static func main() {
         if let i = CommandLine.arguments.firstIndex(of: "--shots") { Shots.run(to: CommandLine.arguments[i + 1]) }
+        else if let i = CommandLine.arguments.firstIndex(of: "--seen") { Shots.seen(to: CommandLine.arguments[i + 1]) }
         else if let i = CommandLine.arguments.firstIndex(of: "--film") { Shots.film(to: CommandLine.arguments[i + 1], dark: CommandLine.arguments.last == "dark") } else { TripwireApp.main() }  // --check <folder> tries the menu bar, see Check.swift
     }
 }

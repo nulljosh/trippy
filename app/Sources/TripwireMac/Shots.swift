@@ -31,6 +31,30 @@ import TripwireCore
         prefs.kind = was; exit(0)
     }
 
+    /// Trippy --seen <folder>: the same screens in real windows on the screen, photographed the way a person sees them. Glass is only
+    /// drawn there: into a bitmap, macOS 26 leaves its buttons out and blanks the page behind a tinted one. Made for GitHub's Macs.
+    static func seen(to folder: String) {
+        setvbuf(stdout, nil, _IOLBF, 0); NSApplication.shared.setActivationPolicy(.regular)
+        let board = Board.sample(), prefs = Prefs(), was = prefs.kind; prefs.kind = .claude
+        let out = Board(store: nil); out.session = .out
+        func look<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool, _ name: String) {
+            print("drawing \(name)")
+            guard let win = stage(v, w, tall, dark).window else { return }
+            win.setFrameOrigin(NSPoint(x: 40, y: 40)); win.makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture"); p.arguments = ["-x", "-o", "-l\(win.windowNumber)", "\(folder)/seen-\(name)-\(dark ? "dark" : "light").png"]
+            try? p.run(); p.waitUntilExit(); win.orderOut(nil)
+        }
+        for dark in [false, true] {
+            look(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 1000, 680, dark, "window")
+            look(SweepSheet(board: board, prefs: prefs, repo: nil) {}, 440, nil, dark, "sweep")
+            look(MenuPanel(board: board, prefs: prefs).background(Look.bg), 340, nil, dark, "menu")
+        }
+        for dark in [false, true] { look(SignInPage(board: out), 860, 520, dark, "signin-alone") }
+        for dark in [false, true] { look(RootView(board: out, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1000, 680, dark, "signin") }
+        prefs.kind = was; exit(0)
+    }
+
     static func shot<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool, _ path: String) {
         let host = stage(v, w, tall, dark)
         for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
