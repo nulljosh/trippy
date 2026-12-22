@@ -1,5 +1,8 @@
 # Trippy: where the issue loop stands
 
+**2026-12-22, mid-morning.** 1.5.2 is out. 1.5.3 is written, not released: one order for the work in hand, buttons that fit the smallest window (900 wide), a freeze recorder in `app.yml`. Before releasing it or submitting the iPhone app, find out why `--shots` hung on `macos-26-intel` (run 51100473335; branch `mac-freeze`, run 51112105769 uploads `stuck.txt`). Here it takes 29 seconds.
+Joshua Tree: ten fixes are drafts because joshuatree#1478 carries them (30.32.0, worktree `~/.local/src/jt-batch`). When it merges, close them. When it is dropped, mark them ready again. #1469, #1470 and #1477 stay separate (real Pi hardware), #1466 needs its Files film made again.
+
 Updated 2026-12-22 08:40. Goal: no open issues in any repo, fixed from inside the app, real fixes only. 548 at the start, about 415 now (new ones were filed from Joshua's notes on Dec 20).
 
 ## 1.5.1 is out
