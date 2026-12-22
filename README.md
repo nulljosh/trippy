@@ -1,33 +1,54 @@
 <img src="brand/icon.svg" width="80" alt="Trippy">
 
-![version](https://img.shields.io/badge/version-v1.4.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+# Trippy
 
-Trippy fixes your open GitHub issues. It sorts the ones code can settle from the ones that need you, writes each fix, and opens a pull request.
+![version](https://img.shields.io/badge/version-v1.5.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+
+Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
+
+**[Download for Mac](https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg)** · [trippy.jaybulb.com](https://trippy.jaybulb.com) · macOS 13 or later
 
 <img src="web/live-dark.jpg" width="800" alt="Trippy working through four issues at once, with the code as it is written">
 
 ## How it goes
 
-1. Open it. Your issues are there, on the sign-in `gh` already has.
-2. Press **Sweep**. Watch the steps and the code, or don't.
-3. Merge the green ones, or let Trippy merge a fix by itself once its tests pass.
+1. Sign in with GitHub.
+2. Press **Sweep**. Easy issues go first, and big ones are done a part at a time.
+3. Merge the green ones, or let Trippy merge a fix once its tests pass.
 
-Anything that needs an account, a screenshot or a decision waits under Needs you, with the reason.
+What code cannot do (an account, a store, a device) is parked with the reason and tried again later. An issue that turns out to be done already is shown with the proof.
+
+## Leave it running
+
+<img src="web/menu-dark.png" width="340" alt="Trippy's menu bar panel: progress, the issues in hand, and how much of the Claude plan is used">
+
+Turn on **Keep running in the background** in Settings. Trippy sits in the menu bar, opens at login and takes up new issues by itself.
+
+It watches your 5-hour and weekly Claude limits, slows down near them, and rests until they reset.
 
 ## Who writes the fixes
 
-Samantha, a free coding model, on your own Mac (16 GB of memory) or on a free GitHub machine (fork this repo; public repos only). Or Claude Code or Codex, on the plan you already pay for. A bigger model fixes more, and a Claude model can proofread Samantha or take over when she is stuck.
+Claude, on the Claude Code plan you already have. Sonnet reads each issue and sends it to Haiku, Sonnet or Opus 5.6. If a smaller model gets stuck, Opus takes over.
 
-The model has no shell and never sees your GitHub token. Fixes that touch CI or keys are refused, and issues from strangers are never swept.
+Or pick your own in Settings: one Claude model, Codex, or Samantha, a free model that runs on your Mac (16 GB of memory) or on a free GitHub machine (public repos only).
+
+## What it will not do
+
+- The model has no shell and never sees your GitHub token.
+- Fixes that touch CI or keys are refused.
+- Issues from strangers are never swept.
+- Nothing merges by itself unless you turn that on.
 
 ## Also in here
 
-- **An iPhone and iPad app**, with the same list and the same pull requests.
-- **A watcher** that runs every hour and files an issue when your CI goes red or an API you call changes. [Set it up](docs/WATCHER.md).
+- **An iPhone and iPad app**: the same list, with the code to read before you merge.
+- **A watcher** that files an issue when your CI goes red or an API you use changes. [Set it up](docs/WATCHER.md).
+
+## Build it
 
 ```sh
-cd app && ./build.sh && open dist/Trippy.app     # build it yourself
-swift run tripwire-cli sweep you/repo --hold       # the same thing in a terminal
+cd app && ./build.sh && open dist/Trippy.app
+swift run tripwire-cli sweep you/repo --hold    # the same thing in a terminal
 ```
 
-[How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Contributing](.github/CONTRIBUTING.md)
+[How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Contributing](.github/CONTRIBUTING.md) · Apache 2.0

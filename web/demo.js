@@ -7,16 +7,16 @@
     ['ferry', 31, 'Search misses names with accents', 'src/search.ts', [' export function matches(name, query) {', '-  return name.includes(query)', '+  const plain = s => s.normalize("NFD")', '+    .replace(/\\p{M}/gu, "").toLowerCase()', '+  return plain(name).includes(plain(query))', ' }'], '“Jose” finds “José” now, in either case.'],
     ['lantern', 4, 'Export button does nothing in Safari', 'web/export.js', [' const link = document.createElement("a")', '-link.click()', '+document.body.append(link)', '+link.click()', '+link.remove()'], 'Safari ignores clicks on a link that is not on the page.'],
     ['harbour', 15, 'Add Command R to refresh', 'Sources/Menu.swift', [' Button("Refresh") { board.refresh() }', '+  .keyboardShortcut("r")'], 'The menu item has its shortcut.'],
-    ['harbour', 3, 'Pick a better name', 0, 0, 'Choosing a name is yours, so Trippy leaves it alone.']
+    ['harbour', 3, 'Pick a better name', 0, 0, 'The name is yours to pick, so Trippy parks this one.']
   ].map(([repo, n, title, file, diff, why]) => ({ repo, n, title, file, diff, why, stage: file ? 'open' : 'person', step: 0, lines: 0 }))
-  const words = { open: 'To do', working: 'Working', pr: 'Pull request open', merged: 'Merged', person: 'Needs you' }
+  const words = { open: 'To do', working: 'Working', pr: 'Pull request open', merged: 'Merged', person: 'Parked' }
   const steps = ['Get the code', 'Write the fix', 'Check it', 'Pull request']
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
   const btn = (cls, text, go, on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on != null) b.setAttribute('aria-pressed', on); return b }
   const app = el('div', 'tr'), side = el('div', 'tr-side'), list = el('div', 'tr-list'), page = el('div', 'tr-page')
   app.setAttribute('role', 'group'); app.setAttribute('aria-label', 'A working sample of Trippy'); app.append(side, list, page)
   let show = 'All issues', at = null, timer
-  const views = { 'All issues': () => true, 'Pull requests': i => i.stage === 'pr', 'Needs you': i => i.stage === 'person' }
+  const views = { 'All issues': () => true, 'Pull requests': i => i.stage === 'pr' }
   const pick = i => views[show] ? views[show](i) : i.repo === show
   function draw() {
     const was = app.contains(document.activeElement) && document.activeElement.dataset.k, tops = [list.querySelector('.tr-rows')?.scrollTop, page.scrollTop]
