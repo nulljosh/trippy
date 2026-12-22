@@ -33,36 +33,3 @@ jobs:
         if: always()
         with: { name: mac, path: app/shots, if-no-files-found: ignore }
 
-  phone:
-    runs-on: macos-26-intel
-    timeout-minutes: 60
-    defaults: { run: { working-directory: app } }
-    steps:
-      - uses: actions/checkout@v4
-      - name: iPhone and iPad app
-        run: |
-          command -v xcodegen || brew install xcodegen
-          xcodegen generate
-          xcodebuild build -quiet -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO
-      - name: Screenshots on an iPhone and an iPad
-        run: |
-          mkdir -p shots
-          shoot() {  # name, device type pattern
-            id=$(xcrun simctl list devices available -j | jq -r --arg p "$2" '[.devices[][] | select(.name | test($p))] | last | .udid')
-            xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /dev/null
-            xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Trippy.app
-            for look in light dark; do
-              xcrun simctl ui "$id" appearance $look
-              for s in list issue pull signin; do
-                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=()
-                xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
-                sleep 6; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
-              done
-            done
-            xcrun simctl shutdown "$id"
-          }
-          shoot iphone '^iPhone 1[67] Pro Max$'   # the sizes the App Store asks for
-          shoot ipad '^iPad Pro 13'
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with: { name: shots, path: app/shots, if-no-files-found: ignore }
