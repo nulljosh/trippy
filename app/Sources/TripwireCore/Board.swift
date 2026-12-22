@@ -173,9 +173,17 @@ import SwiftUI
     /// What a sweep would take: everything, with the hard ones last.
     /// GitHub lends an account a handful of machines. Once this many fixes of one project wait for them, another only makes the line longer
     /// and goes stale in it, so the project's other issues wait for one to land. Red tests and rejections go ahead.
-    nonisolated static let mostWaiting = 3
-    func inLine(_ repo: String) -> Int { Set(issues.filter { $0.repo == repo && stage($0) == .pr && pulls[$0.id]?.checks == .running }.compactMap { record($0).pr }).count }
-    func jammed(_ i: Issue) -> Bool { i.failingRun == nil && !i.title.hasPrefix("[tripwire] App Store:") && inLine(i.repo) >= Self.mostWaiting }
+    /// The machines are shared by every project, so there is a limit on the whole line too.
+    nonisolated static let mostWaiting = 3, mostInLine = 20
+    func inLine() -> [String: Int] {
+        Dictionary(grouping: issues.filter { stage($0) == .pr && pulls[$0.id]?.checks == .running && record($0).pr != nil }, by: \.repo).mapValues { Set($0.compactMap { record($0).pr }).count }
+    }
+    /// Counts the line once and answers for any number of issues.
+    func jam() -> (Issue) -> Bool {
+        let line = inLine(), full = line.values.reduce(0, +) >= Self.mostInLine
+        return { $0.failingRun == nil && !$0.title.hasPrefix("[tripwire] App Store:") && (full || line[$0.repo, default: 0] >= Self.mostWaiting) }
+    }
+    func jammed(_ i: Issue) -> Bool { jam()(i) }
 
     public func waiting(in repo: String?) -> [Issue] {
         let all = issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked }
@@ -368,7 +376,7 @@ import SwiftUI
     /// Whether running in the background should take up what is waiting. After a sweep it rests a little, and longer after trouble,
     /// so a used-up plan or a broken setup is not hammered.
     public func shouldCarryOn(now: Date = Date()) -> Bool {
-        session == .signedIn && sweeping == nil && !paused && !quitting && now >= rest && waiting(in: nil).contains { !jammed($0) }
+        session == .signedIn && sweeping == nil && !paused && !quitting && now >= rest && !waiting(in: nil).allSatisfy(jam())
     }
     var rest = Date.distantPast
     public func carryOn() { paused = false; rest = .distantPast }
@@ -427,7 +435,7 @@ import SwiftUI
         if let why = await engine.missing() { trouble = why; progress = ""; return }
         if plan.repo == nil, plan.only == nil { progress = "Looking for red tests and rejections"; await gather() }
         var fixed = 0, failures = 0, stop = false
-        func line() -> [Issue] { waiting(in: plan.repo).filter { plan.only?.contains($0.id) ?? !jammed($0) } }   // one picked by hand always goes
+        func line() -> [Issue] { let j = jam(); return waiting(in: plan.repo).filter { plan.only?.contains($0.id) ?? !j($0) } }   // one picked by hand always goes
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
         let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
         // Fixes that were finished but never got out, because GitHub was down or the push failed.
@@ -484,7 +492,7 @@ import SwiftUI
         progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(line().count) left to try, \(waitingForMachines(in: plan.repo))\(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
     }
 
-    func waitingForMachines(in repo: String?) -> String { let n = waiting(in: repo).filter(jammed).count; return n == 0 ? "" : "\(n) waiting for GitHub's machines, " }
+    func waitingForMachines(in repo: String?) -> String { let n = waiting(in: repo).filter(jam()).count; return n == 0 ? "" : "\(n) waiting for GitHub's machines, " }
 
     public func sort(_ batch: [Issue], engine: Engine) async throws {
         // A red workflow is always worth a look, and an issue sorted before keeps its answer.
