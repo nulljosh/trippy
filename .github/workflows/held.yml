@@ -1,0 +1,27 @@
+# Temporary, on this branch only: builds app changes from other repos that wait for proof they compile.
+name: Held app changes
+on: { push: { branches: [held-builds] } }
+permissions: { contents: read }
+jobs:
+  build:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - name: Build each pull request
+        run: |
+          command -v xcodegen || brew install xcodegen
+          bad=0
+          try() {  # repo, pull request, folder, scheme, action, destination...
+            repo=$1 pr=$2 dir=$3 scheme=$4 action=$5; shift 5
+            [ -d $repo ] || { git clone -q --filter=blob:none https://github.com/nulljosh/$repo && git -C $repo fetch -q origin pull/$pr/merge && git -C $repo checkout -q FETCH_HEAD && (cd $repo/$dir && xcodegen generate > /dev/null); }
+            for d in "$@"; do
+              if (cd $repo/$dir && xcodebuild $action -quiet -project *.xcodeproj -scheme "$scheme" -destination "$d" -derivedDataPath "$RUNNER_TEMP/dd-$repo" ONLY_ACTIVE_ARCH=NO ARCHS=x86_64 CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/log" 2>&1)
+              then echo "PASS $repo#$pr $scheme $d"; else echo "FAIL $repo#$pr $scheme $d"; grep -E 'error:' "$RUNNER_TEMP/log" | sort -u | head -8; bad=1; fi
+            done
+          }
+          M='generic/platform=macOS' I='generic/platform=iOS Simulator' C='generic/platform=macOS,variant=Mac Catalyst'
+          try duke 84 app DukeStatus-macOS build "$M"
+          try stormy 12 ios Weather build-for-testing "$M" "$I"
+          try cyllene 34 . CyllenePhone build "$I" "$C"
+          try mailbag 24 ios Mailbag build "$I"
+          exit $bad
