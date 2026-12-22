@@ -39,6 +39,9 @@ struct RootView: View {
     @State private var keys: Any?
     @State private var window: NSWindow?
     @AppStorage("closedPiles") private var closed = Fold.usual
+    @AppStorage("sidebar") private var stored = true
+    var side: Bool?   // for pictures
+    var shown: Bool { side ?? stored }
 
     /// The list in the order it is drawn, so the arrow keys move the way the eye does.
     var sections: [(String, [Issue])] {
@@ -55,12 +58,12 @@ struct RootView: View {
     var body: some View {
         let sections = sections
         HStack(spacing: 0) {
-            Sidebar(board: board, filter: $filter).frame(width: 208)
+            if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
             Group {
                 if filter == .tests { TestList(board: board, prefs: prefs, picked: $picked) }
                 else if filter == .apps { AppsList(board: board, prefs: prefs, app: $app, picked: $picked) }
                 else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep) }
-            }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1)
+            }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1).environment(\.underButtons, !shown)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
@@ -71,8 +74,15 @@ struct RootView: View {
                 else { Nothing(board: board, filter: filter) }
             }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
         }
+        .overlay(alignment: .topLeading) {
+            // Beside the window's own buttons, and at the edge of the sidebar when it is out.
+            Button { withAnimation(.easeOut(duration: 0.2)) { stored.toggle() } } label: {
+                Image(systemName: "sidebar.left").font(.system(size: 14)).foregroundColor(Look.sub).frame(width: 28, height: 28).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(shown ? "Hide the sidebar" : "Show the sidebar").accessibilityLabel(shown ? "Hide the sidebar" : "Show the sidebar").offset(x: shown ? 172 : 76, y: 4)
+        }
         .foregroundColor(Look.text).tint(Look.accent)
         .ignoresSafeArea(edges: .top)
+        .onReceive(Keeper.shared.$go) { f in if let f { filter = f; Keeper.shared.go = nil } }
         .sheet(isPresented: $showSweep) { SweepSheet(board: board, prefs: prefs, repo: filter.repo) { showSweep = false } }
         .sheet(isPresented: $showNew) { NewIssue(board: board, repo: filter.repo) { i in showNew = false; if let i { picked = i.id } }.frame(width: 480) }
         .overlay { if board.session == .out { SignInPage(board: board) } }
@@ -108,9 +118,15 @@ struct RootView: View {
 /// Finds the window this view is in, so keys pressed in Settings are left alone.
 struct WindowFinder: NSViewRepresentable {
     @Binding var window: NSWindow?
-    func makeNSView(context: Context) -> NSView { let v = NSView(); DispatchQueue.main.async { window = v.window; Keeper.shared.window = v.window; if Keeper.shared.startHidden { Keeper.shared.startHidden = false; v.window?.close() } }; return v }
+    func makeNSView(context: Context) -> NSView { let v = NSView(); DispatchQueue.main.async { window = v.window; Keeper.shared.window = v.window; Self.calm(v.window); if Keeper.shared.startHidden { Keeper.shared.startHidden = false; v.window?.close() } }; return v }
+    /// macOS puts the cursor in the first field it finds. Nobody asked to search yet.
+    static func calm(_ w: NSWindow?) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { w?.makeFirstResponder(nil) } }
     func updateNSView(_ v: NSView, context: Context) { if window !== v.window { DispatchQueue.main.async { window = v.window } } }
 }
+
+private struct UnderButtons: EnvironmentKey { static let defaultValue = false }
+extension EnvironmentValues { /// The list reaches the window's own buttons, because the sidebar is hidden.
+    var underButtons: Bool { get { self[UnderButtons.self] } set { self[UnderButtons.self] = newValue } } }
 
 /// Where you are. Icons are grey: a colour here means something is wrong or being worked on.
 struct Sidebar: View {
@@ -124,10 +140,10 @@ struct Sidebar: View {
             Color.clear.frame(height: 44)  // the window buttons
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    row(.all, icon: "smallcircle.filled.circle", count: board.issues.filter { board.stage($0) != .merged }.count).keyboardShortcut("1")
-                    row(.pulls, icon: "arrow.triangle.pull").keyboardShortcut("2")
-                    row(.tests, icon: "checkmark.seal", count: board.red.count, wrong: true).keyboardShortcut("3")
-                    row(.apps, icon: "bag", count: board.turned.count, wrong: true).keyboardShortcut("4")
+                    row(.all, icon: "smallcircle.filled.circle", count: board.issues.filter { board.stage($0) != .merged }.count)
+                    row(.pulls, icon: "arrow.triangle.pull")
+                    row(.tests, icon: "checkmark.seal", count: board.red.count, wrong: true)
+                    row(.apps, icon: "bag", count: board.turned.count, wrong: true)
                     let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
                     if !hands.isEmpty {
                         head("Working on now")
@@ -151,7 +167,7 @@ struct Sidebar: View {
                     Spacer(minLength: 0)
                 }.foregroundColor(Look.sub).padding(.horizontal, 16).frame(height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).help(board.me.map { "Signed in as \($0.login)" } ?? "Settings")
-        }.background(Glass(.sidebar))
+        }.coolGlass()
     }
 
     func head(_ s: String) -> some View {
@@ -177,6 +193,7 @@ struct Sidebar: View {
 /// The top of every list: what it is, one line about it, and at most one button.
 struct ListHead<B: View, More: View>: View {
     let title: String, line: String, button: B, more: More
+    @Environment(\.underButtons) private var under
     init(_ title: String, _ line: String, @ViewBuilder button: () -> B, @ViewBuilder more: () -> More = { EmptyView() }) { self.title = title; self.line = line; self.button = button(); self.more = more() }
     var body: some View {
         VStack(spacing: 12) {
@@ -188,7 +205,7 @@ struct ListHead<B: View, More: View>: View {
                 button.fixedSize()   // the button keeps its size, the words beside it give way
             }
             more
-        }.padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 12).background(Look.bg)
+        }.padding(.horizontal, 16).padding(.top, under ? 44 : 24).padding(.bottom, 12).background(Look.bg)
     }
 }
 
@@ -259,10 +276,11 @@ struct IssueRow: View {
         let at = repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)"
         if r.stage == .working { return at }   // what it is doing is on the page beside it
         if r.stage == .pr, board.live[i.id] != nil, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
+        if r.stage == .ready, r.unsent == true { return "\(at), not sent yet" }   // git's own words are on its page
         if r.stage == .pr, r.held != nil { return "\(at), \(r.note)" }
         if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
         if !i.trusted { return "\(at), from \(i.author), not swept" }
-        if i.blocked && r.stage == .open { return "\(at), labelled \(i.labels.joined(separator: ", "))" }
+        if i.blocked && r.stage == .open { return "\(at), waits for you" }
         return r.note.isEmpty ? at : "\(at), \(r.note)"
     }
 }
@@ -628,7 +646,7 @@ struct SettingsView: View {
     func sheet(_ p: Page) -> some View {
         VStack(alignment: .leading, spacing: 20) { switch p { case .general: general; case .model: who; case .limits: limits } }
             .textFieldStyle(.roundedBorder)
-            .padding(24).frame(width: 480, alignment: .leading).background(Glass(.sidebar)).foregroundColor(Look.text).tint(Look.accent)
+            .padding(24).frame(width: 480, alignment: .leading).coolGlass().foregroundColor(Look.text).tint(Look.accent)
     }
 
     // MARK: general
@@ -769,6 +787,11 @@ struct Line<V: View>: View {
             control.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
+
+extension View {
+    /// Glass alone takes the desktop's colour, which is brown on some, so it gets the app's own cool grey over it.
+    func coolGlass() -> some View { background(Look.surface.opacity(0.7)).background(Glass(.sidebar)) }
 }
 
 /// The blur behind sidebars, sheets and settings. macOS makes it solid by itself when Reduce Transparency is on.

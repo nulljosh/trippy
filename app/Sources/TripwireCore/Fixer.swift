@@ -185,7 +185,8 @@ public struct Fixer: Sendable {
         let branch = "tripwire/issue-\(issue.number)-\(stamp)"
         let title = Self.title(issue, part: patch.part == true)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
-        try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
+        // push.negotiate asks GitHub what it already has. A shallow copy cannot tell once main has moved on, and would send the whole project, which GitHub refuses for a big one.
+        try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "-c", "push.negotiate=true", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
         let body = "\(patch.summary)\n\n\(patch.part == true ? "Part of" : "Fixes") #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://trippy.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)
@@ -212,7 +213,7 @@ public struct Fixer: Sendable {
             step(.send)
             let commit = try await Self.commit(patch, message: "\(failing != nil ? "Fix what the checks found" : "Fix what the review found") (#\(issue.number))\n\n\(patch.summary)", me: me)
             // Never by force: if anyone else pushed to it, git refuses this and nothing is lost.
-            try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: dir, env: gitEnv, timeout: 300)
+            try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "-c", "push.negotiate=true", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: dir, env: gitEnv, timeout: 300)
             return nil
         }
     }

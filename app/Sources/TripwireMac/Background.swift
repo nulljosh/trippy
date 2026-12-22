@@ -13,6 +13,7 @@ import TripwireCore
     var openWindow: OpenWindowAction?
     var window: NSWindow?
     var startHidden = false
+    @Published var go: Filter?   // a page picked in the menu
     @Published var loginNote: String?   // why it will not open at login
     private var awake: NSObjectProtocol?
     private var hearing: Set<AnyCancellable> = []
