@@ -59,11 +59,13 @@ jobs:
               for s in list issue pull signin; do
                 args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=()
                 xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
-                for try in $(seq 12); do   # a slow machine shows an empty page first, and an empty picture is under 110 KB
-                  sleep 6; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
-                  [ "$(stat -f%z "shots/$1-$s-$look.png")" -gt 150000 ] && { sleep 3; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"; continue 2; }
+                was=0
+                for try in $(seq 15); do   # an empty page is under 110 KB, and two pictures of the same size mean the opening animation is over
+                  sleep 5; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
+                  now=$(stat -f%z "shots/$1-$s-$look.png"); off=$(( now > was ? now - was : was - now )); was=$now
+                  [ "$now" -gt 150000 ] && [ $(( off * 50 )) -lt "$now" ] && continue 2
                 done
-                echo "::error::$1 $s $look stayed empty"; blank=1
+                echo "::error::$1 $s $look never settled"; blank=1
               done
             done
             xcrun simctl shutdown "$id"

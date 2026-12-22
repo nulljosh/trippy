@@ -80,7 +80,7 @@ struct Home: View {
                 }
             }
         }
-        .listStyle(.plain).quietFocus().scrollContentBackground(.hidden).background(Look.bg)
+        .listStyle(.plain).scrollContentBackground(.hidden).background(Look.bg)
         .overlay {
             if board.issues.isEmpty { if board.loading || board.session == .checking { ProgressView("Reading your issues") } else { Blank("No open issues", "Pull down to look again.") } }
             else if shown.isEmpty { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
@@ -207,6 +207,4 @@ extension View {
         safeAreaInset(edge: .bottom, spacing: 0, content: bar)
         #endif
     }
-    /// The picked row is grey already, so no blue ring around it as well.
-    @ViewBuilder func quietFocus() -> some View { if #available(iOS 17, *) { focusEffectDisabled() } else { self } }
 }
