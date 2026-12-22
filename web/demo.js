@@ -52,7 +52,7 @@
     const tabs = el('div', 'tr-tabs'); tabs.append(...['All issues', 'Tests', 'App Store'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
     if (red != null) for (const r of rowsOf(show)) {
       const b = btn('tr-row', null, () => { at = r; app.classList.add('open'); draw() }, at === r), t = el('span', '', show === 'Tests' ? r.repo : r.name)
-      b.dataset.k = r.id; t.append(el('small', '', `${show === 'Tests' ? r.name : r.ver}, ${said[show][r.state].toLowerCase()}`)); b.append(el('i', 'tr-dot ' + r.state), t); rows.append(b)
+      b.dataset.k = r.id; t.append(el('small', '', `${show === 'Tests' ? r.name : r.ver}, ${said[show][r.state].replace(/^./, c => c.toLowerCase())}`)); b.append(el('i', 'tr-dot ' + r.state), t); rows.append(b)
     }
     else    for (const i of L.filter(pick)) {
       const b = btn('tr-row', null, () => { at = i; app.classList.add('open'); draw() }, at === i), t = el('span', '', i.title)
