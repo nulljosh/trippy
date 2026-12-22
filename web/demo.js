@@ -14,6 +14,7 @@
   ].map(issue).map((i, n) => Object.assign(i, [{ stage: 'working', step: 1, lines: 3, t: 31 }, { stage: 'working', step: 1, lines: 1, t: 12 }][n]))   // it opens in the middle of a sweep
   const testRows = () => [
     { id: 't1', repo: 'lantern', name: 'Tests', state: 'red', log: ['✓ exports a page', '✗ exports an empty page', '  expected 0 files, got undefined'], fix: ['lantern', 41, 'Tests are failing on main', 'web/export.js', [' export function files(page) {', '-  return page.parts.map(save)', '+  return (page.parts ?? []).map(save)', ' }'], 'An empty page has no parts, so the export stopped. It now gives an empty list, and the test passes.'] },
+    { id: 't5', repo: 'harbour', name: 'Release', state: 'red', log: ['✓ builds', '✗ version check', '  README says 2.3, the app says 2.4'], fix: ['harbour', 43, 'Release is failing on main', 'README.md', [' # Harbour', '-Version 2.3', '+Version 2.4'], 'The README names the version the app has.'] },
     { id: 't2', repo: 'ferry', name: 'Tests', state: 'running', log: ['Running for 40 seconds'] },
     { id: 't3', repo: 'harbour', name: 'Tests', state: 'green', log: ['131 tests passed'] },
     { id: 't4', repo: 'ferry', name: 'Site', state: 'green', log: ['Every link works'] }
@@ -23,10 +24,17 @@
       fix: ['harbour', 42, 'App Store: Harbour 2.4 for iPhone was rejected', 'Harbour/Info.plist', [' <key>NSLocationWhenInUseUsageDescription</key>', '-<string>Harbour needs your location.</string>', '+<string>Harbour uses your location to show the', '+tide at the nearest station. On a beach it opens', '+on that beach’s times.</string>'], 'The text now says what the location is for and gives an example, as Apple asked.'],
       reply: 'Hello, the purpose string now explains that Harbour uses the location to show the tide at the nearest station, with an example. This is in the new build. Thank you.',
       words: ['tide, times, boat, sailing,boat', 'sailing,boat,tides,marine,moon,surf,fishing,beach,coast,weather,wind,swell,anchor,knots,nautical'], bad: ['Already in the name or subtitle: tide, times.', 'Listed twice: boat.', '69 letters are unused.'] },
-    { id: 'a2', repo: 'ferry', name: 'Ferry', ver: 'iPhone 1.9', state: 'running' },
+    { id: 'a2', repo: 'ferry', name: 'Ferry', ver: 'iPhone and Mac 1.9', state: 'running' },
     { id: 'a3', repo: 'lantern', name: 'Lantern', ver: 'iPhone 3.0, Mac 3.1', state: 'green' }
   ]
-  let L = first(), T = testRows(), A = appRows()
+  let L = first(), T = testRows(), A = appRows(), tab = 'Overview', thin = false
+  const set = { by: 'Claude', back: true, merge: false }
+  // What the other pages of an app hold, the same made-up answers for every app.
+  const pages = {
+    Builds: [['Build 88', 'Ready to send'], ['Build 87', 'Turned down'], ['Build 81', 'Live']],
+    TestFlight: [['Friends', '12 testers, build 88'], ['Mara', '“The widget is late by a minute.”'], ['Public link', 'On, 40 places left']],
+    Reviews: [['★★★★★ Right every time', 'Canada, 2.3'], ['★★★☆☆ Wants a widget', 'France, 2.3']]
+  }
   const words = { open: 'To do', working: 'Working', pr: 'Pull request open', merged: 'Merged', person: 'Parked' }
   const steps = ['Get the code', 'Write the fix', 'Check it', 'Pull request']
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
@@ -38,7 +46,7 @@
   const said = { Tests: { red: 'Failing', running: 'Running', green: 'Passing' }, 'App Store': { red: 'Rejected', running: 'With Apple', green: 'Live' } }
   const icons = { Issues: '<circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/>', 'Pull requests': '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M7 3.5h3a2 2 0 0 1 2 2v5.3"/>', Tests: '<circle cx="8" cy="8" r="6.3"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>', 'App Store': '<path d="M3 5.5h10l.7 8.5H2.3zM5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.500"/>' }
   const isTest = r => T.includes(r), rowsOf = k => k === 'Tests' ? T : k === 'App Store' ? A : null
-  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr' }
+  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr', Settings: () => false }
   const pick = i => views[show] ? views[show](i) : i.repo === show
   function draw() {
     const was = app.contains(document.activeElement) && document.activeElement.dataset.k, tops = [list.querySelector('.tr-rows')?.scrollTop, page.scrollTop]
@@ -50,20 +58,28 @@
       b.append(pie, el('span', '', k), el('small', rs ? 'bad' : '', rs ? rs.filter(r => r.state === 'red').length || '' : open(k).length)); return b
     }
     const dots = el('div', 'tr-dots'); dots.append(el('i'), el('i'), el('i'))
-    side.replaceChildren(dots, ...Object.keys(views).map(nav), nav('Tests'), nav('App Store'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern', 'cedar', 'anchor'].map(nav))
+    const hide = btn('tr-hide', '', () => { thin = !thin; draw() }, thin); hide.dataset.k = 'hide'; hide.setAttribute('aria-label', 'Hide the sidebar'); app.classList.toggle('thin', thin)
+    const last = nav('Settings'); last.classList.add('tr-last'); last.lastChild.textContent = ''
+    side.replaceChildren(dots, nav('Issues'), nav('Pull requests'), nav('Tests'), nav('App Store'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern', 'cedar', 'anchor'].map(nav), last)
     const left = L.filter(i => i.stage === 'open').length, green = L.filter(i => i.stage === 'pr').length
     const top = el('div', 'tr-top'), head = el('div'), rows = el('div', 'tr-rows')
     const red = rowsOf(show)?.filter(r => r.state === 'red').length
     head.append(el('b', '', show), el('small', '', red == null ? `${L.filter(i => i.stage !== 'merged').length} open, ${left} to try` : red ? `${red} ${said[show].red.toLowerCase()}` : show === 'Tests' ? 'Nothing is failing' : 'Nothing is rejected'))
     const go = timer ? btn('tr-quiet', 'Stop', stop) : green && !left ? btn('tr-go', `Merge ${green}`, () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); draw() })
       : left ? btn('tr-go', 'Sweep', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; at = null; look = null; app.classList.remove('open'); draw() })
-    go.dataset.k = 'go'; top.append(head); if (red == null) top.append(go)
+    go.dataset.k = 'go'; if (thin || !side.offsetParent) thin && head.prepend(hide); else dots.append(hide)
+    top.append(head); if (red == null) top.append(go); else if (red > 1 || show === 'Tests' && red) { const all = btn('tr-go', `Fix ${red}`, () => fixAll(rowsOf(show))); all.dataset.k = 'all'; top.append(all) }
     const bar0 = el('div', 'tr-bar'); if (timer && red == null) { const f = el('i'); f.style.width = todo.filter(i => i.stage !== 'open' && i.stage !== 'working').length / (todo.length || 1) * 100 + '%'; bar0.append(f) }
-    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Tests', 'App Store'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
-    if (red != null) for (const r of rowsOf(show)) {
+    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Tests', 'App Store', 'Settings'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
+    if (red != null) for (const state of ['red', 'running', 'green']) {
+      const pile = rowsOf(show).filter(r => r.state === state); if (!pile.length) continue
+      const g = el('div', 'tr-pile', said[show][state] + ' '); g.append(el('small', '', pile.length)); rows.append(g)
+      for (const r of pile) {
       const b = btn('tr-row', null, () => { at = r; app.classList.add('open'); draw() }, at === r), t = el('span', '', show === 'Tests' ? r.repo : r.name)
-      b.dataset.k = r.id; t.append(el('small', '', `${show === 'Tests' ? r.name : r.ver}, ${said[show][r.state].replace(/^./, c => c.toLowerCase())}`)); if (r.state === 'red') t.lastChild.className = 'bad'; b.append(t); rows.append(b)
+      b.dataset.k = r.id; t.append(el('small', '', show === 'Tests' ? r.name : r.ver)); if (show !== 'Tests') b.append(face(r)); b.append(t); rows.append(b)
+      }
     }
+    else if (show === 'Settings') rows.append(settings())
     else for (const [name, stage] of [['Working', 'working'], ['To do', 'open'], ['Pull requests', 'pr'], ['Parked', 'person'], ['Fixed', 'merged']]) {
       const group = L.filter(i => i.stage === stage && pick(i)); if (!group.length) continue
       const shut = folded.has(name), h = btn('tr-group', `${name} `, () => { shut ? folded.delete(name) : folded.add(name); draw() }); h.dataset.k = 'group ' + name; h.setAttribute('aria-expanded', !shut); h.append(el('small', '', group.length)); rows.append(h)
@@ -75,7 +91,7 @@
     if (!rows.children.length) rows.append(el('small', '', 'Nothing here yet. Press Sweep.'))
     list.replaceChildren(top, bar0, tabs, rows)
     app.classList.toggle('home', !at)
-    if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); into = live; look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
+    if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); menu(); into = live; look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
     const back = btn('tr-back', show, () => { app.classList.remove('open'); at = null; draw() }), bar = el('div', 'tr-steps')
     if (!L.includes(at)) { back.textContent = show; page.replaceChildren(back); isTest(at) ? testPage(at) : appPage(at); keep(was, tops); return }
     page.replaceChildren(back, el('small', '', `${at.repo} #${at.n}`), el('h3', '', at.title), el('span', 'tr-pill', words[at.stage]))
@@ -86,6 +102,63 @@
     if (at.stage === 'pr') page.append(btn('tr-go', 'Merge', () => { merge(at); draw() }))
     keep(was, tops)
   }
+  const face = r => { const f = el('i', 'tr-face ' + r.repo, r.name[0]); f.setAttribute('aria-hidden', 'true'); return f }
+  const limits = () => [['5-hour limit', 42, 'resets 5:19 PM'], ['Weekly limit', 30, 'resets Monday']].map(([name, n, when]) => { const l = el('div', 'tr-limit'), b = el('i'), f = el('i'); f.style.width = n + '%'; b.append(f); l.append(el('span', '', name), el('small', '', `${n}%, ${when}`), b); return l })
+  function settings() {
+    const box = el('div', 'tr-set'), who = el('div', 'tr-tabs on')
+    who.append(...['Claude', 'Codex', 'Samantha'].map(k => { const b = btn('', k, () => { set.by = k; draw() }, set.by === k); b.dataset.k = 'by ' + k; return b }))
+    const flip = (k, name, why) => { const b = btn('tr-flip', null, () => { set[k] = !set[k]; draw() }, set[k]), t = el('span', '', name); t.append(el('small', '', why)); b.dataset.k = 'set ' + k; b.append(t, el('i')); return b }
+    box.append(el('h4', '', 'Who writes the fixes'), who, el('small', '', { Claude: 'Haiku, Sonnet or Opus, picked for each issue.', Codex: 'Uses the Codex plan you have.', Samantha: 'A free model that runs on your Mac.' }[set.by]),
+      flip('back', 'Keep running in the background', 'It sits in the menu bar and takes new issues by itself.'), flip('merge', 'Merge when tests pass', 'Off, you press Merge yourself.'), el('h4', '', 'Your Claude plan'), ...limits(), el('small', '', 'Trippy rests before a limit, and carries on after it resets.'))
+    return box
+  }
+  // The menu bar panel further down the page is the same sweep, seen with the window closed.
+  document.addEventListener('DOMContentLoaded', () => menu())   // it comes after this script on the page
+  // The iPhone app, on the same sample issues: its list, its piles and one issue with the button you need under the thumb.
+  let pile = 'All', held = null
+  const piles = { All: '', 'To do': 'open', 'Pull requests': 'pr', Parked: 'person', Tests: null }
+  function phone() {
+    const p = document.querySelector('#phone'); if (!p) return
+    if (!p.onclick) p.onclick = () => { touched = true }
+    if (!touched) pile = piles[show] === undefined ? 'All' : show, held = null
+    if (held && !L.includes(held)) held = null
+    const was = p.contains(document.activeElement) && document.activeElement.dataset.k, old = p.querySelector('.ph-rows'), tops = old ? [old.dataset.of, old.scrollTop, p.querySelector('.ph-chips')?.scrollLeft] : []
+    const key = (b, k) => { b.dataset.k = 'ph ' + k; return b }, go = f => () => { touched = true; f(); draw() }
+    const bar = el('div', 'ph-top'), rows = el('div', 'ph-rows'), foot = el('div', 'ph-foot'), n = s => L.filter(i => s ? i.stage === s : i.stage !== 'merged').length, red = T.filter(r => r.state === 'red')
+    rows.dataset.of = held ? held.repo + held.n : pile
+    const row = (title, under, b, wait) => { const t = el('span', '', title); t.append(el('small', '', under)); b.append(t); if (wait) b.append(el('small', 'wait', wait)); return b }
+    if (held) {
+      bar.append(key(btn('ph-back', 'All projects', go(() => { held = null })), 'back')); rows.append(el('small', '', `${held.repo} #${held.n}`), el('h3', '', held.title), el('span', 'tr-pill', words[held.stage]))
+      if (held.stage === 'pr') rows.append(el('p', '', 'Every check passed.'))
+      if (held.lines) rows.append(diff(held)); rows.append(el('p', '', held.why && held.stage !== 'open' && held.stage !== 'working' ? held.why : held.stage === 'working' ? 'Being fixed now.' : ''))
+      if (held.stage === 'pr') foot.append(key(btn('tr-go', 'Merge', go(() => merge(held))), 'merge')); else if (held.stage === 'open') foot.append(key(btn('tr-go', 'Fix', go(() => timer ? todo.unshift(held) : start(held))), 'fix'))
+    } else {
+      const chips = el('div', 'ph-chips'); bar.append(el('b', '', 'All projects'), chips)
+      for (const k in piles) chips.append(key(btn('', `${k}  ${piles[k] === null ? red.length : n(piles[k])}`, go(() => { pile = k }), pile === k), k))
+      const head = (k, c) => { const g = el('div', 'tr-pile', k + ' '); g.append(el('small', '', c)); rows.append(g) }
+      if (pile === 'Tests') for (const s of ['red', 'running', 'green']) {
+        const part = T.filter(r => r.state === s); if (part.length) head(said.Tests[s], part.length)
+        for (const r of part) { const d = row(r.repo, r.name, el('div', 'tr-row')); if (s === 'red') d.append(key(btn('tr-quiet', 'Fix', go(() => { if (!r.issue) { r.issue = issue(r.fix); L.unshift(r.issue) } held = r.issue; if (held.stage === 'open') timer ? todo.unshift(held) : start(held) })), 'fix ' + r.id)); rows.append(d) }
+      } else for (const [k, s] of [['Working', 'working'], ['Pull requests', 'pr'], ['Fixed', 'merged'], ['To do', 'open'], ['Parked', 'person']]) {
+        const part = L.filter(i => i.stage === s && (!piles[pile] || piles[pile] === s)); if (!part.length) continue
+        head(k, part.length); for (const i of part) rows.append(key(row(i.title, `${i.repo} #${i.n}` + (s === 'pr' ? ', ready to merge' : s === 'working' ? ', being fixed' : ''), btn('tr-row', null, go(() => { held = i })), s === 'working' && clock(i)), i.repo + i.n))
+      }
+      if (!rows.children.length) rows.append(el('small', '', 'Nothing here'))
+      if (pile !== 'Tests') { if (n('pr')) foot.append(key(btn('tr-quiet', `Merge ${n('pr')}`, go(() => L.forEach(i => { if (i.stage === 'pr') merge(i) }))), 'merge')); const s = key(btn('tr-go', timer ? 'Sweeping' : 'Sweep', go(() => { if (!timer && n('open')) start() })), 'sweep'); s.disabled = !!timer || !n('open'); foot.append(s) }
+    }
+    p.replaceChildren(el('i', 'ph-isle'), bar, rows, ...foot.children.length ? [foot] : [])
+    if (tops[0] === rows.dataset.of) rows.scrollTop = tops[1]; const c = p.querySelector('.ph-chips'); if (c) { c.scrollLeft = tops[2] || 0; if (!touched) c.scrollLeft = Math.max(0, c.querySelector('[aria-pressed=true]').offsetLeft - 90) }
+    if (was) p.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true })
+  }
+  function menu() {
+    phone()
+    const panel = document.querySelector('#menu'); if (!panel) return
+    const busy = L.filter(i => i.stage === 'working'), done = L.filter(i => i.stage === 'pr' || i.stage === 'merged').length, all = L.filter(i => i.file).length, bar = el('div', 'tr-bar'), f = el('i'); f.style.width = done / all * 100 + '%'; bar.append(f)
+    panel.replaceChildren(el('b', '', busy.length ? 'Fixing issues' : 'All caught up'), el('small', '', `${done} fixed, ${busy.length} in progress, ${L.filter(i => i.stage === 'open').length} waiting`), bar,
+      ...busy.map(i => { const row = el('div', 'tr-row'), t = el('span', '', i.title); t.append(el('small', '', `${i.repo} #${i.n}, ${doing(i)}`)); row.append(t, el('small', 'wait', clock(i))); return row }), ...limits())
+  }
+  const doing = i => ['getting the code', 'edited ' + i.file, 'Opus 5.6 is checking it', 'opening a pull request'][i.step]
+  function fixAll(rs) { for (const r of rs) if (r.state === 'red' && !r.issue) { r.issue = issue(r.fix); L.unshift(r.issue) } show = 'Issues'; at = look = null; timer ? todo.unshift(...L.filter(i => i.stage === 'open' && !todo.includes(i))) : start(); draw() }
   // The app's "Working on now": a card for each fix in hand, then what came out of it.
   function cards() {
     const busy = L.filter(i => i.stage === 'working'), done = L.filter(i => i.stage === 'pr' || i.stage === 'merged')
@@ -93,13 +166,14 @@
     for (const i of busy) {
       const c = btn('tr-card', null, () => { at = i; app.classList.add('open'); draw() }), h = el('b', '', i.title), bar = el('div', 'tr-steps'); c.dataset.k = 'card ' + i.repo + i.n
       h.append(el('small', 'wait', clock(i))); steps.forEach((x, n) => bar.append(el('span', n < i.step ? 'on' : n === i.step ? 'now' : '')))
-      c.append(h, el('small', '', `${i.repo} #${i.n}, ${['getting the code', 'edited ' + i.file, 'Opus 5.6 is checking it', 'opening a pull request'][i.step]}`), bar); if (i.lines) c.append(diff(i)); into.append(c)
+      c.append(h, el('small', '', `${i.repo} #${i.n}, ${doing(i)}`), bar); if (i.lines) c.append(diff(i)); into.append(c)
     }
     if (!busy.length) for (const i of done.slice(0, 5)) { const c = btn('tr-card', null, () => { at = i; app.classList.add('open'); draw() }); c.dataset.k = 'card ' + i.repo + i.n; c.append(el('b', '', i.title), el('small', '', `${i.repo} #${i.n}. ${i.why}`)); into.append(c) }
   }
   const clock = i => `${Math.floor(i.t * 4 / 60)}:${String(i.t * 4 % 60).padStart(2, '0')}`
   const diff = i => { const d = el('div', 'tr-diff'); d.append(el('b', '', i.file), ...i.diff.slice(0, i.lines).map(t => el('code', t[0] === '+' ? 'a' : t[0] === '-' ? 'r' : '', t))); return d }
   function keep(was, tops) {
+    menu()
     list.querySelector('.tr-rows').scrollTop = tops[0] || 0; page.scrollTop = tops[1]
     if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true })
   }
@@ -113,23 +187,36 @@
     if (r.state === 'red') into.append(el('p', '', 'Trippy reads the log, corrects the code and opens a pull request.'), fixer(r))
   }
   function appPage(r) {
-    into.append(el('small', '', r.ver), el('h3', '', r.name), el('span', 'tr-pill', said['App Store'][r.state]))
+    const top = el('div', 'tr-app'), t = el('span', '', r.name), tabs = el('div', 'tr-tabs on'); t.append(el('small', '', r.ver)); top.append(face(r), t)
+    tabs.append(...['Overview', 'Search Words', ...Object.keys(pages)].map(k => { const b = btn('', k, () => { tab = k; draw() }, tab === k); b.dataset.k = 'page ' + k; return b }))
+    into.append(top, tabs)
+    if (pages[tab]) {
+      for (const [a, b] of pages[tab]) { const c = el('div', 'tr-line', a); c.append(el('small', '', b)); into.append(c) }
+      if (tab === 'Reviews') into.append(r.wrote ? el('blockquote', '', 'Thank you. A widget is on the list for the next version.') : btn('tr-quiet', 'Draft a reply', () => { r.wrote = true; draw() }))
+      return
+    }
+    if (tab === 'Search Words') return searchWords(r)
+    into.append(el('span', 'tr-pill', said['App Store'][r.state]))
     if (r.state === 'red') {
       into.append(el('h4', '', 'What Apple wants'), el('p', '', r.rule + '. ' + r.asks))
       if (!r.fixed) into.append(fixer(r))
       else if (!r.draft) into.append(el('p', '', 'The fix is merged.'), btn('tr-go', 'Answer Apple', () => { r.draft = true; draw() }))
       else into.append(el('blockquote', '', r.reply), btn('tr-go', 'Send', () => { r.state = 'running'; draw() }))
     } else into.append(el('p', '', r.state === 'running' ? 'The next word is Apple’s.' : 'Nothing to do here.'))
-    if (!r.words) return
+    const chart = el('div', 'tr-sales'); [38, 52, 47, 66, 81, 100].forEach((h, n) => { const b = el('span', '', ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][n]), i = el('i'); i.style.height = h * .7 + 'px'; b.prepend(i); chart.append(b) })
+    into.append(el('h4', '', 'Downloads'), chart)
+  }
+  function searchWords(r) {
+    if (!r.words) return into.append(el('p', '', 'Nothing repeats, and the room is used.'))
     const box = el('div', 'tr-words'); box.append(el('code', '', r.words[r.better ? 1 : 0])); if (!r.better) r.bad.forEach(t => box.append(el('small', '', t)))
-    into.append(el('h4', '', `Search words, ${r.words[r.better ? 1 : 0].length} of 100 letters`), box, r.better ? el('p', '', 'Nothing repeats, and the room is used.') : btn('tr-quiet', 'Improve', () => { r.better = true; draw() }))
+    into.append(el('h4', '', `${r.words[r.better ? 1 : 0].length} of 100 letters`), box, r.better ? el('p', '', 'Nothing repeats, and the room is used.') : btn('tr-quiet', 'Improve', () => { r.better = true; draw() }))
   }
   function stop() { clearInterval(timer); timer = 0; L.forEach(i => { if (i.stage === 'working') Object.assign(i, { stage: 'open', step: 0, lines: 0 }) }); draw() }
   function start(one) {
     todo = one && one.file ? [one] : L.filter(i => i.stage === 'open' || i.stage === 'working')
     clearInterval(timer); timer = setInterval(() => {
       const busy = todo.filter(i => i.stage === 'working')
-      for (const i of busy) { i.t++; if (i.step === 1 && i.lines < i.diff.length) i.lines++; else if (++i.step > 3) i.stage = 'pr' }
+      for (const i of busy) { i.t++; if (i.step === 1 && i.lines < i.diff.length) i.lines++; else if (++i.step > 3) { i.stage = 'pr'; if (set.merge) merge(i) } }
       const next = todo.find(i => i.stage === 'open'); if (next && busy.length < 3) next.stage = 'working'
       if (todo.every(i => i.stage !== 'open' && i.stage !== 'working')) { clearInterval(timer); timer = 0; rest = 4 }
       draw()
@@ -139,14 +226,18 @@
   }
   // The round it makes until somebody clicks. Each leg waits for the sweep to end, then stays up long enough to read.
   const legs = [
-    () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); show = 'Tests'; look = T[0]; return 5 },
-    () => { file(T[0]); return 1 },
-    () => { merge(T[0].issue); show = 'Tests'; look = T[0]; return 3 },
-    () => { show = 'App Store'; look = A[0]; return 7 },
+    () => { show = 'Pull requests'; return 3 },
+    () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); show = 'Tests'; look = T[0]; return 4 },
+    () => { fixAll(T); return 1 },
+    () => { T.forEach(r => r.issue && merge(r.issue)); show = 'Tests'; look = T[0]; return 3 },
+    () => { show = 'App Store'; tab = 'Overview'; look = A[0]; return 6 },
     () => { file(A[0]); return 1 },
-    () => { merge(A[0].issue); A[0].draft = true; show = 'App Store'; look = A[0]; return 6 },
-    () => { A[0].state = 'running'; return 4 },
-    () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; look = null; start(); return 1 }
+    () => { merge(A[0].issue); A[0].draft = true; show = 'App Store'; look = A[0]; return 5 },
+    () => { A[0].state = 'running'; tab = 'Search Words'; return 3 },
+    () => { A[0].better = true; return 3 },
+    () => { tab = 'Reviews'; return 3 },
+    () => { show = 'Settings'; look = null; return 4 },
+    () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; tab = 'Overview'; look = null; start(); return 1 }
   ]
   app.addEventListener('click', () => { touched = true }, true)
   app.addEventListener('focusin', () => { touched = true })
