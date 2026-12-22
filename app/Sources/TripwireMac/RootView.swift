@@ -618,6 +618,11 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
             }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Your rules").fontWeight(.medium)
+                Text("For every project. Trippy follows them when it writes, and holds a fix that breaks one.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                TextField("White pages, never beige. No new logos.", text: $prefs.rules, axis: .vertical).lineLimit(2...6).textFieldStyle(.roundedBorder).padding(.top, 4)
+            }
             AppleAccount(board: board)
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
