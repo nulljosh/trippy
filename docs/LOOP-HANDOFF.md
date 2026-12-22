@@ -1,6 +1,6 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-22 14:00. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 387 at 13:20.
+Updated 2026-12-22 14:10. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 439 at 14:05 (57 came from his Apple Notes at 12:40).
 
 ## 2.1.0
 - **Cyllene is in Trippy.** `TripwireStore` is its code in Trippy's look; `AppStore`, `AppleSession` and `StoreBoard` in the core are new. Mac only so far.
@@ -16,12 +16,18 @@ Updated 2026-12-22 14:00. Goal: no open issues in any repo and nothing turned do
 - **`Shelf`**: one shallow bare repo per project in `~/Library/Caches/Tripwire/repos`. Each fix has its own `.git` that borrows the shared objects. If the shared copy is bad it falls back to a plain clone.
 - The landing page is the app window, one section, four questions and the footer. Keep it that short.
 
+## 2.1.1 (running on the iMac since 14:05)
+- A project with three fixes waiting for GitHub's machines gets no more until one lands (`Board.jammed`).
+- Apps find their project by name (`Board.named`).
+
 ## Next
-1. iPhone and iPad: "Trippy Issues", app 6850742030. Pictures and film come from the App workflow, the build from `testflight.yml` on main (artifact `ipa`), then `asc builds upload`, `asc validate`, `asc review submit`.
-2. The app in 11 languages.
-3. GitHub gives this account very few Macs and about 100 jobs wait for them. Several fixes to one project should go in one pull request.
-4. `/ui` on the Mac app until a pass finds nothing.
-5. When every issue is done: tell Joshua, refresh the landing page, retire Cyllene (ask first), quit Trippy, run `/save`.
+1. Branch `store` has **Your rules** (`Brief.house`, Settings): tested, not released. It goes out with the next version. Then fill in Joshua's: white and cool greys, never beige, cream or sand; plain English, no em dashes, no emojis. Reason: a fix nearly turned the portfolio beige (nulljosh.github.io#78, held as a draft).
+2. iPhone and iPad, "Trippy Issues", app 6850742030, version entry says 1.5.3 and must become 2.1.1. On main and in line since 14:00: App run 51168598659 (artifact `shots`: pictures, `film-light.mp4`, `film-dark.mp4`) and TestFlight run 51168599367 (artifact `ipa`). Look at every picture, turn one 12.5 second round of the film into `web/phone-light.gif` and `phone-dark.gif`, put it in the README and on the landing page, then `asc builds upload`, `asc validate`, `asc review submit`. Joshua asked for all of this.
+3. Rejected: Airwell 1.6 (airwell run 51160288225, artifact `store`, then `scripts/appstore.sh` on branch `release-1.6`; no need to ask), Stormy (Apple wants a recording from a real phone and review notes), Scrounger (4.2.2, needs more that a browser cannot do).
+4. The app in 11 languages.
+5. Combined pull requests `trippy-batch-apps` in 14 projects: merge when green, deploy the site, close what they fix. Joshua Tree #1484 needs its Files film taken again, and `jtboot` fails on `--image-base`.
+6. Look at every visual change before it is merged. `/ui` on the Mac app until a pass finds nothing.
+7. When every issue is done: tell Joshua, refresh the landing page, retire Cyllene (ask first), quit Trippy, run `/save`.
 
 ## How the loop goes
 - Trippy sweeps every project with auto-merge on: tests pass on two looks a minute apart, Claude reads the diff, then it merges that exact commit. A no shows as "Held for you". It corrects a red or held one three times.
