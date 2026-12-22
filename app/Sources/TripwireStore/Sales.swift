@@ -19,8 +19,8 @@ extension Sales {
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         struct C: Decodable { let vendor_number: String? }
         let config = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".asc/config.json")
-        guard let vendor = (try? JSONDecoder().decode(C.self, from: Data(contentsOf: config)))?.vendor_number else {
-            throw NSError(domain: "Trippy", code: 1, userInfo: [NSLocalizedDescriptionKey: "No vendor number in asc's config. Add it from Payments and Financial Reports."])
+        guard let vendor = (try? JSONDecoder().decode(C.self, from: Data(contentsOf: config)))?.vendor_number, !vendor.isEmpty else {
+            throw NSError(domain: "Trippy", code: 1, userInfo: [NSLocalizedDescriptionKey: "Sales need your vendor number. It is on Apple's Payments and Financial Reports page, and goes in asc's settings."])
         }
         // --output is the report file here, so the JSON flag asc.run adds would be wrong: build the call by hand.
         _ = try await ASC.run(["analytics", "sales", "--vendor", vendor, "--type", "SALES", "--subtype", "SUMMARY", "--frequency", "MONTHLY",
@@ -40,14 +40,14 @@ struct SalesSection: View {
             Text("Sales, \(Sales.lastMonth)").font(Theme.font(13, .semibold))
             if let t = totals {
                 Text("\(t.downloads) downloads, \(t.redownloads) redownloads, \(t.proceeds, format: .currency(code: "USD")) proceeds")
-                if history.count > 1 {
+                if history.count > 1, history.contains(where: { $0.downloads > 0 }) {
                     // Six months of first downloads (9.0), one cached report per month for the whole account.
                     Chart(history, id: \.month) { BarMark(x: .value("Month", $0.month), y: .value("Downloads", $0.downloads)).foregroundStyle(Theme.accent) }
                         .frame(height: 120)
                 }
             } else if let error {
                 Text(error.contains("forbidden") || error.contains("does not allow")
-                     ? "Sales need an App Store Connect key with the Finance or Sales role. Add one in Accounts." : error)
+                     ? "Sales need an App Store Connect key with the Finance or Sales role. Add one in Accounts." : String(error.prefix { $0 != "\n" }))   // a tool's first line says what went wrong, the rest is its manual
                     .foregroundStyle(Theme.muted).textSelection(.enabled)
             } else { ProgressView().controlSize(.small) }
         }

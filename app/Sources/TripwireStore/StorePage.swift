@@ -83,8 +83,7 @@ public struct StoreIcon: View {
     let app: StoreApp, size: CGFloat
     public init(board: Board, app: StoreApp, size: CGFloat) { self.board = board; self.app = app; self.size = size }
     public var body: some View {
-        AsyncImage(url: board.icons[app.id]) { $0.resizable().scaledToFit() } placeholder: { Look.raised.overlay(Text(app.name.prefix(1)).font(.system(size: size * 0.45, weight: .semibold)).foregroundColor(Look.sub)) }
-            .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)).accessibilityHidden(true)
+        AppPicture(board.icons[app.id], name: app.name, size: size)
     }
 }
 

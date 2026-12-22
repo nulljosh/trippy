@@ -7,7 +7,8 @@ final class StoreTests: XCTestCase {
     func testAppsAndVersionsComeFromOneAnswer() throws {
         let d = Data(#"""
         {"data":[{"type":"apps","id":"2","attributes":{"name":"Zed","bundleId":"com.me.zed"},"relationships":{"appStoreVersions":{"data":[{"type":"appStoreVersions","id":"a"},{"type":"appStoreVersions","id":"b"}]}}},
-                 {"type":"apps","id":"1","attributes":{"name":"Air","bundleId":"com.me.air"}}],
+                 {"type":"apps","id":"1","attributes":{"name":"Air","bundleId":"com.me.air","removed":false}},
+                 {"type":"apps","id":"3","attributes":{"name":"Gone","bundleId":"com.me.gone","removed":true}}],
          "included":[{"type":"appStoreVersions","id":"a","attributes":{"platform":"IOS","versionString":"1.2","appVersionState":"READY_FOR_DISTRIBUTION","createdDate":"2026-12-07T07:19:57-08:00"}},
                      {"type":"appStoreVersions","id":"b","attributes":{"platform":"IOS","versionString":"1.6","appVersionState":"REJECTED","createdDate":"2026-12-18T07:19:57-08:00"}}]}
         """#.utf8)
@@ -96,5 +97,52 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(back.map(\.name).sorted(), ["a", "b"])
         XCTAssertFalse(AppleSession.apple("apple.com.evil.io")); XCTAssertEqual(AppleSession.cookies("junk").count, 0)
         XCTAssertEqual(AppleSignedIn.path("/v1/apps", [("filter[app]", "1 2")]), "/iris/v1/apps?filter%5Bapp%5D=1%202")
+    }
+
+    // MARK: icons
+
+    static let dot = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!
+    actor Asked { var n = 0; func one() -> Int { n += 1; return n } }
+
+    @MainActor func testAnIconIsDownloadedOnceAndIsThereAtTheNextLaunch() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), u = URL(string: "https://example.com/a.png")!, asked = Asked()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let first = Pictures(folder: dir) { _ in _ = await asked.one(); return Self.dot }
+        XCTAssertNil(first.have(u))
+        async let a = first.get(u); async let b = first.get(u)
+        let (x, y) = await (a, b); XCTAssertNotNil(x); XCTAssertNotNil(y)
+        let n = await asked.n; XCTAssertEqual(n, 1, "two rows share one download")
+        let next = Pictures(folder: dir) { _ in XCTFail("it was on disk"); return Data() }
+        XCTAssertNotNil(next.have(u), "at once, without waiting")
+    }
+
+    @MainActor func testAnIconThatFailsIsTriedAgainAndJunkIsNotKept() async {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString), u = URL(string: "https://example.com/b.png")!, asked = Asked()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let p = Pictures(folder: dir, wait: 1) { _ in switch await asked.one() { case 1: throw Trouble("offline"); case 2: return Data("<html>".utf8); default: return Self.dot } }
+        let got = await p.get(u); XCTAssertNotNil(got)
+        let never = Pictures(folder: dir.appendingPathComponent("x"), wait: 1) { _ in Data("<html>".utf8) }
+        let none = await never.get(u); XCTAssertNil(none); XCTAssertNil(never.have(u))
+    }
+
+    func testAnAppThatIsNotOnSaleTakesItsIconFromItsBuild() {
+        let d = Data(#"{"data":[{"type":"builds","id":"1","attributes":{"iconAssetToken":{"templateUrl":"https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/{w}x{h}bb.{f}","width":120,"height":120}}}]}"#.utf8)
+        XCTAssertEqual(Board.icon(build: d)?.absoluteString, "https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/128x128bb.png")
+        XCTAssertNil(Board.icon(build: Data(#"{"data":[]}"#.utf8)))
+    }
+
+    @MainActor func testTheAppStoreListIsThereAtLaunch() throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString); try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let b = Board(store: dir.appendingPathComponent("state.json")), u = URL(string: "https://example.com/a.png")!
+        b.apps = [StoreApp(id: "1", name: "Air", bundle: "com.me.air", versions: [v("IOS", "1.6", "REJECTED")])]; b.icons = ["1": u]; b.appsAt = Date(); b.saveApps()
+        let next = Board(store: dir.appendingPathComponent("state.json"))
+        XCTAssertEqual(next.apps.map(\.name), ["Air"]); XCTAssertEqual(next.icons["1"], u); XCTAssertEqual(next.turned.count, 1); XCTAssertNotNil(next.appsAt)
+    }
+
+    func testRemovedAppsGoOnlyWhenTheKeyIsForTheSameAccount() {
+        func a(_ id: String) -> StoreApp { StoreApp(id: id, name: id, bundle: "", versions: []) }
+        XCTAssertEqual(Board.current([a("1"), a("2"), a("old")], mine: [a("1"), a("2")]).map(\.id), ["1", "2"])
+        XCTAssertEqual(Board.current([a("1"), a("2")], mine: [a("1"), a("other")]).count, 2); XCTAssertEqual(Board.current([a("1")], mine: []).count, 1)
     }
 }

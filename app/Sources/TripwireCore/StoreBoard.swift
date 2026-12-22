@@ -23,13 +23,45 @@ public extension Board {
         }
         guard let apple else { return }
         do {
-            let fresh = try await apple.apps()
+            let fresh = await current(try await apple.apps())
             apps = fresh; storeTrouble = nil
+            await loadIcons(fresh, apple); saveApps()
             for a in fresh where homes[a.id] == nil { await findHome(a) }
             news(fresh)
             for a in turned { if let r = try? await apple.rejection(a.id) { rejections[a.id] = r } }
-            if let u = URL(string: "https://itunes.apple.com/lookup?limit=200&id=" + fresh.map(\.id).joined(separator: ",")), let (d, _) = try? await URLSession.shared.data(from: u) { icons.merge(Self.icons(d)) { $1 } }
+            rejections = rejections.filter { r in turned.contains { $0.id == r.key } }
+            appsAt = Date(); saveApps()
         } catch { storeTrouble = error.localizedDescription }
+    }
+    func saveApps() {
+        if let appsFile { try? JSONEncoder().encode(SavedApps(at: appsAt ?? .distantPast, apps: apps, icons: icons, rejections: rejections)).write(to: appsFile, options: .atomic) }
+    }
+    /// Apple's own page can still list the apps you removed. The asc tool, when it is here for the same account, only knows the ones you have.
+    func current(_ all: [StoreApp]) async -> [StoreApp] {
+        #if os(macOS)
+        guard AppleSession.shared.person != nil, let asc = AscLine(), let mine = try? await asc.apps() else { return all }
+        return Self.current(all, mine: mine)
+        #else
+        return all
+        #endif
+    }
+    nonisolated static func current(_ all: [StoreApp], mine: [StoreApp]) -> [StoreApp] {
+        let ids = Set(mine.map(\.id)), kept = all.filter { ids.contains($0.id) }
+        return !ids.isEmpty && kept.count == ids.count ? kept : all   // another account's key says nothing about these
+    }
+
+    /// The store's picture for what is on sale, and the newest build's for the rest.
+    func loadIcons(_ all: [StoreApp], _ apple: AppleLine) async {
+        if let u = URL(string: "https://itunes.apple.com/lookup?limit=200&id=" + all.map(\.id).joined(separator: ",")), let (d, _) = try? await URLSession.shared.data(from: u) { icons.merge(Self.icons(d)) { $1 } }
+        for a in all where icons[a.id] == nil {
+            if let d = try? await apple.send("GET", "/v1/builds", [("filter[app]", a.id), ("sort", "-uploadedDate"), ("limit", "1"), ("fields[builds]", "iconAssetToken")], nil) { icons[a.id] = Self.icon(build: d) }
+        }
+        await withTaskGroup(of: Void.self) { g in for u in all.compactMap({ icons[$0.id] }) { g.addTask { _ = await Pictures.shared.get(u) } } }
+    }
+    nonisolated static func icon(build d: Data) -> URL? {
+        struct R: Decodable { struct B: Decodable { struct A: Decodable { struct T: Decodable { let templateUrl: String? }; let iconAssetToken: T? }; let attributes: A? }; let data: [B] }
+        guard let t = (try? JSONDecoder().decode(R.self, from: d))?.data.first?.attributes?.iconAssetToken?.templateUrl else { return nil }
+        return URL(string: t.replacingOccurrences(of: "{w}", with: "128").replacingOccurrences(of: "{h}", with: "128").replacingOccurrences(of: "{f}", with: "png"))
     }
     nonisolated static func icons(_ d: Data) -> [String: URL] {
         struct R: Decodable { struct A: Decodable { let trackId: Int; let artworkUrl100: URL? }; let results: [A] }

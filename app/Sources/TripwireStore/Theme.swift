@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import TripwireCore
 
 // Row hover: a flat surface fill and a pointing hand, no shadow.
 struct Hoverable: ViewModifier {
@@ -26,11 +27,7 @@ struct AppIcon: View {
     let size: CGFloat
 
     var body: some View {
-        AsyncImage(url: url) { img in img.resizable().scaledToFit() } placeholder: {
-            Theme.surface.overlay(Text(String(app.name.prefix(1))).font(Theme.font(size * 0.45, .semibold)).foregroundStyle(Theme.accent))
-        }
-        .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous))
+        AppPicture(url, name: app.name, size: size)
     }
 }
 

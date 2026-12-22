@@ -44,7 +44,7 @@ public struct StoreApp: Identifiable, Codable, Hashable, Sendable {
 
     struct Doc: Decodable {
         struct Item: Decodable {
-            struct A: Decodable { let name: String?; let bundleId: String?; let platform: String?; let versionString: String?; let appVersionState: String?; let createdDate: Date? }
+            struct A: Decodable { let name: String?; let bundleId: String?; let platform: String?; let versionString: String?; let appVersionState: String?; let createdDate: Date?; let removed: Bool? }
             struct R: Decodable { struct L: Decodable { struct D: Decodable { let id: String }; let data: [D]? }; let appStoreVersions: L? }
             let id: String; let attributes: A; let relationships: R?
         }
@@ -54,7 +54,7 @@ public struct StoreApp: Identifiable, Codable, Hashable, Sendable {
         let j = JSONDecoder(); j.dateDecodingStrategy = .iso8601
         let doc = try j.decode(Doc.self, from: d)
         let all = Dictionary((doc.included ?? []).map { ($0.id, $0) }) { a, _ in a }
-        return doc.data.map { a in
+        return doc.data.filter { $0.attributes.removed != true }.map { a in
             let v = (a.relationships?.appStoreVersions?.data ?? []).compactMap { all[$0.id] }.map {
                 StoreVersion(id: $0.id, platform: $0.attributes.platform ?? "", number: $0.attributes.versionString ?? "", state: $0.attributes.appVersionState ?? "", at: $0.attributes.createdDate ?? .distantPast)
             }
@@ -176,13 +176,15 @@ struct WordsDoc: Decodable {
 public protocol AppleLine: Sendable {
     var name: String { get }
     func send(_ method: String, _ path: String, _ query: [(String, String)], _ body: Data?) async throws -> Data
+    func apps() async throws -> [StoreApp]
     func rejection(_ app: String) async throws -> Rejection?
 }
 
 public extension AppleLine {
-    func apps() async throws -> [StoreApp] {
+    func apps() async throws -> [StoreApp] { try await apps([("fields[apps]", "name,bundleId,appStoreVersions")]) }
+    func apps(_ more: [(String, String)]) async throws -> [StoreApp] {
         try StoreApp.read(await send("GET", "/v1/apps", [("limit", "200"), ("include", "appStoreVersions"), ("limit[appStoreVersions]", "50"),
-            ("fields[apps]", "name,bundleId,appStoreVersions"), ("fields[appStoreVersions]", "platform,versionString,appVersionState,createdDate")], nil))
+            ("fields[appStoreVersions]", "platform,versionString,appVersionState,createdDate")] + more, nil))
     }
 
     func words(_ app: StoreApp, _ v: StoreVersion) async throws -> [SearchWords] {
