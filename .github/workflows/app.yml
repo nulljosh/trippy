@@ -37,13 +37,14 @@ jobs:
         with: { name: mac, path: app/shots, if-no-files-found: ignore }
 
   phone:
-    runs-on: macos-26-intel
+    runs-on: macos-15-intel   # its line was the only one moving on 2026-12-22
     timeout-minutes: 60
     defaults: { run: { working-directory: app } }
     steps:
       - uses: actions/checkout@v4
       - name: iPhone and iPad app
         run: |
+          echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" >> "$GITHUB_ENV"; export DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
           command -v xcodegen || brew install xcodegen
           xcodegen generate
           xcodebuild build -quiet -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO
