@@ -55,6 +55,21 @@ struct Home: View {
         .onChange(of: board.issues) { l in if let picked, !l.contains(where: { $0.id == picked }) { self.picked = nil } }  // closed somewhere else
         .sheet(isPresented: $writing) { ScrollView { NewIssue(board: board, repo: repo) { i in writing = false; if let i { picked = i.id } } }.background(Look.bg) }
         .sheet(isPresented: $settings) { setup }
+        .task { if UserDefaults.standard.bool(forKey: "film") { await film() } }
+    }
+
+    /// -demo YES -film YES: the README's moving picture. The list, the red tests, then a fix read and merged. Goes round until it is stopped.
+    func film() async {
+        func wait(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+        guard let i = board.issues.first(where: { $0.id == "you/harbour#9" }) else { return }
+        while !Task.isCancelled {
+            board.set(i) { $0.stage = .pr }; await wait(3)
+            withAnimation { pile = Self.tests }; await wait(2.5)
+            withAnimation { pile = "Pull requests" }; await wait(1.5)
+            picked = i.id; await wait(3.5)
+            withAnimation { board.set(i) { $0.stage = .merged } }; await wait(2)
+            picked = nil; withAnimation { pile = "All" }
+        }
     }
 
     var list: some View {

@@ -1,0 +1,85 @@
+import XCTest
+@testable import TripwireCore
+
+final class StoreTests: XCTestCase {
+    func v(_ p: String, _ n: String, _ s: String, _ ago: Double = 0) -> StoreVersion { StoreVersion(id: p + n, platform: p, number: n, state: s, at: Date().addingTimeInterval(-ago)) }
+
+    func testAppsAndVersionsComeFromOneAnswer() throws {
+        let d = Data(#"""
+        {"data":[{"type":"apps","id":"2","attributes":{"name":"Zed","bundleId":"com.me.zed"},"relationships":{"appStoreVersions":{"data":[{"type":"appStoreVersions","id":"a"},{"type":"appStoreVersions","id":"b"}]}}},
+                 {"type":"apps","id":"1","attributes":{"name":"Air","bundleId":"com.me.air"}}],
+         "included":[{"type":"appStoreVersions","id":"a","attributes":{"platform":"IOS","versionString":"1.2","appVersionState":"READY_FOR_DISTRIBUTION","createdDate":"2026-12-07T07:19:57-08:00"}},
+                     {"type":"appStoreVersions","id":"b","attributes":{"platform":"IOS","versionString":"1.6","appVersionState":"REJECTED","createdDate":"2026-12-18T07:19:57-08:00"}}]}
+        """#.utf8)
+        let apps = try StoreApp.read(d)
+        XCTAssertEqual(apps.map(\.name), ["Air", "Zed"])
+        XCTAssertEqual(apps[1].latest.map(\.number), ["1.6"]); XCTAssertEqual(apps[1].stage, .rejected)
+        XCTAssertEqual(apps[1].facts, "Zed on iPhone: 1.6 is rejected, and 1.2 is live.")
+    }
+
+    func testStages() {
+        for (s, w) in [("REJECTED", StoreVersion.Stage.rejected), ("METADATA_REJECTED", .rejected), ("INVALID_BINARY", .rejected), ("DEVELOPER_REJECTED", .draft), ("PREPARE_FOR_SUBMISSION", .draft),
+                       ("WAITING_FOR_REVIEW", .review), ("IN_REVIEW", .review), ("PENDING_DEVELOPER_RELEASE", .review), ("READY_FOR_DISTRIBUTION", .live)] { XCTAssertEqual(v("IOS", "1", s).stage, w, s) }
+        let a = StoreApp(id: "1", name: "A", bundle: "", versions: [v("MAC_OS", "2", "READY_FOR_DISTRIBUTION"), v("IOS", "2", "REJECTED", 5), v("IOS", "1", "READY_FOR_DISTRIBUTION", 9)])
+        XCTAssertEqual(a.stage, .rejected); XCTAssertEqual(a.latest.map(\.platform), ["IOS", "MAC_OS"])
+    }
+
+    func show(_ state: String, _ from: String) -> Data {
+        Data(#"""
+        {"submission":{"state":"\#(state)","platform":"IOS","appStoreVersionForReview":{"version":"1.6"}},"threads":[{"thread":{"id":"t"},"messages":[
+          {"createdDate":"2026-12-22T05:21:49.152Z","messageBody":"Hello, <br><br>We noticed some issues.<br><h3>Review Environment</h3>Submission ID: 5edefa45<br>Review Device: iPad<br><br><h3>Guideline 5.1.1(ii) - Legal - Privacy</h3><b>Issue Description</b><br>The purpose string isn&#39;t clear.<br><h3>Support</h3>- Reply to this message","fromActor":{"actorType":"APPLE"}},
+          {"createdDate":"2026-12-2\#(from == "us" ? 3 : 1)T05:21:49.152Z","messageBody":"Thanks","fromActor":{"actorType":"USER"}}],
+          "rejections":[{"reasons":[{"reasonSection":"5.1.1","reasonDescription":"Legal: Privacy","reasonCode":"5.1.1"}]}]}]}
+        """#.utf8)
+    }
+    func testRejectionKeepsWhatApplesAsksAndDropsTheRest() throws {
+        let r = try XCTUnwrap(Rejection.read(show("UNRESOLVED_ISSUES", "apple")))
+        XCTAssertEqual(r.rules, ["5.1.1 Legal: Privacy"]); XCTAssertEqual(r.version, "1.6"); XCTAssertFalse(r.answered)
+        XCTAssertTrue(r.asks.hasPrefix("Guideline 5.1.1(ii)")); XCTAssertTrue(r.asks.contains("The purpose string isn't clear."))
+        for no in ["Submission ID", "iPad", "Reply to this", "Hello", "<"] { XCTAssertFalse(r.asks.contains(no), no) }
+        XCTAssertTrue(try XCTUnwrap(Rejection.read(show("UNRESOLVED_ISSUES", "us"))).answered)
+        XCTAssertNil(try Rejection.read(show("COMPLETE", "apple")))
+    }
+
+    func testSearchWords() {
+        var w = SearchWords(id: "1", locale: "en-US", name: "Cyllene", subtitle: "App Store Connect on iPhone", about: "", field: "app store connect,testflight, review,review")
+        XCTAssertEqual(w.problems.count, 4)   // in the subtitle, twice, a space, room left
+        w.field = Array(repeating: "abcdefgh", count: 11).enumerated().map { "\($1)\($0 % 10)" }.joined(separator: ","); XCTAssertGreaterThan(w.field.count, 100)
+        XCTAssertTrue(w.problems[0].contains("too long"))
+        XCTAssertEqual(SearchWords.answer("Here.\nWORDS: Beta, builds,beta , sales"), "beta,builds,sales")
+        XCTAssertNil(SearchWords.answer("I would pick builds"))
+        XCTAssertLessThanOrEqual(SearchWords.answer("WORDS: " + (0..<40).map { "word\($0)" }.joined(separator: ","))!.count, 100)
+    }
+
+    @MainActor func testARejectionBecomesOneIssueInItsOwnProject() {
+        let b = Board(store: nil), a = StoreApp(id: "1", name: "Air", bundle: "com.me.air", versions: [v("IOS", "1.6", "REJECTED")])
+        b.apps = [a]; b.homes = ["1": "me/air"]
+        XCTAssertNil(b.issue(for: a))
+        b.issues = [Issue(repo: "me/air", number: 4, title: Board.title(a, a.versions[0]), body: "", labels: [], author: "me", association: "OWNER", updated: Date())]
+        XCTAssertEqual(b.issue(for: a)?.number, 4); XCTAssertEqual(b.facts("me/air"), "Air on iPhone: 1.6 is rejected."); XCTAssertNil(b.facts("me/other"))
+    }
+
+    @MainActor func testAFixedRejectionIsNotFiledAgainUntilAppleSaysNoAgain() {
+        let was = UserDefaults.standard.stringArray(forKey: "filedRejections"); defer { UserDefaults.standard.set(was, forKey: "filedRejections") }
+        let b = Board(store: nil), a = StoreApp(id: "1", name: "Air", bundle: "", versions: [v("IOS", "1.6", "REJECTED")])
+        func no(_ at: Double) -> Rejection { Rejection(thread: "", version: "1.6", platform: "IOS", rules: [], said: "No", at: Date(timeIntervalSince1970: at), answered: false) }
+        b.apps = [a]; b.rejections["1"] = no(100); XCTAssertFalse(b.waitsForBuild(a))
+        UserDefaults.standard.set([Board.mark(a.versions[0], no(100))], forKey: "filedRejections"); XCTAssertTrue(b.waitsForBuild(a))
+        b.rejections["1"] = no(200); XCTAssertFalse(b.waitsForBuild(a))
+    }
+
+    func testFactsReachTheFixerOnlyWhenThereAreSome() {
+        let i = Issue(repo: "me/air", number: 4, title: "Why not on iOS?", body: "", labels: [], author: "me", association: "OWNER", updated: Date())
+        XCTAssertTrue(Brief.fix(i, comments: [], log: nil, facts: "Air on iPhone: 1 is live.").contains("Air on iPhone: 1 is live."))
+        XCTAssertFalse(Brief.fix(i, comments: [], log: nil).contains("app_store")); XCTAssertTrue(Brief.done(i, why: "x", facts: "Air is live.").contains("Air is live."))
+        XCTAssertTrue(Board.aboutStore("Its iPhone app is in review since Monday")); XCTAssertFalse(Board.aboutStore("Fix the map colours"))
+    }
+
+    func testOnlyApplesCookiesAreKeptAndOldOnesAreDropped() {
+        func c(_ n: String, _ d: String, _ e: TimeInterval?) -> HTTPCookie { var p: [HTTPCookiePropertyKey: Any] = [.name: n, .value: "1", .domain: d, .path: "/"]; if let e { p[.expires] = Date().addingTimeInterval(e) }; return HTTPCookie(properties: p)! }
+        let back = AppleSession.cookies(AppleSession.text([c("a", ".apple.com", nil), c("b", "idmsa.apple.com", 3600), c("old", ".apple.com", -5), c("evil", "notapple.com", 3600)]))
+        XCTAssertEqual(back.map(\.name).sorted(), ["a", "b"])
+        XCTAssertFalse(AppleSession.apple("apple.com.evil.io")); XCTAssertEqual(AppleSession.cookies("junk").count, 0)
+        XCTAssertEqual(AppleSignedIn.path("/v1/apps", [("filter[app]", "1 2")]), "/iris/v1/apps?filter%5Bapp%5D=1%202")
+    }
+}

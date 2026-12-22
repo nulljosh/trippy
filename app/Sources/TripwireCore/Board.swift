@@ -23,6 +23,14 @@ import SwiftUI
     @Published public internal(set) var builds: [Build] = []   // the tests on each project's main branch
     @Published public internal(set) var readingBuilds = false
     public internal(set) var buildsAt: Date?
+    @Published public internal(set) var apps: [StoreApp] = []   // everything on the App Store account
+    @Published public internal(set) var rejections: [String: Rejection] = [:]
+    @Published public internal(set) var icons: [String: URL] = [:]
+    @Published public internal(set) var readingApps = false
+    @Published public internal(set) var storeTrouble: String?
+    public internal(set) var appsAt: Date?
+    @Published public var sampleWords: String?   // the film types with this
+    var homes = UserDefaults.standard.dictionary(forKey: "appHomes") as? [String: String] ?? [:]   // app to project; empty means none was found
     @Published public var diffs: [String: String] = [:]   // the code in a pull request that was not written on this device
 
     @Published public var session = Session.checking
@@ -411,6 +419,7 @@ import SwiftUI
         sweeping = plan.repo ?? "every repo"; trouble = nil; done = []; total = 0
         defer { rest = Date().addingTimeInterval(trouble == nil ? 300 : 1800); sweeping = nil; sweep = nil }
         if let why = await engine.missing() { trouble = why; progress = ""; return }
+        if plan.repo == nil, plan.only == nil { progress = "Looking for red tests and rejections"; await gather() }
         var fixed = 0, failures = 0, stop = false
         func line() -> [Issue] { waiting(in: plan.repo).filter { plan.only?.contains($0.id) ?? true } }
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
@@ -502,7 +511,7 @@ import SwiftUI
         let watch = follow(i)
         defer { watch.cancel(); live[id] = nil; if sweeping != nil { done.insert(id, at: 0) } }
         var engine = engine.at(record(i).level ?? (i.failingRun == nil ? nil : 3), thrifty: thrifty); engine.runner = github
-        let fixer = Fixer(github: github, token: token, me: me, engine: engine)
+        let fixer = Fixer(github: github, token: token, me: me, engine: engine, facts: facts(i.repo))
         do {
             let out = try await fixer.work(i, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { line in Task { @MainActor in self.log(id, line) } }
             switch out {
@@ -580,6 +589,9 @@ import SwiftUI
     public func keepFresh(then: (() -> Void)? = nil) async {
         while !Task.isCancelled {
             await loadBuilds(olderThan: 900)
+            #if os(macOS)
+            await loadApps(olderThan: 900)
+            #endif
             try? await Task.sleep(nanoseconds: 60_000_000_000)
             if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
             if !Task.isCancelled { then?() }

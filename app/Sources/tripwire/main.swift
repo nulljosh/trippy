@@ -5,6 +5,7 @@ import TripwireCore
 // tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url|github] [--proof sonnet]
 // tripwire-cli send|status|merge [owner/repo]
 // tripwire-cli tests                 what is failing on every main branch; only reads, so it is safe while the app runs
+// tripwire-cli store [app]           where every app stands on the App Store; with a name, what Apple wants and its search words. Only reads
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
 // The free local model holds unless --open is given: it is small, so someone should look first.
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -25,6 +26,21 @@ Task { @MainActor in
         do {
             let all = try await GitHub(token: token).builds()
             for s in Build.State.allCases { let part = all.filter { $0.state == s }; print("\(s.words)  \(part.count)"); if s != .passed { for b in part { print("  \(b.project)  \(b.name) #\(b.number)  \(b.at.ago)  \(b.url)") } } }
+        } catch { fail(error.localizedDescription) }
+        exit(0)
+    }
+    if command == "store" {
+        guard let apple = AscLine() else { fail("Install the asc tool and sign in to it first") }
+        do {
+            let all = try await apple.apps()
+            guard let name = repo else {
+                for s in StoreVersion.Stage.allCases { let part = all.filter { $0.stage == s }; print("\(s.words)  \(part.count)"); for a in part { print("  \(a.facts)") } }
+                exit(0)
+            }
+            guard let a = all.first(where: { $0.name.localizedCaseInsensitiveContains(name) }) else { fail("No app called \(name)") }
+            print(a.facts)
+            if a.stage == .rejected, let r = try await apple.rejection(a.id) { print("\n\(r.rules.joined(separator: "\n"))\n\n\(r.asks)") }
+            if let v = a.latest.first(where: \.editable) ?? a.latest.first { for w in try await apple.words(a, v) { print("\n\(w.locale)  \(w.field)"); for p in w.problems { print("  \(p)") } } }
         } catch { fail(error.localizedDescription) }
         exit(0)
     }
@@ -64,7 +80,7 @@ Task { @MainActor in
             print("\(i.id)  \(board.pulls[i.id]?.words ?? "?")  \(board.record(i).pr?.absoluteString ?? "")")
         }
         if let t = board.trouble { fail(t) }
-    default: fail("tripwire-cli list | tests | sweep | send | status | merge [owner/repo]")
+    default: fail("tripwire-cli list | tests | store | sweep | send | status | merge [owner/repo]")
     }
     exit(0)
 }

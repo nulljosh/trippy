@@ -10,7 +10,8 @@ let package = Package(
     products: [.library(name: "TripwireCore", targets: ["TripwireCore"])],
     targets: [
         .target(name: "TripwireCore", swiftSettings: regex),
-        .executableTarget(name: "TripwireMac", dependencies: ["TripwireCore"]),
+        .target(name: "TripwireStore", dependencies: ["TripwireCore"], swiftSettings: regex),
+        .executableTarget(name: "TripwireMac", dependencies: ["TripwireCore", "TripwireStore"]),
         .executableTarget(name: "tripwire-cli", dependencies: ["TripwireCore"], path: "Sources/tripwire"),
         .testTarget(name: "TripwireCoreTests", dependencies: ["TripwireCore"]),
     ]

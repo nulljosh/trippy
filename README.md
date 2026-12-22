@@ -2,7 +2,7 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v2.0.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+![version](https://img.shields.io/badge/version-v2.1.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
 
 Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
 
@@ -20,6 +20,19 @@ Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and open
 If a check comes back red, Trippy reads the log and corrects the same pull request, three times at most. If GitHub dropped the check, it starts it again.
 
 The **Tests** page shows every project whose main branch is red. Press **Fix** and it goes the same way.
+
+## The App Store too
+
+The **App Store** page lists every app on your App Store Connect account, with the rejected ones on top and Apple's own words beside them. **Fix** turns a rejection into an issue and starts on it. **Answer Apple** drafts the reply, and you send it.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/store-dark.gif">
+  <img src="web/store-light.gif" width="800" alt="Trippy's Tests page with two red projects, then the App Store page: an app Apple turned down, the fix being written, and its search words getting better">
+</picture>
+
+**Search Words** checks the words people type to find an app and suggests better ones. Nothing is saved to App Store Connect until you say so.
+
+Sign in with your Apple account on Apple's own page. The free `asc` tool works too, and the pages for builds, TestFlight, reviews and sales need it.
 
 What code cannot do (an account, a store, a device) is parked with the reason and tried again later. An issue that turns out to be done already is shown with the proof.
 

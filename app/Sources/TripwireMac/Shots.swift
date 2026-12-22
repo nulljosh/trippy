@@ -1,5 +1,6 @@
 import SwiftUI
 import TripwireCore
+import TripwireStore
 
 /// Trippy --shots <folder>: draws every screen with made-up issues into PNGs, light and dark, without showing a window.
 @MainActor enum Shots {
@@ -12,6 +13,8 @@ import TripwireCore
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 900, 520, dark, "\(folder)/small-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 900, 520, dark, "\(folder)/smallest-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .tests, picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/tests-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")
+            StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")
@@ -59,6 +62,7 @@ import TripwireCore
     static func shot<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool, _ path: String) {
         let host = stage(v, w, tall, dark)
         for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+        host.window?.makeFirstResponder(nil)   // a field being typed in is left out of a bitmap
         snap(host, path); print(path)
     }
 
@@ -126,6 +130,45 @@ import TripwireCore
             RunLoop.main.run(until: Date().addingTimeInterval(0.06)); window.layoutSubtreeIfNeeded(); menu.layoutSubtreeIfNeeded()
             let n = String(format: "%03d", f); snap(window, "\(folder)/window-\(n).png"); snap(menu, "\(folder)/menu-\(n).png")
         }
+        tour(to: folder, dark: dark, prefs)
         prefs.kind = was; exit(0)
+    }
+
+    /// The second film: red tests, then an app Apple turned down, its fix, and its search words.
+    static func tour(to folder: String, dark: Bool, _ prefs: Prefs) {
+        let b = Board.sample(), app = b.apps[0], t0 = Board.title(app, app.latest[0])
+        func film(_ v: RootView, _ from: Int, _ frames: Int, _ step: (Double) -> Void) {
+            let host = stage(v, 1160, 740, dark); step(0)
+            for _ in 0..<8 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
+            host.window?.makeFirstResponder(nil)
+            for f in 0..<frames {
+                step(Double(f) / 8); RunLoop.main.run(until: Date().addingTimeInterval(0.06)); host.layoutSubtreeIfNeeded()
+                snap(host, "\(folder)/tour-\(String(format: "%03d", from + f)).png")
+            }
+            host.window?.contentView = nil
+        }
+        func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: f, picked: picked) }
+        film(root(.tests), 0, 22) { _ in }
+        film(root(.apps), 22, 26) { _ in }
+        let i = Issue(repo: "you/harbour", number: 41, title: t0, body: b.rejections["1"]!.said, author: "you", updated: Date())
+        b.issues.insert(i, at: 0)
+        let diff = """
+        diff --git a/Harbour/Info.plist b/Harbour/Info.plist
+        @@ -22,6 +22,6 @@
+             <key>NSLocationWhenInUseUsageDescription</key>
+        -    <string>Harbour needs your location.</string>
+        +    <string>Harbour uses your location to show the tide at the nearest
+        +    station. For example, on a beach it opens on that beach's times.</string>
+             <key>UILaunchScreen</key>
+        """.components(separatedBy: "\n")
+        let lines: [(Double, String)] = [(0, "Getting the code"), (0.6, "Claude Code (Sonnet) is on it"), (1, "Read Harbour/Info.plist"), (1.6, "Edited Harbour/Info.plist")]
+        film(root(.apps, i.id), 48, 36) { t in
+            b.set(i) { $0.stage = .working }; b.logs[i.id] = lines.filter { $0.0 <= t }.map(\.1)
+            var l = Live(began: Date().addingTimeInterval(-t * 22), steps: [.code, .write, .send]); l.step = t < 0.6 ? .code : .write; l.stepBegan = l.began
+            l.diff = t < 1.6 ? "" : diff.prefix(4 + Int((t - 1.6) / 0.3)).joined(separator: "\n"); b.live[i.id] = l
+        }
+        b.live[i.id] = nil; b.set(i) { $0.stage = .pr }
+        StorePage.opensOnWords = true
+        film(root(.apps), 84, 36) { t in if t >= 2 { b.sampleWords = "sailing,boat,tides,marine,moon,surf,fishing,beach,coast,weather,wind,swell,anchor,knots,nautical" } }
     }
 }

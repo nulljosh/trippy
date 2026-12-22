@@ -19,9 +19,11 @@ Compared with GitHub, Linear, Gitfox, Working Copy, Things and Todoist. One row 
 | Write a new issue from the app | GitHub, Linear | M | done 1.2.0 |
 | Say what was wrong with a fix and have it try again | Linear agents | M | done 1.2.0 |
 | Failing tests of every project on one page, with Fix | GitHub | M | done 2.0.0 |
+| App Store states, rejections and search words beside the issues | Cyllene, Helm | L | done 2.1.0 |
 | Notification when a sweep ends or checks go red | GitHub, Linear | S | done 1.2.0 |
 
 ## Next
+- The app in 11 languages.
 - A brand colour pass: move the colours at the end of `web/landing.css` into `tokens.css` and give each one a job.
 - Open models from Hugging Face through Ollama, with a bigger one taking over when one stalls. Never on the 8 GB iMac.
 - One pull request for several small fixes to the same project, so its Mac tests run once.

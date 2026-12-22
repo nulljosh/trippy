@@ -1,10 +1,11 @@
 import SwiftUI
 import UserNotifications
 import TripwireCore
+import TripwireStore
 
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
-    case all, look, pulls, tests, repo(String)
+    case all, look, pulls, tests, apps, repo(String)
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
@@ -12,6 +13,7 @@ enum Filter: Hashable {
         case .look: "To look at"
         case .pulls: "Pull requests"
         case .tests: "Tests"
+        case .apps: "App Store"
         case .repo(let r): String(r.split(separator: "/").last ?? "")
         }
     }
@@ -20,7 +22,7 @@ enum Filter: Hashable {
         case .all: b.issues
         case .look: b.issues.filter { b.stage($0) == .ready }
         case .pulls: b.issues.filter { b.stage($0) == .pr }
-        case .tests: []
+        case .tests, .apps: []
         case .repo(let r): b.issues(in: r)
         }
     }
@@ -34,6 +36,7 @@ struct RootView: View {
     @Binding var showNew: Bool
     @State var filter = Filter.all
     @State var picked: String?
+    @State var app: String?   // the one open on the App Store page
     @State private var query = ""
     @State private var keys: Any?
     @State private var window: NSWindow?
@@ -58,11 +61,15 @@ struct RootView: View {
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if filter == .tests { TestList(board: board, prefs: prefs, picked: $picked) }
+                else if filter == .apps { AppsList(board: board, prefs: prefs, app: $app, picked: $picked) }
                 else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep) }
             }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
+                else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
+                    StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
+                }
                 else if !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board) }
             }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
@@ -121,6 +128,7 @@ struct Sidebar: View {
                     row(.look, icon: "eye", Look.accent).keyboardShortcut("2")
                     row(.pulls, icon: "arrow.triangle.pull", Look.live).keyboardShortcut("3")
                     row(.tests, icon: "checkmark.seal", board.red.isEmpty ? Look.live : Look.bad, count: board.red.count).keyboardShortcut("4")
+                    row(.apps, icon: "bag", board.turned.isEmpty ? Look.live : Look.bad, count: board.turned.count).keyboardShortcut("5")
                     let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
                     if !hands.isEmpty {
                         head("Working on now", Look.wait)
@@ -566,6 +574,7 @@ struct SweepSheet: View {
                 Line("Stop after") { Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden() }
                 Line("At once") { Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden() }
                 Line("When a fix is ready") { Picker("", selection: $prefs.after) { Text("Show me first").tag(Prefs.After.hold); Text("Open the pull request").tag(Prefs.After.send); Text("Merge when tests pass").tag(Prefs.After.merge) }.labelsHidden() }
+                if repo == nil { Line("Also red tests and rejections") { Toggle("", isOn: $prefs.gather).labelsHidden().toggleStyle(.switch).controlSize(.small) } }
                 Line("Tell me when done") { Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
                 Line("Written by") { Text(prefs.engineLabel).fontWeight(.medium) }
             }
@@ -609,6 +618,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
             }
+            AppleAccount(board: board)
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep running in the background").fontWeight(.medium)
