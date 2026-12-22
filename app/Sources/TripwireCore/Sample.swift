@@ -65,6 +65,13 @@ import Foundation
                  }
             """
         }
+        func test(_ r: String, _ name: String, _ n: Int, _ s: Build.State, _ hours: Double) {
+            b.builds.append(Build(repo: "you/\(r)", name: name, workflow: b.builds.count, run: n, number: n, state: s, at: Date().addingTimeInterval(-hours * 3600), url: URL(string: "https://github.com/you/\(r)/actions")!))
+        }
+        test("lantern", "Tests", 88, .failed, 2); test("harbour", "Release", 14, .failed, 26); test("ferry", "Tests", 206, .running, 0.1)
+        test("harbour", "Tests", 131, .passed, 3); test("ferry", "Site", 40, .passed, 30); test("lantern", "Links", 12, .passed, 70)
+        b.builds[2].queued = true
+        b.buildsAt = Date()
         b.loadedAt = Date()
         return b
     }

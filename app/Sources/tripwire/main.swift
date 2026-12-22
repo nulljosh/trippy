@@ -4,6 +4,7 @@ import TripwireCore
 // tripwire-cli list [owner/repo]
 // tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url|github] [--proof sonnet]
 // tripwire-cli send|status|merge [owner/repo]
+// tripwire-cli tests                 what is failing on every main branch; only reads, so it is safe while the app runs
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
 // The free local model holds unless --open is given: it is small, so someone should look first.
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -19,6 +20,14 @@ let command = args.first ?? "list", repo = args.dropFirst().first
 func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }
 
 Task { @MainActor in
+    if command == "tests" {
+        guard let token = await Board.ghToken() else { fail("Sign in first: gh auth login") }
+        do {
+            let all = try await GitHub(token: token).builds()
+            for s in Build.State.allCases { let part = all.filter { $0.state == s }; print("\(s.words)  \(part.count)"); if s != .passed { for b in part { print("  \(b.project)  \(b.name) #\(b.number)  \(b.at.ago)  \(b.url)") } } }
+        } catch { fail(error.localizedDescription) }
+        exit(0)
+    }
     let board = Board()
     guard let token = await Board.ghToken() else { fail("Sign in first: gh auth login") }
     do { try await board.signIn(token) } catch { fail(error.localizedDescription) }
@@ -55,7 +64,7 @@ Task { @MainActor in
             print("\(i.id)  \(board.pulls[i.id]?.words ?? "?")  \(board.record(i).pr?.absoluteString ?? "")")
         }
         if let t = board.trouble { fail(t) }
-    default: fail("tripwire-cli list | sweep | send | status | merge [owner/repo]")
+    default: fail("tripwire-cli list | tests | sweep | send | status | merge [owner/repo]")
     }
     exit(0)
 }

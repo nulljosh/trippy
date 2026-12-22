@@ -43,7 +43,8 @@ public struct Fixer: Sendable {
         return nil
     }
 
-    static func folder(_ issue: Issue) -> String { workRoot + "/\(issue.repo.replacingOccurrences(of: "/", with: "-"))-\(issue.number)" }
+    static func short(_ repo: String) -> String { repo.replacingOccurrences(of: "/", with: "-") }
+    static func folder(_ issue: Issue) -> String { workRoot + "/\(short(issue.repo))-\(issue.number)" }
 
     /// The change as it stands, while it is still being written. Takes no lock, so it never gets in the way of the fix.
     static func soFar(_ issue: Issue) async -> String? {
@@ -83,9 +84,7 @@ public struct Fixer: Sendable {
         defer { if !keep { try? FileManager.default.removeItem(atPath: dir) } }
 
         log("Getting the code")
-        try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
-
-        let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = try await Shelf.shared.checkout("https://github.com/\(issue.repo).git", name: Self.short(issue.repo), into: dir, git: Self.credential, env: gitEnv)
 
         if engine.kind != .ollama { log("\(engine.label) is on it") }
         step(.write)
@@ -202,8 +201,7 @@ public struct Fixer: Sendable {
         try FileManager.default.createDirectory(atPath: Self.workRoot, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
         log("Getting the pull request")
-        try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "--branch", branch, "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
-        let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = try await Shelf.shared.checkout("https://github.com/\(issue.repo).git", name: Self.short(issue.repo), branch: branch, into: dir, git: Self.credential, env: gitEnv)
         guard base == sha else { throw Trouble("The pull request changed in the meantime.") }
         let diff = try await github.diff(pr)
         step(.write); log("\(engine.label) is correcting it")

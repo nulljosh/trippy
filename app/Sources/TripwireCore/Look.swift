@@ -154,6 +154,22 @@ public struct Pie: View {
     }
 }
 
+/// A project's pie while its issues are being fixed: an amber ring around it fills as the work in hand gets on.
+public struct BusyPie: View {
+    let share: Double, work: [Live]
+    public init(_ share: Double, _ work: [Live]) { self.share = share; self.work = work }
+    public var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { t in
+            let on = work.isEmpty ? 0 : work.reduce(0) { $0 + $1.whole(t.date) } / Double(work.count)
+            ZStack {
+                Circle().stroke(Look.wait.opacity(0.25), lineWidth: 2)
+                Circle().trim(from: 0, to: max(0.04, on)).stroke(Look.wait, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.linear(duration: 1), value: on)
+                Pie(share).scaleEffect(0.72)
+            }.frame(width: 16, height: 16)
+        }.accessibilityHidden(true)
+    }
+}
+
 /// The app's own icon.
 public struct AppMark: View {
     let size: CGFloat

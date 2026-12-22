@@ -20,6 +20,9 @@ import SwiftUI
     @Published public var loadedAt: Date?
     @Published public internal(set) var usage: Usage?     // how full the Claude plan is, once it is known
     @Published public internal(set) var resting: Date?    // the sweep waits for a limit to reset until then
+    @Published public internal(set) var builds: [Build] = []   // the tests on each project's main branch
+    @Published public internal(set) var readingBuilds = false
+    public internal(set) var buildsAt: Date?
     @Published public var diffs: [String: String] = [:]   // the code in a pull request that was not written on this device
 
     @Published public var session = Session.checking
@@ -143,6 +146,16 @@ import SwiftUI
 
     public var repos: [(repo: String, count: Int)] {
         Dictionary(grouping: issues, by: \.repo).map { ($0.key, $0.value.filter { stage($0) != .merged }.count) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
+    }
+    /// The projects with an issue in hand and what is going on in each, the one started first on top.
+    public var hands: [(repo: String, work: [Live])] {
+        var out: [(repo: String, work: [Live])] = []
+        for id in going {
+            guard let l = live[id], let cut = id.lastIndex(of: "#") else { continue }
+            let repo = String(id[..<cut])
+            if let n = out.firstIndex(where: { $0.repo == repo }) { out[n].work.append(l) } else { out.append((repo, [l])) }
+        }
+        return out
     }
     /// How much of each project has a fix, 0 to 1.
     public var shares: [String: Double] {
@@ -325,7 +338,8 @@ import SwiftUI
         public var limit: Int           // pull requests (or ready fixes) to stop after
         public var width: Int           // fixes at once
         public var openPRs: Bool        // false holds each fix for a look first
-        public init(repo: String?, limit: Int = .max, width: Int = 1, openPRs: Bool = true) { self.repo = repo; self.limit = limit; self.width = width; self.openPRs = openPRs }
+        public var only: Set<String>?   // just these issues, for a Fix on the Tests page
+        public init(repo: String?, only: Set<String>? = nil, limit: Int = .max, width: Int = 1, openPRs: Bool = true) { self.repo = repo; self.only = only; self.limit = limit; self.width = width; self.openPRs = openPRs }
     }
 
     var sweep: Task<Void, Never>?
@@ -351,7 +365,7 @@ import SwiftUI
         guard let a = UserDefaults.standard.array(forKey: unfinished) as? [String], a.count == 2, let n = Int(a[1]), n > 0 else { return nil }
         return (a[0].isEmpty ? nil : a[0], n)
     }
-    func remember(_ plan: Plan, fixed: Int) { UserDefaults.standard.set([plan.repo ?? "", String(plan.limit == .max ? .max : plan.limit - fixed)], forKey: Self.unfinished) }
+    func remember(_ plan: Plan, fixed: Int) { if plan.only == nil { UserDefaults.standard.set([plan.repo ?? "", String(plan.limit == .max ? .max : plan.limit - fixed)], forKey: Self.unfinished) } }
 
     /// For quitting: everything in hand is let go, and the sweep is remembered so the next launch carries on with it.
     public func pause() async {
@@ -398,19 +412,20 @@ import SwiftUI
         defer { rest = Date().addingTimeInterval(trouble == nil ? 300 : 1800); sweeping = nil; sweep = nil }
         if let why = await engine.missing() { trouble = why; progress = ""; return }
         var fixed = 0, failures = 0, stop = false
+        func line() -> [Issue] { waiting(in: plan.repo).filter { plan.only?.contains($0.id) ?? true } }
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
         let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
         // Fixes that were finished but never got out, because GitHub was down or the push failed.
         if plan.openPRs {
-            for i in unsent(in: plan.repo) where !Task.isCancelled && fixed < plan.limit {
+            for i in unsent(in: plan.repo) where plan.only == nil && !Task.isCancelled && fixed < plan.limit {
                 progress = "Sending a fix again"
                 if await openPR(i, engine: engine) == nil, stage(i) == .pr { fixed += 1; remember(plan, fixed: fixed) }
             }
         }
         var seen = Set<String>()
         while !stop, fixed < plan.limit, !Task.isCancelled {
-            if waiting(in: plan.repo).contains(where: { !seen.contains($0.id) }), await allowed(engine, 1) == 0 { await rest(engine); continue }
-            let batch = Array(waiting(in: plan.repo).filter { !seen.contains($0.id) }.prefix(40))
+            if line().contains(where: { !seen.contains($0.id) }), await allowed(engine, 1) == 0 { await rest(engine); continue }
+            let batch = Array(line().filter { !seen.contains($0.id) }.prefix(40))
             if batch.isEmpty { break }
             batch.forEach { seen.insert($0.id) }
             progress = "Sorting \(batch.count) issues"
@@ -433,7 +448,7 @@ import SwiftUI
                         group.addTask { let (ok, bad) = await self.attempt(i, engine: engine, openPR: plan.openPRs); return (i, ok, bad) }
                     }
                     // Everything that has come back counts here, so the line moves whenever an issue does.
-                    let left = waiting(in: plan.repo).filter { !seen.contains($0.id) }.count + queue.count
+                    let left = line().filter { !seen.contains($0.id) }.count + queue.count
                     total = done.count + min(left + busy, plan.limit - fixed)
                     let back = batch.map { stage($0) }, yours = back.filter { $0 == .person }.count, broke = back.filter { $0 == .failed }.count
                     progress = ["\(fixed) fixed", yours > 0 ? "\(yours) parked" : "", broke > 0 ? "\(broke) did not work" : "", "\(busy) in progress", "\(left) waiting"].filter { !$0.isEmpty }.joined(separator: ", ")
@@ -451,7 +466,7 @@ import SwiftUI
                 }
             }
         }
-        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(waiting(in: plan.repo).count) left to try, \(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
+        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(line().count) left to try, \(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
     }
 
     public func sort(_ batch: [Issue], engine: Engine) async throws {
@@ -564,6 +579,7 @@ import SwiftUI
     /// Reads the list again every minute, so issues closed anywhere else drop off it. `then` runs after each look.
     public func keepFresh(then: (() -> Void)? = nil) async {
         while !Task.isCancelled {
+            await loadBuilds(olderThan: 900)
             try? await Task.sleep(nanoseconds: 60_000_000_000)
             if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
             if !Task.isCancelled { then?() }
