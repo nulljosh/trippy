@@ -278,8 +278,8 @@ import SwiftUI
     var singles: [String: Task<Void, Never>] = [:]
 
     public func start(_ plan: Plan, engine: Engine) {
-        guard sweeping == nil else { return }
-        paused = false
+        guard sweeping == nil, sweep == nil else { return }
+        paused = false; sweeping = plan.repo ?? "every repo"   // said here and not in the task, or a second call in the same moment starts a second sweep
         sweep = Task { await run(plan, engine: engine) }
     }
 
@@ -418,6 +418,7 @@ import SwiftUI
     /// Returns whether it produced a fix, and the trouble if something broke. Parked is neither.
     func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
+        guard live[i.id] == nil else { return (false, nil) }   // two at once would share one folder
         logs[i.id] = []
         set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil }
         let began = Date(), id = i.id

@@ -55,6 +55,23 @@ final class CoreTests: XCTestCase {
         XCTAssertEqual(EngineKind.title("sonnet"), "Sonnet")
     }
 
+    @MainActor func testOnlyOneSweepAtATime() async {
+        let b = Board(store: nil), e = Engine(kind: .claude, model: EngineKind.auto)
+        b.start(.init(repo: nil), engine: e); let first = b.sweep
+        XCTAssertNotNil(b.sweeping, "it counts as sweeping before the task has run")
+        XCTAssertFalse(b.shouldCarryOn())
+        b.start(.init(repo: "you/harbour"), engine: e)
+        XCTAssertEqual(b.sweep, first, "a second call in the same moment does nothing")
+        first?.cancel(); await first?.value
+        XCTAssertNil(b.sweeping); XCTAssertNil(b.sweep)
+    }
+
+    @MainActor func testAnIssueInHandIsNotTakenAgain() async {
+        let b = Board(store: nil); b.issues = [issue(1)]; b.live[b.issues[0].id] = Live()
+        let (ok, bad) = await b.attempt(b.issues[0], engine: Engine(kind: .claude, model: "haiku"), openPR: false)
+        XCTAssertFalse(ok); XCTAssertEqual(b.stage(b.issues[0]), .open); _ = bad
+    }
+
     func testHowATryEnds() {
         XCTAssertEqual(Brief.read("x\nRESULT: part - the web half").end, .part)
         XCTAssertEqual(Brief.read("x\nRESULT: done - web/a.css line 4 has it").end, .done("web/a.css line 4 has it"))
