@@ -22,7 +22,7 @@
 #hero{padding:0;background:none}
 .tr.home .tr-page{display:grid;place-items:center;padding:32px}
 .tr .hero-copy{width:auto;max-width:640px;margin:0;padding:0;text-align:center}.tr .hero-copy h1{font-size:clamp(44px,5.2vw,84px);line-height:1.04}.tr .hero-copy p{font-size:17px}.tr .hero-copy .label{font-size:12px}.tr .hero-copy .fine{font-size:13px}
-#live .wall{display:none}#live .stage{padding:0;background:none}
+#live .wall{display:none}#live .stage{padding:0;background:none;overflow:visible}
 @media (max-width:1000px){.tr{grid-template-columns:280px 1fr}.tr-side{display:none}}
 @media (max-width:600px){.tr{grid-template-columns:1fr;height:auto;min-height:0}.tr.home .tr-page{display:grid;position:static;order:-1;padding:40px 16px 28px}.tr-list{border:0;border-top:1px solid var(--line)}.tr.open{min-height:560px}.tr-page{display:none;position:absolute;inset:0;background:var(--bg)}.tr.open .tr-page{display:block}.tr .tr-back{display:block;min-height:44px;color:var(--accent)}.tr-row{min-height:48px}.tr .tr-go{min-height:44px}}
 .tr .hero-copy h1{margin-bottom:16px}.tr .hero-copy .cta{margin:24px 0 16px}
