@@ -79,6 +79,8 @@ struct TripwireApp: App {
     @AppStorage("stopWeek") var stopWeek = 0
     @AppStorage("background") var background = false   // set through Keeper, which also looks after the login item
     @AppStorage("width") var width = 1
+    @AppStorage("gatherOff") private var gatherOff = false   // a sweep of every project also takes red tests and App Store rejections
+    var gather: Bool { get { !gatherOff } set { gatherOff = !newValue } }
     @AppStorage("openPRs") var openPRs = false   // the free model is small, so look before it posts
     @AppStorage("autoMerge") var autoMerge = false
     init() {

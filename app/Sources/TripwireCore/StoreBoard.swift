@@ -1,0 +1,129 @@
+import SwiftUI
+
+/// The App Store side of the board: what is live, what Apple turned down, and the issues that come out of it.
+public extension Board {
+    /// The person's own sign-in when there is one, the asc tool when there is not.
+    var apple: AppleLine? {
+        if isSample { return SampleLine() }
+        if AppleSession.shared.person != nil { return AppleSignedIn(AppleSession.shared) }
+        #if os(macOS)
+        return AscLine()
+        #else
+        return nil
+        #endif
+    }
+    var turned: [StoreApp] { apps.filter { $0.stage == .rejected } }
+
+    func loadApps(olderThan age: TimeInterval = 0) async {
+        guard file != nil, !readingApps, Date().timeIntervalSince(appsAt ?? .distantPast) >= age else { return }
+        readingApps = true; defer { readingApps = false; appsAt = Date() }
+        if AppleSession.shared.known, !AppleSession.shared.checked {
+            await AppleSession.shared.open()
+            for _ in 0..<20 where !AppleSession.shared.checked { try? await Task.sleep(nanoseconds: 500_000_000) }
+        }
+        guard let apple else { return }
+        do {
+            let fresh = try await apple.apps()
+            apps = fresh; storeTrouble = nil
+            for a in fresh where homes[a.id] == nil { await findHome(a) }
+            news(fresh)
+            for a in turned { if let r = try? await apple.rejection(a.id) { rejections[a.id] = r } }
+            if let u = URL(string: "https://itunes.apple.com/lookup?limit=200&id=" + fresh.map(\.id).joined(separator: ",")), let (d, _) = try? await URLSession.shared.data(from: u) { icons.merge(Self.icons(d)) { $1 } }
+        } catch { storeTrouble = error.localizedDescription }
+    }
+    nonisolated static func icons(_ d: Data) -> [String: URL] {
+        struct R: Decodable { struct A: Decodable { let trackId: Int; let artworkUrl100: URL? }; let results: [A] }
+        return Dictionary(((try? JSONDecoder().decode(R.self, from: d))?.results ?? []).compactMap { a in a.artworkUrl100.map { (String(a.trackId), $0) } }) { a, _ in a }
+    }
+
+    // MARK: which project an app is made in
+
+    func home(_ a: StoreApp) -> String? { homes[a.id].flatMap { $0.isEmpty ? nil : $0 } }
+    func apps(in repo: String) -> [StoreApp] { apps.filter { homes[$0.id] == repo } }
+    /// "Bugles" is made in bugle, "Co-Stanza" in costanza, "Pan Graphing" in pan.
+    nonisolated static func named(_ app: String, in repos: Set<String>) -> String? {
+        func plain(_ s: String) -> String { String(s.lowercased().filter { $0.isLetter || $0.isNumber }) }
+        let first = plain(app.split(separator: " ").first.map(String.init) ?? ""), tries = [plain(app), first, first.hasSuffix("s") ? String(first.dropLast()) : first]
+        let names = Dictionary(repos.sorted().map { (plain($0.split(separator: "/").last.map(String.init) ?? ""), $0) }) { a, _ in a }
+        return tries.lazy.filter { !$0.isEmpty }.compactMap { names[$0] }.first
+    }
+    /// By name when that is plain, otherwise by the bundle id in the code. GitHub only answers ten code searches a minute, so the answer is kept.
+    func findHome(_ a: StoreApp) async {
+        if let r = Self.named(a.name, in: Set(issues.map(\.repo) + builds.map(\.repo))) { homes[a.id] = r }
+        else if let github, let me, !a.bundle.isEmpty {
+            do { homes[a.id] = try await github.repo(holding: a.bundle, of: me.login) ?? "" } catch { return }   // asked again next time
+            try? await Task.sleep(nanoseconds: 6_500_000_000)
+        }
+        UserDefaults.standard.set(homes, forKey: "appHomes")
+    }
+
+    /// For whoever fixes an issue in this project: what the store says, which the code cannot show.
+    func facts(_ repo: String) -> String? { let s = apps(in: repo).map(\.facts).joined(separator: "\n"); return s.isEmpty ? nil : s }
+
+    /// A version went live or was turned down, so the parked issues that were waiting for the store get another look.
+    func news(_ fresh: [StoreApp]) {
+        let old = UserDefaults.standard.dictionary(forKey: "appStates") as? [String: String] ?? [:], now = Dictionary(uniqueKeysWithValues: fresh.map { ($0.id, $0.facts) })
+        UserDefaults.standard.set(now, forKey: "appStates")
+        let moved = Set(now.filter { old[$0.key] != $0.value }.keys.compactMap { homes[$0] })
+        for i in issues where stage(i) == .person && moved.contains(i.repo) && Self.aboutStore(i.title + " " + i.body.prefix(2000) + " " + record(i).note) { putBack(i) }
+    }
+    nonisolated static func aboutStore(_ s: String) -> Bool { s.range(of: #"app ?store|testflight|\bapple\b|app review|in review|store (listing|page|screenshots)|\basc\b"#, options: [.regularExpression, .caseInsensitive]) != nil }
+
+    // MARK: rejections
+
+    nonisolated static func title(_ a: StoreApp, _ v: StoreVersion) -> String { "[tripwire] App Store: \(a.name) \(v.number) for \(v.device) was rejected" }
+    func issue(for a: StoreApp) -> Issue? {
+        guard let v = a.latest.first(where: { $0.stage == .rejected }) else { return nil }
+        let t = Self.title(a, v); return issues.first { $0.title == t }
+    }
+    /// Files what Apple asked for as an issue in the app's project. From there it is fixed, checked and merged like any other.
+    func report(_ a: StoreApp) async -> Issue? {
+        if let i = issue(for: a) { return i }
+        guard let home = home(a), let v = a.latest.first(where: { $0.stage == .rejected }), !busy.contains(a.id) else { return nil }
+        busy.insert(a.id); defer { busy.remove(a.id) }
+        if rejections[a.id] == nil, let apple { rejections[a.id] = try? await apple.rejection(a.id) }
+        guard let r = rejections[a.id] else { trouble = "\(a.name): Apple's message could not be read. Sign in with your Apple account and try again."; return nil }
+        let i = await newIssue(home, title: Self.title(a, v), body: """
+            Apple turned this version down. What it asks for:
+
+            \(r.asks)
+
+            Change what this project's code, texts and listing files can settle. A new build and the answer to Apple come after that, from Trippy's App Store page.
+            """)
+        if i != nil { UserDefaults.standard.set((UserDefaults.standard.stringArray(forKey: "filedRejections") ?? []).suffix(200) + [Self.mark(v, r)], forKey: "filedRejections") }
+        return i
+    }
+    nonisolated static func mark(_ v: StoreVersion, _ r: Rejection) -> String { "\(v.id) \(Int(r.at.timeIntervalSince1970))" }
+    /// A fixed rejection stays red at Apple until the next build is in. It gets one issue, and another only when Apple says no again.
+    func waitsForBuild(_ a: StoreApp) -> Bool {
+        guard issue(for: a) == nil, let v = a.latest.first(where: { $0.stage == .rejected }), let r = rejections[a.id] else { return false }
+        return UserDefaults.standard.stringArray(forKey: "filedRejections")?.contains(Self.mark(v, r)) == true
+    }
+
+    /// Everything red joins the line before a sweep of every project: failing tests, and versions Apple turned down.
+    func gather() async {
+        guard !UserDefaults.standard.bool(forKey: "gatherOff") else { return }
+        for b in red where !Task.isCancelled { _ = await report(b) }
+        for a in turned where !Task.isCancelled && rejections[a.id]?.answered != true && !waitsForBuild(a) { _ = await report(a) }
+    }
+}
+
+extension GitHub {
+    /// The person's project whose code names this bundle id.
+    func repo(holding bundle: String, of login: String) async throws -> String? {
+        struct R: Decodable { struct I: Decodable { struct P: Decodable { let fullName: String }; let repository: P }; let items: [I] }
+        let q = "\"\(bundle)\" user:\(login)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
+        return try await get("/search/code?per_page=5&q=\(q)", as: R.self).items.map(\.repository.fullName).first { !$0.hasSuffix(".github.io") }   // a portfolio names every app
+    }
+}
+
+#if os(macOS)   // the models run on a Mac
+public extension Engine {
+    /// Better search words for one language. The answer is checked again here, whatever the model says.
+    func improve(_ w: SearchWords) async throws -> String {
+        guard let s = SearchWords.answer(try await ask(SearchWords.ask(w), careful: true)) else { throw Trouble("No useful words came back. Try again.") }
+        return s
+    }
+}
+#endif
+public extension Board { var isSample: Bool { file == nil } }

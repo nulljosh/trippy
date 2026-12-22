@@ -56,8 +56,8 @@ jobs:
             xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Trippy.app
             for look in light dark; do
               xcrun simctl ui "$id" appearance $look
-              for s in list issue pull signin; do
-                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=()
+              for s in list tests issue pull signin; do
+                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=(); [ $s = tests ] && args+=(-pile Tests)
                 xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
                 was=0
                 for try in $(seq 15); do   # an empty page is under 110 KB, and two pictures of the same size mean the opening animation is over
@@ -67,6 +67,11 @@ jobs:
                 done
                 echo "::error::$1 $s $look never settled"; blank=1
               done
+              if [ $1 = iphone ]; then   # the README's moving picture: one round of -film is 12.5 seconds, app/phone-film.sh cuts it out
+                xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire -demo YES -film YES; sleep 8
+                xcrun simctl io "$id" recordVideo --codec h264 --force "shots/film-$look.mp4" & rec=$!
+                sleep 34; kill -INT $rec; wait $rec || true
+              fi
             done
             xcrun simctl shutdown "$id"
           }

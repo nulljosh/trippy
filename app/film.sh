@@ -13,6 +13,7 @@ gif() { # frames, width, colours, out
 }
 for look in light dark; do
   gif "$work/$look/window-%03d.png" 1160 128 "../web/sweep-$look.gif"
+  gif "$work/$look/tour-%03d.png" 1160 128 "../web/store-$look.gif"
   gif "$work/$look/menu-%03d.png" 680 96 "../web/menu-$look.gif"
 done
 ls -la ../web/*.gif

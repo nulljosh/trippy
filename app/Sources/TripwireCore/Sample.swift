@@ -65,9 +65,33 @@ import Foundation
                  }
             """
         }
+        func test(_ r: String, _ name: String, _ n: Int, _ s: Build.State, _ hours: Double) {
+            b.builds.append(Build(repo: "you/\(r)", name: name, workflow: b.builds.count, run: n, number: n, state: s, at: Date().addingTimeInterval(-hours * 3600), url: URL(string: "https://github.com/you/\(r)/actions")!))
+        }
+        test("lantern", "Tests", 88, .failed, 2); test("harbour", "Release", 14, .failed, 26); test("ferry", "Tests", 206, .running, 0.1)
+        test("harbour", "Tests", 131, .passed, 3); test("ferry", "Site", 40, .passed, 30); test("lantern", "Links", 12, .passed, 70)
+        b.builds[2].queued = true
+        b.buildsAt = Date()
+        func app(_ id: String, _ name: String, _ v: [(String, String, String, Double)]) {
+            b.apps.append(StoreApp(id: id, name: name, bundle: "com.you.\(name.lowercased())", versions: v.enumerated().map { n, x in StoreVersion(id: "\(id)-\(n)", platform: x.0, number: x.1, state: x.2, at: Date().addingTimeInterval(-x.3 * 86_400)) }))
+            b.homes[id] = "you/\(name.lowercased())"
+        }
+        app("1", "Harbour", [("IOS", "2.4", "REJECTED", 1), ("MAC_OS", "2.4", "READY_FOR_DISTRIBUTION", 3)])
+        app("2", "Ferry", [("IOS", "1.9", "WAITING_FOR_REVIEW", 2)]); app("3", "Lantern", [("IOS", "3.0", "READY_FOR_DISTRIBUTION", 20), ("MAC_OS", "3.1", "PREPARE_FOR_SUBMISSION", 1)])
+        b.rejections["1"] = Rejection(thread: "", version: "2.4", platform: "IOS", rules: ["5.1.1 Legal: Privacy - Data Collection and Storage"], said: "Guideline 5.1.1(ii) - Legal - Privacy\n\nThe purpose string for location does not say how the app uses it.\n\nUpdate it to explain how the app will use the data and give an example.", at: Date(), answered: false)
         b.loadedAt = Date()
         return b
     }
+}
+
+/// App Store Connect for the made-up apps.
+struct SampleLine: AppleLine {
+    let name = "sample"
+    func send(_ method: String, _ path: String, _ query: [(String, String)], _ body: Data?) async throws -> Data {
+        Data((path.hasSuffix("appInfos") ? #"{"data":[],"included":[{"type":"appInfoLocalizations","id":"n","attributes":{"locale":"en-US","name":"Harbour","subtitle":"Tide times for sailors"}},{"type":"appInfoLocalizations","id":"f","attributes":{"locale":"fr-FR","name":"Harbour","subtitle":"Horaires des marées"}}]}"#
+            : #"{"data":[{"type":"appStoreVersionLocalizations","id":"1","attributes":{"locale":"en-US","keywords":"tide, times, boat, sailing,boat,harbour"}},{"type":"appStoreVersionLocalizations","id":"2","attributes":{"locale":"fr-FR","keywords":"marée,bateau,voile,port,mer,navigation,météo,vent,côte,plage,pêche,surf,phare,ancre,nœuds,lune,houle"}}]}"#).utf8)
+    }
+    func rejection(_ app: String) async throws -> Rejection? { nil }
 }
 
 public extension DeviceLogin.Code {

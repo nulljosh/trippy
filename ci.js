@@ -14,10 +14,12 @@ const dispatchFix = (env, repo, run, issue) => gh(env, `/repos/${FIXER}/actions/
 // open issue: close it. One issue per failing workflow, not per failing run, so a workflow that
 // stays red (a 30 minute cron) can't file a new copy every tick.
 const verdict = ['success', 'failure', 'timed_out']; // a cancelled run (superseded push) says nothing
+// A run someone started (the app asking Samantha, a manual release) is not CI. Red, it went to whoever pressed the button; green, it still counts.
+const says = r => verdict.includes(r.conclusion) && !(r.event === 'workflow_dispatch' && r.conclusion !== 'success');
 export function ciPlan(runs, state) {
   const latest = new Map();
   const rerunning = new Set(runs.filter(r => r.status !== 'completed' && r.run_attempt > 1).map(r => r.workflow_id)); // wait for the answer
-  for (const r of runs) if (verdict.includes(r.conclusion) && !latest.has(r.workflow_id) && !rerunning.has(r.workflow_id)) latest.set(r.workflow_id, r);
+  for (const r of runs) if (says(r) && !latest.has(r.workflow_id) && !rerunning.has(r.workflow_id)) latest.set(r.workflow_id, r);
   const open = [], close = [];
   for (const [wf, r] of latest) {
     const had = state[wf]?.issue;
@@ -37,7 +39,7 @@ export const noRunner = (run, jobs) => jobs.length > 0 && !failed(jobs).length &
 async function settle(env, repo, branch, runs, state) {
   const gone = [];
   for (const wf of Object.keys(state)) {
-    if (!state[wf]?.issue || runs.some(r => String(r.workflow_id) === wf && verdict.includes(r.conclusion))) continue;
+    if (!state[wf]?.issue || runs.some(r => String(r.workflow_id) === wf && says(r))) continue;
     const info = await gh(env, `/repos/${repo}/actions/workflows/${wf}`).catch(e => { if (String(e).includes('-> 404')) return { state: 'deleted' }; throw e; });
     if (info.state === 'deleted') { gone.push({ wf, issue: state[wf].issue }); continue; }
     const { workflow_runs: more = [] } = await gh(env, `/repos/${repo}/actions/workflows/${wf}/runs?branch=${branch}&per_page=10`);
@@ -80,6 +82,10 @@ export async function ciCheck(env) {
           '---',
           'tripwire is on it: a fix PR or an explanation lands here shortly.',
         ];
+        // The app files the same issue when someone presses Fix on its Tests page, and has the fix in hand already.
+        const same = `[tripwire] CI failing: ${run.name || 'workflow'} #`;
+        const there = [await gh(env, `/repos/${repo}/issues?state=open&per_page=100`)].flat().find(i => i.title?.startsWith(same));
+        if (there) { state[run.workflow_id] = { run: run.id, issue: there.number }; await env.KV.put(key, JSON.stringify(state)); continue; }
         const opened = await gh(env, `/repos/${repo}/issues`, {
           method: 'POST',
           body: JSON.stringify({ title, body: lines.join('\n'), labels: ['tripwire'] })

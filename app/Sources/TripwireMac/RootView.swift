@@ -1,16 +1,19 @@
 import SwiftUI
 import UserNotifications
 import TripwireCore
+import TripwireStore
 
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
-    case all, look, pulls, repo(String)
+    case all, look, pulls, tests, apps, repo(String)
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
         case .all: "All issues"
         case .look: "To look at"
         case .pulls: "Pull requests"
+        case .tests: "Tests"
+        case .apps: "App Store"
         case .repo(let r): String(r.split(separator: "/").last ?? "")
         }
     }
@@ -19,6 +22,7 @@ enum Filter: Hashable {
         case .all: b.issues
         case .look: b.issues.filter { b.stage($0) == .ready }
         case .pulls: b.issues.filter { b.stage($0) == .pr }
+        case .tests, .apps: []
         case .repo(let r): b.issues(in: r)
         }
     }
@@ -32,6 +36,7 @@ struct RootView: View {
     @Binding var showNew: Bool
     @State var filter = Filter.all
     @State var picked: String?
+    @State var app: String?   // the one open on the App Store page
     @State private var query = ""
     @State private var keys: Any?
     @State private var window: NSWindow?
@@ -54,10 +59,17 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar(board: board, prefs: prefs, filter: $filter).frame(width: 216)
             Rectangle().fill(Look.line).frame(width: 1)
-            IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep).frame(minWidth: 352, maxWidth: 380).layoutPriority(1)
+            Group {
+                if filter == .tests { TestList(board: board, prefs: prefs, picked: $picked) }
+                else if filter == .apps { AppsList(board: board, prefs: prefs, app: $app, picked: $picked) }
+                else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep) }
+            }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
+                else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
+                    StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
+                }
                 else if !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board) }
             }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
@@ -115,10 +127,16 @@ struct Sidebar: View {
                     row(.all, icon: "smallcircle.filled.circle", Look.live, count: board.issues.filter { board.stage($0) != .merged }.count).keyboardShortcut("1")
                     row(.look, icon: "eye", Look.accent).keyboardShortcut("2")
                     row(.pulls, icon: "arrow.triangle.pull", Look.live).keyboardShortcut("3")
-                    if !board.repos.isEmpty { Text("Projects").font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4) }
-                    let shares = board.shares
-                    ForEach(board.repos, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count, share: shares[r.repo] ?? 0) }
-                }.padding(.horizontal, 8).padding(.bottom, 8)
+                    row(.tests, icon: "checkmark.seal", board.red.isEmpty ? Look.live : Look.bad, count: board.red.count).keyboardShortcut("4")
+                    row(.apps, icon: "bag", board.turned.isEmpty ? Look.live : Look.bad, count: board.turned.count).keyboardShortcut("5")
+                    let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
+                    if !hands.isEmpty {
+                        head("Working on now", Look.wait)
+                        ForEach(hands, id: \.repo) { h in row(.repo(h.repo), icon: nil, Look.sub, count: repos.first { $0.repo == h.repo }?.count ?? h.work.count, share: shares[h.repo] ?? 0, work: h.work) }
+                    }
+                    if !rest.isEmpty { head("Projects", Look.sub) }
+                    ForEach(rest, id: \.repo) { r in row(.repo(r.repo), icon: nil, Look.sub, count: r.count, share: shares[r.repo] ?? 0) }
+                }.padding(.horizontal, 8).padding(.bottom, 8).animation(.easeOut(duration: 0.2), value: board.hands.map(\.repo))
             }
             Rectangle().fill(Look.line).frame(height: 1)
             Button { openSettings() } label: {
@@ -134,19 +152,24 @@ struct Sidebar: View {
         }.background(Glass(.sidebar))
     }
 
-    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil, share: Double = 0) -> some View {
+    func head(_ s: String, _ tint: Color) -> some View {
+        Text(s).font(.caption.weight(.semibold)).foregroundColor(tint).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+    }
+
+    func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil, share: Double = 0, work: [Live] = []) -> some View {
         let n = count ?? f.issues(board).count
         return Button { filter = f } label: {
             HStack(spacing: 8) {
-                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) } else { Pie(share).frame(width: 18) }
-                Text(f.title).fontWeight(filter == f ? .semibold : .regular).lineLimit(1)
+                if let icon { Image(systemName: icon).foregroundColor(tint).frame(width: 18) } else if work.isEmpty { Pie(share).frame(width: 18) } else { BusyPie(share, work).frame(width: 18) }
+                Text(f.title).fontWeight(filter == f || !work.isEmpty ? .semibold : .regular).lineLimit(1)
                 Spacer(minLength: 4)
-                if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
+                if !work.isEmpty { Text("\(work.count) of \(max(n, work.count))").font(.caption.weight(.medium).monospacedDigit()).foregroundColor(Look.wait).fixedSize() }
+                else if n > 0 { Text("\(n)").font(.caption.monospacedDigit()).foregroundColor(Look.sub) }
             }
             .padding(.horizontal, 8).frame(height: 28)
             .background(filter == f ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
             .contentShape(Rectangle())
-        }.buttonStyle(.plain).help(icon == nil ? "\(Int((share * 100).rounded()))% has a fix" : "")
+        }.buttonStyle(.plain).help(icon == nil ? "\(Int((share * 100).rounded()))% has a fix" + (work.isEmpty ? "" : ", \(work.count) being fixed now") : "")
     }
 }
 
@@ -298,6 +321,57 @@ struct IssueList: View {
     func fold(_ name: String) {
         var s = Self.set(closed); if s.remove(name) == nil { s.insert(name) }
         withAnimation(.easeOut(duration: 0.15)) { closed = s.sorted().joined(separator: "\n") }
+    }
+}
+
+/// The tests on every project's main branch, the red ones on top.
+struct TestList: View {
+    @ObservedObject var board: Board
+    @ObservedObject var prefs: Prefs
+    @Binding var picked: String?
+
+    var body: some View {
+        let fixable = board.red.filter { b in board.issue(for: b).map { [.open, .person, .failed].contains(board.stage($0)) } ?? true }
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 2) {
+                ForEach(Build.State.allCases, id: \.self) { s in
+                    let part = board.builds.filter { $0.state == s }
+                    if !part.isEmpty {
+                        Text("\(s.words)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4)
+                        ForEach(part) { b in BuildRow(board: board, b, fix: { Task { await fix([b], show: true) } }, open: { picked = $0.id }).padding(8) }
+                    }
+                }
+            }.padding(.horizontal, 8).padding(.bottom, 16)
+        }
+        .overlay {
+            if board.builds.isEmpty { if board.readingBuilds { ProgressView("Reading your tests") } else { Text("No project runs tests on GitHub yet").foregroundColor(Look.sub) } }
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                HStack(spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Tests").font(.title2.weight(.bold))
+                        Text(board.red.isEmpty ? "Nothing is failing" : "\(board.red.count) failing, \(board.builds.filter { $0.state == .passed }.count) passing").font(.callout.monospacedDigit()).foregroundColor(Look.sub).lineLimit(1)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                    Group {
+                        Button { Task { await board.loadBuilds() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                            .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.readingBuilds ? 0.3 : 1).disabled(board.readingBuilds).help("Refresh").accessibilityLabel("Refresh")
+                        if !fixable.isEmpty { Button("Fix \(fixable.count)") { Task { await fix(fixable, show: false) } }.buttonStyle(MainButton()).help("Fix everything that is failing") }
+                    }.fixedSize()
+                }.padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 12)
+                if let t = board.trouble { Text(t).font(.callout).textSelection(.enabled).lineLimit(6).frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Look.removed, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).padding(.horizontal, 16).padding(.bottom, 12) }
+                Rectangle().fill(Look.line).frame(height: 1)
+            }.background(.bar)
+        }
+        .background(Look.bg.opacity(0.7)).background(Glass(.sidebar))
+        .task { await board.loadBuilds(olderThan: 120) }
+    }
+
+    /// During a sweep they join the line, so no more fixes run at once than Settings allows.
+    func fix(_ all: [Build], show: Bool) async {
+        var ids: Set<String> = []
+        for b in all { if let i = await board.report(b) { ids.insert(i.id); if board.stage(i) != .open { board.putBack(i) }; if show { picked = i.id } } }
+        if !ids.isEmpty { board.start(.init(repo: nil, only: ids, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine) }
     }
 }
 
@@ -500,6 +574,7 @@ struct SweepSheet: View {
                 Line("Stop after") { Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden() }
                 Line("At once") { Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden() }
                 Line("When a fix is ready") { Picker("", selection: $prefs.after) { Text("Show me first").tag(Prefs.After.hold); Text("Open the pull request").tag(Prefs.After.send); Text("Merge when tests pass").tag(Prefs.After.merge) }.labelsHidden() }
+                if repo == nil { Line("Also red tests and rejections") { Toggle("", isOn: $prefs.gather).labelsHidden().toggleStyle(.switch).controlSize(.small) } }
                 Line("Tell me when done") { Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
                 Line("Written by") { Text(prefs.engineLabel).fontWeight(.medium) }
             }
@@ -543,6 +618,7 @@ struct SettingsView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
             }
+            AppleAccount(board: board)
             HStack(alignment: .firstTextBaseline, spacing: 16) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep running in the background").fontWeight(.medium)

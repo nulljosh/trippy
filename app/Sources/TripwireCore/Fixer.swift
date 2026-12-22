@@ -20,7 +20,8 @@ public enum Bench {
 /// One issue, from a fresh clone to a pull request. The model only ever sees the clone; the GitHub token stays out here.
 public struct Fixer: Sendable {
     public let github: GitHub, token: String, me: GitHub.User, engine: Engine
-    public init(github: GitHub, token: String, me: GitHub.User, engine: Engine) { self.github = github; self.token = token; self.me = me; self.engine = engine }
+    public var facts: String?   // what App Store Connect says about this project's apps
+    public init(github: GitHub, token: String, me: GitHub.User, engine: Engine, facts: String? = nil) { self.github = github; self.token = token; self.me = me; self.engine = engine; self.facts = facts }
 
     public enum Outcome: Sendable { case ready(Patch), done(String), person(String) }
 
@@ -43,7 +44,8 @@ public struct Fixer: Sendable {
         return nil
     }
 
-    static func folder(_ issue: Issue) -> String { workRoot + "/\(issue.repo.replacingOccurrences(of: "/", with: "-"))-\(issue.number)" }
+    static func short(_ repo: String) -> String { repo.replacingOccurrences(of: "/", with: "-") }
+    static func folder(_ issue: Issue) -> String { workRoot + "/\(short(issue.repo))-\(issue.number)" }
 
     /// The change as it stands, while it is still being written. Takes no lock, so it never gets in the way of the fix.
     static func soFar(_ issue: Issue) async -> String? {
@@ -64,7 +66,7 @@ public struct Fixer: Sendable {
         if engine.onGitHub {
             let hidden = try await github.isPrivate(issue.repo)
             if hidden || Bench.sitting(), let other = engine.proof?.engine {
-                var out = try await Fixer(github: github, token: token, me: me, engine: other).work(issue, step: step, log: log)
+                var out = try await Fixer(github: github, token: token, me: me, engine: other, facts: facts).work(issue, step: step, log: log)
                 if case .ready(var p) = out { p.by = other.label; out = .ready(p) }
                 return out
             }
@@ -83,16 +85,14 @@ public struct Fixer: Sendable {
         defer { if !keep { try? FileManager.default.removeItem(atPath: dir) } }
 
         log("Getting the code")
-        try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
-
-        let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = try await Shelf.shared.checkout("https://github.com/\(issue.repo).git", name: Self.short(issue.repo), into: dir, git: Self.credential, env: gitEnv)
 
         if engine.kind != .ollama { log("\(engine.label) is on it") }
         step(.write)
         let comments = try await github.comments(issue)
         var out: Outcome
         do {
-            out = try await Self.collect(dir, try await engine.fix(Brief.fix(issue, comments: comments, log: failing, room: engine.room), in: dir, log: log), base: base)
+            out = try await Self.collect(dir, try await engine.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: engine.room), in: dir, log: log), base: base)
         } catch let t as Trouble where (engine.proof != nil || engine.climbs) && !t.stops && !Task.isCancelled { out = .person(t.text) }
         if let proof = engine.proof?.engine, let name = engine.proof?.name {
             switch out {
@@ -105,7 +105,7 @@ public struct Fixer: Sendable {
                 // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
                 log("\(engine.label) could not do it: \(why)"); log("\(name) is taking over")
                 try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir)
-                out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, room: proof.room), in: dir, log: log), base: base)
+                out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: proof.room), in: dir, log: log), base: base)
                 step(.check)
                 if case .ready(var p) = out { p.by = proof.label; out = .ready(p) }
             }
@@ -115,13 +115,13 @@ public struct Fixer: Sendable {
             let top = engine.top
             log("\(engine.label) could not do it: \(why)"); log("\(top.label) is taking over")
             try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir); try await Shell.must("git", ["clean", "-fdq"], in: dir)
-            out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: comments, log: failing, room: top.room), in: dir, log: log), base: base)
+            out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: top.room), in: dir, log: log), base: base)
             if case .ready(var p) = out { p.by = top.label; out = .ready(p) }
         }
         if case .done(let why) = out {
             log("Checking that it really is done")
             guard let reader = [engine.top, engine.proof?.engine].compactMap({ $0 }).first(where: { $0.kind == .claude }) else { return .person("It looks done already. \(why)") }
-            let (close, words) = Brief.readDone(try await reader.look(Brief.done(issue, why: why), in: dir, log: log))
+            let (close, words) = Brief.readDone(try await reader.look(Brief.done(issue, why: why, facts: facts), in: dir, log: log))
             out = close ? .done(words) : .person("It looked done, but a second look says: \(words)")
         }
         if case .ready = out { keep = true }
@@ -202,8 +202,7 @@ public struct Fixer: Sendable {
         try FileManager.default.createDirectory(atPath: Self.workRoot, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
         log("Getting the pull request")
-        try await Shell.must("git", Self.credential + ["clone", "--quiet", "--depth", "1", "--branch", branch, "https://github.com/\(issue.repo).git", dir], env: gitEnv, timeout: 600)
-        let base = try await Shell.must("git", ["rev-parse", "HEAD"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        let base = try await Shelf.shared.checkout("https://github.com/\(issue.repo).git", name: Self.short(issue.repo), branch: branch, into: dir, git: Self.credential, env: gitEnv)
         guard base == sha else { throw Trouble("The pull request changed in the meantime.") }
         let diff = try await github.diff(pr)
         step(.write); log("\(engine.label) is correcting it")
