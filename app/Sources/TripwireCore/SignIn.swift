@@ -236,7 +236,8 @@ public struct SignInPage: View {
     #else
     let tall: CGFloat = 36
     #endif
-    @MainActor public init(board: Board, flow: SignInFlow? = nil) { self.board = board; _flow = StateObject(wrappedValue: flow ?? SignInFlow()) }
+    var tour: (() -> Void)?   // shows the app with made-up issues
+    @MainActor public init(board: Board, flow: SignInFlow? = nil, tour: (() -> Void)? = nil) { self.board = board; self.tour = tour; _flow = StateObject(wrappedValue: flow ?? SignInFlow()) }
 
     public var body: some View {
         ScrollView {
@@ -247,6 +248,7 @@ public struct SignInPage: View {
                 if let n = board.signInNote, flow.wrong == nil { Text(n).foregroundColor(Look.wait) }
                 if let c = flow.code { waiting(c) } else { choices }
                 if let w = flow.wrong { Label(w, systemImage: "exclamationmark.circle.fill").foregroundColor(Look.bad) }
+                if let tour, flow.code == nil { Button("Look Around With Sample Issues", action: tour).buttonStyle(.plain).foregroundColor(Look.accent).frame(minHeight: 44).contentShape(Rectangle()) }
                 Text("Your sign-in stays in this device's Keychain and only ever goes to GitHub.").font(.footnote).foregroundColor(Look.sub)
             }.fixedSize(horizontal: false, vertical: true).padding(24).padding(.top, 64).frame(maxWidth: 480, alignment: .leading).frame(maxWidth: .infinity)
         }
@@ -283,7 +285,7 @@ public struct SignInPage: View {
 
     @ViewBuilder func waiting(_ c: DeviceLogin.Code) -> some View {
         Text(c.userCode).font(.system(size: 40, weight: .bold, design: .monospaced)).textSelection(.enabled)
-            .padding(.vertical, 16).frame(maxWidth: .infinity).background(Look.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.vertical, 16).frame(maxWidth: .infinity).background(Look.surface, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
             .accessibilityLabel("Your code: " + c.userCode.map(String.init).joined(separator: " "))
         Text("The code is copied. Paste it on the GitHub page that just opened, and this screen moves on by itself.").foregroundColor(Look.sub)
         HStack(spacing: 8) {

@@ -40,6 +40,14 @@ public struct GitHub: Sendable {
     func data(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> Data { try await send(method, path, body).0 }
 
     func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> (Data, HTTPURLResponse) {
+        // GitHub has short outages. Reading again is safe, writing again might do a thing twice.
+        for wait in method == "GET" ? [2.0, 8, 30] : [] {
+            do { return try await once(method, path, body) } catch let t as Trouble where (500...504).contains(t.status ?? 0) { try await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
+        }
+        return try await once(method, path, body)
+    }
+
+    private func once(_ method: String, _ path: String, _ body: [String: Any]?) async throws -> (Data, HTTPURLResponse) {
         var r = URLRequest(url: URL(string: "https://api.github.com" + path)!, timeoutInterval: 60)
         r.httpMethod = method
         r.cachePolicy = .reloadIgnoringLocalCacheData

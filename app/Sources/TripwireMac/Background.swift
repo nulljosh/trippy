@@ -181,7 +181,7 @@ struct MenuPanel: View {
             Rectangle().fill(Look.line).frame(height: 1)
             buttons.padding(16)
         }
-        .frame(width: 340).background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
+        .frame(width: 340).foregroundColor(Look.text).tint(Look.accent)
     }
 
     /// The oldest five, so rows do not jump about.

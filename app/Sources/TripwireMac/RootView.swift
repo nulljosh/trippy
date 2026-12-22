@@ -59,9 +59,9 @@ struct RootView: View {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
                 else if !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board) }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
         }
-        .background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
+        .foregroundColor(Look.text).tint(Look.accent)
         .ignoresSafeArea(edges: .top)
         .sheet(isPresented: $showSweep) { SweepSheet(board: board, prefs: prefs, repo: filter.repo) { showSweep = false } }
         .sheet(isPresented: $showNew) { NewIssue(board: board, repo: filter.repo) { i in showNew = false; if let i { picked = i.id } }.frame(width: 480) }
@@ -130,7 +130,7 @@ struct Sidebar: View {
                     Spacer(minLength: 0)
                 }.padding(.horizontal, 16).padding(.vertical, 12).contentShape(Rectangle())
             }.buttonStyle(.plain).help("Settings, Trippy \(appVersion)")
-        }.background(Look.surface)
+        }.background(Glass(.sidebar))
     }
 
     func row(_ f: Filter, icon: String?, _ tint: Color, count: Int? = nil, share: Double = 0) -> some View {
@@ -222,7 +222,30 @@ struct IssueList: View {
 
     var body: some View {
         let count = sections.filter { $0.0 != "Fixed" }.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
-        VStack(spacing: 0) {
+            ScrollViewReader { scroll in
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(sections, id: \.0) { name, part in
+                            let shut = query.isEmpty && name != "Working" && Self.set(closed).contains(name)
+                            Button { if name == "Working" { picked = nil } else { fold(name) } } label: {
+                                HStack(spacing: 8) {
+                                    Text("\(name)  \(part.count)")
+                                    if name == "Working" { Spacer(minLength: 0); Text("Watch").foregroundColor(Look.accent) }
+                                    else { Image(systemName: shut ? "chevron.right" : "chevron.down").font(.caption2.weight(.semibold)); Spacer(minLength: 0) }
+                                }.font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).contentShape(Rectangle())
+                            }.buttonStyle(.plain).help(name == "Working" ? "Watch the work" : shut ? "Show these" : "Hide these").accessibilityValue(shut ? "Hidden" : "")
+                            ForEach(shut ? [] : part) { i in IssueRow(board: board, prefs: prefs, i: i, repo: repo, picked: $picked).id(i.id) }
+                        }
+                    }.padding(.horizontal, 8).padding(.bottom, 16)
+                }
+                .onChange(of: picked) { p in if let p { withAnimation(.easeOut(duration: 0.15)) { scroll.scrollTo(p) } } }
+            }
+            .overlay {
+                if board.issues.isEmpty && (board.loading || board.session == .checking) { ProgressView("Reading your issues") }
+                else if sections.isEmpty && !board.loading { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
+            }
+            .safeAreaInset(edge: .top, spacing: 0) {
+                VStack(spacing: 0) {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(filter.title).font(.title2.weight(.bold)).lineLimit(1)
@@ -264,29 +287,9 @@ struct IssueList: View {
                 }.buttonStyle(.plain).help(board.sweeping != nil ? "Watch the work" : "").padding(.horizontal, 16).padding(.bottom, 12)
             }
             Rectangle().fill(Look.line).frame(height: 1)
-            ScrollViewReader { scroll in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        ForEach(sections, id: \.0) { name, part in
-                            let shut = query.isEmpty && name != "Working" && Self.set(closed).contains(name)
-                            Button { if name == "Working" { picked = nil } else { fold(name) } } label: {
-                                HStack(spacing: 8) {
-                                    Text("\(name)  \(part.count)")
-                                    if name == "Working" { Spacer(minLength: 0); Text("Watch").foregroundColor(Look.accent) }
-                                    else { Image(systemName: shut ? "chevron.right" : "chevron.down").font(.caption2.weight(.semibold)); Spacer(minLength: 0) }
-                                }.font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).contentShape(Rectangle())
-                            }.buttonStyle(.plain).help(name == "Working" ? "Watch the work" : shut ? "Show these" : "Hide these").accessibilityValue(shut ? "Hidden" : "")
-                            ForEach(shut ? [] : part) { i in IssueRow(board: board, prefs: prefs, i: i, repo: repo, picked: $picked).id(i.id) }
-                        }
-                    }.padding(.horizontal, 8).padding(.bottom, 16)
-                }
-                .onChange(of: picked) { p in if let p { withAnimation(.easeOut(duration: 0.15)) { scroll.scrollTo(p) } } }
+                }.background(.bar)
             }
-            .overlay {
-                if board.issues.isEmpty && (board.loading || board.session == .checking) { ProgressView("Reading your issues") }
-                else if sections.isEmpty && !board.loading { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
-            }
-        }
+            .background(Look.bg.opacity(0.7)).background(Glass(.sidebar))
     }
 
     func fold(_ name: String) {
@@ -437,7 +440,8 @@ struct Detail: View {
                 .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
                 .padding(24).padding(.top, 12)
             }
-            Rectangle().fill(Look.line).frame(height: 1)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+              VStack(spacing: 0) {
             if r.stage == .ready, !board.busy.contains(issue.id) {
                 HStack(spacing: 8) {
                     TextField("Not right? Say what to change and it will try again", text: $note).textFieldStyle(.plain).onSubmit(tryAgain)
@@ -445,6 +449,8 @@ struct Detail: View {
                 }.padding(.horizontal, 12).frame(height: 40).overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).strokeBorder(Look.line)).padding(.horizontal, 24).padding(.top, 12)
             }
             HStack(spacing: 8) { actions(r) }.padding(.horizontal, 24).padding(.vertical, 12)
+              }.floatingBar()
+            }
         }
         .task(id: r.stage) { if r.stage == .pr { await board.readDiff(issue) } }
     }
@@ -499,7 +505,7 @@ struct SweepSheet: View {
                 Button("Start") { board.start(.init(repo: repo, limit: limit, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine); close() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
             }
         }
-        .padding(24).frame(width: 440).background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
+        .padding(24).frame(width: 440).background(Glass(.sheet)).foregroundColor(Look.text).tint(Look.accent)
     }
 }
 
@@ -543,7 +549,7 @@ struct SettingsView: View {
             Text("Trippy \(appVersion)").font(.caption).foregroundColor(Look.sub).textSelection(.enabled)
         }
         .textFieldStyle(.roundedBorder)
-        .padding(24).frame(width: 480).background(Look.bg).foregroundColor(Look.text).tint(Look.accent)
+        .padding(24).frame(width: 480).background(Glass(.sidebar)).foregroundColor(Look.text).tint(Look.accent)
         .onAppear { keyed = Set(["claude", "codex"].filter { Keychain.read($0) != nil }) }
         .task(id: "\(prefs.kind)\(prefs.ollamaModel)\(prefs.ollamaHost)") { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { await check() } }
     }
@@ -654,4 +660,12 @@ struct Line<V: View>: View {
             control.frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
+
+/// The blur behind sidebars, sheets and settings. macOS makes it solid by itself when Reduce Transparency is on.
+struct Glass: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    init(_ m: NSVisualEffectView.Material) { material = m }
+    func makeNSView(context: Context) -> NSVisualEffectView { let v = NSVisualEffectView(); v.material = material; v.blendingMode = .behindWindow; v.state = .followsWindowActiveState; return v }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
 }

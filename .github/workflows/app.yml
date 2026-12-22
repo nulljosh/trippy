@@ -14,7 +14,7 @@ permissions:
 
 jobs:
   app:
-    runs-on: macos-15
+    runs-on: macos-26   # Liquid Glass needs the newest Xcode
     timeout-minutes: 30
     defaults: { run: { working-directory: app } }
     steps:
@@ -45,8 +45,8 @@ jobs:
             done
             xcrun simctl shutdown "$id"
           }
-          shoot iphone '^iPhone 1[67]( Pro)?$'
-          shoot ipad '^iPad Pro 11'
+          shoot iphone '^iPhone 1[67] Pro Max$'   # the sizes the App Store asks for
+          shoot ipad '^iPad Pro 13'
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: app/shots, if-no-files-found: ignore }

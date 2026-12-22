@@ -7,7 +7,8 @@ public enum Look {
     public static let corner: CGFloat = 8
     public static let bg = Color(light: 0xFFFFFF, dark: 0x0D1117)
     public static let surface = Color(light: 0xF6F8FA, dark: 0x151B23)
-    public static let raised = Color(light: 0xE6EAEF, dark: 0x262C36)
+    /// See-through, so it sits as well on glass as on white.
+    public static let raised = Color(light: 0x1F2328, dark: 0xF0F6FC, 0.1, 0.13)
     public static let line = Color(light: 0xD1D9E0, dark: 0x2F3742)
     public static let text = Color(light: 0x1F2328, dark: 0xF0F6FC)
     public static let sub = Color(light: 0x59636E, dark: 0x9198A1)
@@ -35,18 +36,38 @@ public enum Look {
 }
 
 public extension Color {
-    init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32, _ la: CGFloat = 1, _ da: CGFloat = 1) {
         func c(_ h: UInt32, _ s: UInt32) -> CGFloat { CGFloat(h >> s & 255) / 255 }
         #if canImport(AppKit)
         self.init(nsColor: NSColor(name: nil) { a in
-            let h = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: 1)
+            let d = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, h = d ? dark : light
+            return NSColor(srgbRed: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: d ? da : la)
         })
         #else
         self.init(uiColor: UIColor { t in
-            let h = t.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: 1)
+            let d = t.userInterfaceStyle == .dark, h = d ? dark : light
+            return UIColor(red: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: d ? da : la)
         })
+        #endif
+    }
+}
+
+public extension View {
+    /// Controls that float: Liquid Glass where the system has it, a see-through fill where it does not.
+    @ViewBuilder func glass<S: Shape>(_ shape: S, _ tint: Color? = nil, pressed: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, macOS 26, *) { glassEffect(.regular.tint(tint).interactive(), in: shape) }
+        else { background((tint ?? Look.raised).opacity(pressed ? 0.7 : 1), in: shape) }
+        #else
+        background((tint ?? Look.raised).opacity(pressed ? 0.7 : 1), in: shape)
+        #endif
+    }
+    /// A bar that content slides under. Liquid Glass needs no bar behind its buttons.
+    @ViewBuilder func floatingBar() -> some View {
+        #if compiler(>=6.2) && os(iOS)
+        if #available(iOS 26, *) { self } else { background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) } }
+        #else
+        background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }
         #endif
     }
 }
@@ -59,7 +80,7 @@ public struct MainButton: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.semibold)).foregroundColor(.white)
             .padding(.horizontal, height / 2).frame(minHeight: height)
-            .background(Look.button.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+            .glass(Capsule(), Look.button, pressed: configuration.isPressed)
             .opacity(on ? 1 : 0.4).contentShape(Capsule())
     }
 }
@@ -71,7 +92,7 @@ public struct QuietButton: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.medium)).foregroundColor(Look.text)
             .padding(.horizontal, height / 2).frame(minHeight: height)
-            .background(Look.raised.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
+            .glass(Capsule(), pressed: configuration.isPressed)
             .opacity(on ? 1 : 0.4).contentShape(Capsule())
     }
 }

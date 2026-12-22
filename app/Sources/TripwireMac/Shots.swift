@@ -16,8 +16,8 @@ import TripwireCore
             shot(NewIssue(board: board, repo: nil) { _ in }, 480, 420, dark, "\(folder)/new-\(tag).png")
             shot(SweepSheet(board: board, prefs: prefs, repo: nil) {}, 440, nil, dark, "\(folder)/sweep-\(tag).png")
             prefs.kind = .ollama; shot(SettingsView(prefs: prefs, board: board), 480, nil, dark, "\(folder)/settings-\(tag).png"); prefs.kind = .claude
-            shot(MenuPanel(board: busy, prefs: prefs), 340, nil, dark, "\(folder)/menu-\(tag).png")
-            shot(MenuPanel(board: board, prefs: prefs), 340, nil, dark, "\(folder)/menu-idle-\(tag).png")
+            shot(MenuPanel(board: busy, prefs: prefs).background(Look.bg), 340, nil, dark, "\(folder)/menu-\(tag).png")
+            shot(MenuPanel(board: board, prefs: prefs).background(Look.bg), 340, nil, dark, "\(folder)/menu-idle-\(tag).png")
             shot(SettingsView(prefs: prefs, board: board), 480, nil, dark, "\(folder)/settings-claude-\(tag).png")
         }
         for dark in [false, true] {
