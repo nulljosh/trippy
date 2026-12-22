@@ -152,6 +152,9 @@ import SwiftUI
         let all = issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked }
         return all.filter { !hard($0) } + all.filter(hard)
     }
+    func unsent(in repo: String?) -> [Issue] {
+        issues(in: repo).filter { stage($0) == .ready && record($0).unsent == true && record($0).patch?.tree != nil && $0.trusted && !$0.blocked }
+    }
     func hard(_ i: Issue) -> Bool { records[i.id]?.later == true || i.labels.contains { $0.lowercased() == "blocked" } }
     /// Pull requests nobody has merged yet.
     public var openPulls: Int { issues.filter { stage($0) == .pr }.count }
@@ -327,7 +330,7 @@ import SwiftUI
             if let why = await engine.missing() { trouble = why; return }
             logs[i.id] = []; live[i.id] = Live(steps: [.write]); live[i.id]?.step = .write; let id = i.id
             let watch = follow(i); defer { watch.cancel() }
-            set(i) { $0.stage = .working; $0.note = "" }
+            set(i) { $0.stage = .working; $0.note = ""; $0.unsent = nil }   // someone is looking at it now, so it is theirs to send
             do {
                 let out = try await Fixer(github: github, token: token, me: me, engine: engine.top).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } }
                 set(i) {
@@ -346,6 +349,13 @@ import SwiftUI
         var fixed = 0, failures = 0, stop = false
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
         let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
+        // Fixes that were finished but never got out, because GitHub was down or the push failed.
+        if plan.openPRs {
+            for i in unsent(in: plan.repo) where !Task.isCancelled && fixed < plan.limit {
+                progress = "Sending a fix again"
+                if await openPR(i, engine: engine) == nil, stage(i) == .pr { fixed += 1; remember(plan, fixed: fixed) }
+            }
+        }
         var seen = Set<String>()
         while !stop, fixed < plan.limit, !Task.isCancelled {
             if waiting(in: plan.repo).contains(where: { !seen.contains($0.id) }), await allowed(engine, 1) == 0 { await rest(engine); continue }
@@ -417,10 +427,10 @@ import SwiftUI
 
     /// Returns whether it produced a fix, and the trouble if something broke. Parked is neither.
     func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
-        guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
         guard live[i.id] == nil else { return (false, nil) }   // two at once would share one folder
+        guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
         logs[i.id] = []
-        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil }
+        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil }
         let began = Date(), id = i.id
         live[id] = Live(began: began, steps: Live.Step.allCases.filter { ($0 != .check || engine.proof != nil) && ($0 != .send || openPR) })
         let watch = follow(i)
@@ -476,13 +486,13 @@ import SwiftUI
             log(i.id, "Opening the pull request")
             let url = try await Fixer(github: github, token: token, me: me, engine: engine).open(patch, for: i)
             patch.dir = ""
-            set(i) { $0.stage = .pr; $0.pr = url; $0.patch = patch }
+            set(i) { $0.stage = .pr; $0.pr = url; $0.patch = patch; $0.unsent = nil; $0.note = "" }
             log(i.id, url.absoluteString)
             pulls[i.id] = try? await github.status(url)
             return nil
         } catch {
             let t = error as? Trouble ?? Trouble(error.localizedDescription)
-            set(i) { $0.note = t.text }   // stays "ready", so nothing is lost and it can be sent again
+            set(i) { $0.note = t.text; $0.unsent = true }   // stays "ready", so nothing is lost and the next sweep sends it again
             return t
         }
     }

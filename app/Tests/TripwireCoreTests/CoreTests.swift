@@ -1,6 +1,17 @@
 import XCTest
 @testable import TripwireCore
 
+/// GitHub having an outage.
+final class GitHubDown: URLProtocol {
+    override class func canInit(with r: URLRequest) -> Bool { r.url?.host == "api.github.com" }
+    override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
+    override func startLoading() {
+        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: 503, httpVersion: nil, headerFields: nil)!, cacheStoragePolicy: .notAllowed)
+        client?.urlProtocolDidFinishLoading(self)
+    }
+    override func stopLoading() {}
+}
+
 final class CoreTests: XCTestCase {
     func issue(_ n: Int = 1, _ title: String = "T", body: String = "", labels: [String] = [], association: String = "OWNER") -> Issue {
         Issue(repo: "a/b", number: n, title: title, body: body, labels: labels, association: association)
@@ -67,9 +78,25 @@ final class CoreTests: XCTestCase {
     }
 
     @MainActor func testAnIssueInHandIsNotTakenAgain() async {
-        let b = Board(store: nil); b.issues = [issue(1)]; b.live[b.issues[0].id] = Live()
-        let (ok, bad) = await b.attempt(b.issues[0], engine: Engine(kind: .claude, model: "haiku"), openPR: false)
-        XCTAssertFalse(ok); XCTAssertEqual(b.stage(b.issues[0]), .open); _ = bad
+        let b = Board(store: nil), i = issue(1), e = Engine(kind: .claude, model: "haiku"); b.issues = [i]
+        let (_, signedOut) = await b.attempt(i, engine: e, openPR: false)
+        XCTAssertNotNil(signedOut, "with nothing in hand it goes on to the sign-in check")
+        b.live[i.id] = Live()
+        let (ok, bad) = await b.attempt(i, engine: e, openPR: false)
+        XCTAssertFalse(ok); XCTAssertNil(bad, "it turns back before anything else"); XCTAssertEqual(b.stage(i), .open)
+    }
+
+    @MainActor func testAFixThatDidNotGoOutIsSentAgain() async {
+        let b = Board(store: nil), e = Engine(kind: .claude, model: "haiku"), i = issue(1), looked = issue(2), stranger = issue(3, association: "NONE")
+        b.issues = [i, looked, stranger]
+        for x in b.issues { b.set(x) { $0.stage = .ready; $0.patch = Patch(dir: "/nowhere", files: ["a"], diff: "", summary: "", base: "b", tree: "t") } }
+        XCTAssertEqual(b.unsent(in: nil), [], "a fix kept for a look is not sent by itself")
+        b.github = GitHub(token: "x"); b.me = .init(login: "you", id: 1)
+        let was = GitHub.waits; GitHub.waits = [0, 0, 0]; URLProtocol.registerClass(GitHubDown.self)
+        defer { GitHub.waits = was; URLProtocol.unregisterClass(GitHubDown.self) }
+        let bad = await b.openPR(i, engine: e); _ = await b.openPR(stranger, engine: e)
+        XCTAssertNotNil(bad); XCTAssertEqual(b.stage(i), .ready, "the fix is kept")
+        XCTAssertEqual(b.unsent(in: nil), [i], "only ours, and only the one that failed")
     }
 
     func testHowATryEnds() {
