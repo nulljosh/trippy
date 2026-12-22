@@ -11,9 +11,12 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `Fixer` | Gets the code, has the fix written, opens the pull request |
 | `Shelf` | One shared copy of each project's code, so a fix only downloads what changed |
 | `Builds` | The Tests page: the newest verdict of every workflow on every main branch. Fix files it as an issue |
+| `AppStore`, `StoreBoard` | App Store Connect: every app and version, what Apple said, the search words, and the issues that come out of a rejection |
+| `AppleSession` | The person's own sign-in, on Apple's page in a web view. `asc` is used when there is none |
 | `Engine`, `Ollama`, `Local` | The models: Claude Code and Codex, Samantha, and installing her |
 | `GitHub`, `SignIn` | The GitHub API and the sign-in |
 | `app/Sources/TripwireMac` | The Mac app. `Background` owns everything that runs with the window closed, and the menu bar item |
+| `app/Sources/TripwireStore` | The App Store page and its tabs, moved in from Cyllene. Mac only. Every write asks first |
 | `app/Phone` | The iPhone and iPad app. It has no git, so it hands issues to `fix.yml` |
 | `app/Sources/tripwire` | The command line tool |
 

@@ -1,6 +1,14 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-22 13:20. Goal: no open issues in any repo, fixed from inside the app, real fixes only. 548 at the start, 407 this morning, about 390 now.
+Updated 2026-12-22 14:00. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 387 at 13:20.
+
+## 2.1.0
+- **Cyllene is in Trippy.** `TripwireStore` is its code in Trippy's look; `AppStore`, `AppleSession` and `StoreBoard` in the core are new. Mac only so far.
+- Reads go through the person's own Apple sign-in, or `asc`. Never pass `ASC_BYPASS_KEYCHAIN`: the key is in the keychain.
+- A sweep of everything files red tests and rejections first (`Board.gather`). A rejection gets one issue; it is filed again only when Apple says no again.
+- Parked issues that wait on the store come back by themselves when an app's state changes (`Board.news`).
+- `asc web` cannot sign in without texting Joshua a code. Never run `asc-login`.
+- Cyllene stays on the App Store until Joshua says yes to removing it.
 
 ## 2.0.0
 - **Tests page** (`Builds.swift`): Fix files `[tripwire] CI failing: <workflow> #<run>` and starts a sweep of only that issue (`Plan.only`). The worker looks for the same words first, so nothing is filed twice.
@@ -9,9 +17,11 @@ Updated 2026-12-22 13:20. Goal: no open issues in any repo, fixed from inside th
 - The landing page is the app window, one section, four questions and the footer. Keep it that short.
 
 ## Next
-1. App Store, iPhone and iPad: "Trippy Issues", app 6850742030, version entry 1.5.3. Pictures and text are in. Left: the build. `testflight.yml` run 51153682691 on main, artifact `ipa`, then `asc builds upload`, `asc validate`, submit. The Mac app cannot go there: the sandbox does not allow it.
-2. `/ui` on the Mac app until a pass finds nothing.
-3. When every issue is done: tell Joshua, quit Trippy, run `/save`.
+1. iPhone and iPad: "Trippy Issues", app 6850742030. Pictures and film come from the App workflow, the build from `testflight.yml` on main (artifact `ipa`), then `asc builds upload`, `asc validate`, `asc review submit`.
+2. The app in 11 languages.
+3. GitHub gives this account very few Macs and about 100 jobs wait for them. Several fixes to one project should go in one pull request.
+4. `/ui` on the Mac app until a pass finds nothing.
+5. When every issue is done: tell Joshua, refresh the landing page, retire Cyllene (ask first), quit Trippy, run `/save`.
 
 ## How the loop goes
 - Trippy sweeps every project with auto-merge on: tests pass on two looks a minute apart, Claude reads the diff, then it merges that exact commit. A no shows as "Held for you". It corrects a red or held one three times.
