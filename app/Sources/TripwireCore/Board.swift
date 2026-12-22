@@ -212,8 +212,10 @@ import SwiftUI
             guard stage(i) == .pr, let pr = record(i).pr, let s = try? await github.status(pr) else { continue }
             pulls[i.id] = s
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
+            let mine = record(i).patch != nil   // a pull request Trippy only found is left to whoever wrote it
+            if s.state == "CLOSED", !mine { pulls[i.id] = nil; set(i) { $0.stage = .open; $0.pr = nil } }
             #if os(macOS)
-            if autoMerge, !s.draft, let engine = engineNow?(), !full(engine) {
+            if autoMerge, mine, !s.draft, let engine = engineNow?(), !full(engine) {
                 let no = record(i).held != nil && s.sha != nil && record(i).reviewed == s.sha   // read already, and the answer was no
                 if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
                 else if s.state == "OPEN", s.checks == .failed || no { await mend(i, pr, s, engine: engine) }
@@ -526,6 +528,11 @@ import SwiftUI
     func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
         guard live[i.id] == nil else { return (false, nil) }   // two at once would share one folder
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
+        // Someone is on it already: a fix that waits for its tests, or several fixes sent together. A second one would only be in the way.
+        if record(i).redone == nil, let pr = try? await github.fixing(i) {
+            set(i) { $0.stage = .pr; $0.pr = pr; $0.patch = nil; $0.note = "" }; pulls[i.id] = try? await github.status(pr)
+            return (false, nil)
+        }
         logs[i.id] = []
         set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.mended = nil; $0.reran = nil }
         let began = Date(), id = i.id

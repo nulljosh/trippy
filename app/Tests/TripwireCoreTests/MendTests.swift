@@ -102,4 +102,17 @@ import XCTest
         XCTAssertTrue(log.contains("VERSION is still 1.0") && log.contains(Brief.rules) && !log.contains("<objection>"))
         XCTAssertTrue(no.contains("The HTML is malformed") && no.contains("has to approve") && !no.contains("<failing_checks>"))
     }
+
+    /// Seven issues were fixed twice, because their first fixes had been sent together in one pull request.
+    func testAnIssueWithAnOpenPullRequestIsNotFixedAgain() async throws {
+        let i = Issue(repo: "a/b", number: 1, title: "t", body: "", author: "a", updated: Date())
+        func answer(_ all: [(String, Bool, String)]) {
+            FakeGitHub.reply = { _, _ in .init(body: ["data": ["repository": ["issue": ["closedByPullRequestsReferences": ["nodes": all.map { ["state": $0.0, "isCrossRepository": $0.1, "url": $0.2] as [String: Any] }]]]]]) }
+        }
+        let g = GitHub(token: "x")
+        answer([("OPEN", false, "https://github.com/a/b/pull/9")]); let there = try await g.fixing(i); XCTAssertEqual(there, pr)
+        answer([("CLOSED", false, "https://github.com/a/b/pull/9"), ("OPEN", true, "https://github.com/a/b/pull/8"), ("OPEN", false, "https://github.com/c/d/pull/7")])
+        let none = try await g.fixing(i); XCTAssertNil(none, "closed ones, a stranger's copy and other projects do not count")
+        answer([]); let empty = try await g.fixing(i); XCTAssertNil(empty)
+    }
 }

@@ -38,7 +38,7 @@ struct RootView: View {
     @State private var query = ""
     @State private var keys: Any?
     @State private var window: NSWindow?
-    @AppStorage("closedPiles") private var closed = Fold.usual
+    @AppStorage("shutPiles") private var closed = Fold.usual
     @AppStorage("sidebar") private var stored = true
     var side: Bool?   // for pictures
     var shown: Bool { side ?? stored }
@@ -213,7 +213,7 @@ struct ListHead<B: View, More: View>: View {
 struct Fold: View {
     let name: String, count: Int, shut: Bool, go: () -> Void
     /// What starts folded: whatever needs nothing from you.
-    static let usual = "Fixed\nLive\nParked\nPassing\nPull requests"
+    static let usual = "Fixed\nLive\nOff sale\nParked\nPassing\nPull requests"
     static func set(_ s: String) -> Set<String> { Set(s.split(separator: "\n").map(String.init)) }
     static func flip(_ name: String, in s: String) -> String { var all = set(s); if all.remove(name) == nil { all.insert(name) }; return all.sorted().joined(separator: "\n") }
     var body: some View {
@@ -294,7 +294,7 @@ struct IssueList: View {
     @Binding var query: String
     @Binding var showSweep: Bool
     @FocusState private var searching: Bool
-    @AppStorage("closedPiles") private var closed = Fold.usual
+    @AppStorage("shutPiles") private var closed = Fold.usual
     var repo: String? { filter.repo }
 
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("To do", [.open]), ("Pull requests", [.pr]), ("Parked", [.failed, .person]), ("Fixed", [.merged])]
@@ -367,7 +367,7 @@ struct TestList: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
     @Binding var picked: String?
-    @AppStorage("closedPiles") private var closed = Fold.usual
+    @AppStorage("shutPiles") private var closed = Fold.usual
 
     var body: some View {
         let fixable = board.red.filter { b in board.issue(for: b).map { [.open, .person, .failed].contains(board.stage($0)) } ?? true }

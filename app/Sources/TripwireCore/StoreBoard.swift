@@ -23,13 +23,18 @@ public extension Board {
         }
         guard let apple else { return }
         do {
-            let fresh = await current(try await apple.apps())
+            let known = Dictionary(apps.map { ($0.id, $0.pulled) }) { a, _ in a }
+            let fresh = await current(try await apple.apps()).map { a in var a = a; a.pulled = known[a.id] ?? nil; return a }
             apps = fresh; storeTrouble = nil
             await loadIcons(fresh, apple); saveApps()
             for a in fresh where homes[a.id] == nil { await findHome(a) }
             news(fresh)
             for a in turned { if let r = try? await apple.rejection(a.id) { rejections[a.id] = r } }
             rejections = rejections.filter { r in turned.contains { $0.id == r.key } }
+            for n in apps.indices where apps[n].stage == .live {
+                let a = apps[n]
+                if let d = try? await apple.send("GET", "/v2/appAvailabilities/\(a.id)/territoryAvailabilities", [("limit", "200"), ("fields[territoryAvailabilities]", "available")], nil), let off = Self.pulled(d), apps.indices.contains(n), apps[n].id == a.id { apps[n].pulled = off }
+            }
             appsAt = Date(); saveApps()
         } catch { storeTrouble = error.localizedDescription }
     }
@@ -66,6 +71,25 @@ public extension Board {
     nonisolated static func icons(_ d: Data) -> [String: URL] {
         struct R: Decodable { struct A: Decodable { let trackId: Int; let artworkUrl100: URL? }; let results: [A] }
         return Dictionary(((try? JSONDecoder().decode(R.self, from: d))?.results ?? []).compactMap { a in a.artworkUrl100.map { (String(a.trackId), $0) } }) { a, _ in a }
+    }
+
+    /// True when no country sells it. Nil when the answer says nothing.
+    nonisolated static func pulled(_ d: Data) -> Bool? {
+        struct R: Decodable { struct T: Decodable { struct A: Decodable { let available: Bool? }; let attributes: A }; let data: [T] }
+        guard let all = (try? JSONDecoder().decode(R.self, from: d))?.data.compactMap(\.attributes.available), !all.isEmpty else { return nil }
+        return !all.contains(true)
+    }
+
+    /// The list in piles, the most pressing first, and what you took off sale last.
+    var shelves: [(name: String, apps: [StoreApp])] {
+        func off(_ a: StoreApp) -> Bool { a.stage == .live && a.pulled == true }
+        return (StoreVersion.Stage.allCases.map { s in (s.words, apps.filter { $0.stage == s && !off($0) }) } + [("Off sale", apps.filter(off))]).filter { !$0.1.isEmpty }
+    }
+    /// What you call the app. The store often makes a name longer because the short one is taken: "Pan Graphing" is made in pan, so it is Pan.
+    func short(_ a: StoreApp) -> String { Self.short(a.name, home: home(a)) }
+    nonisolated static func short(_ name: String, home: String?) -> String {
+        let first = name.split(separator: " ").first.map(String.init) ?? name
+        return home?.split(separator: "/").last.map { $0.lowercased() == first.lowercased() } == true ? first : name
     }
 
     // MARK: which project an app is made in

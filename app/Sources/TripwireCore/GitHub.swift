@@ -232,6 +232,18 @@ public struct GitHub: Sendable {
         return (h.repo?.fullName ?? "", h.ref, h.sha)
     }
 
+    /// An open pull request in the same project that already fixes this issue, whoever wrote it.
+    public func fixing(_ i: Issue) async throws -> URL? {
+        struct R: Decodable {
+            struct D: Decodable { let repository: Repo? }; struct Repo: Decodable { let issue: I? }; struct I: Decodable { let closedByPullRequestsReferences: L }
+            struct L: Decodable { let nodes: [P] }; struct P: Decodable { let url: URL; let state: String; let isCrossRepository: Bool }
+            let data: D?
+        }
+        let parts = i.repo.split(separator: "/"), q = "query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){issue(number:$n){closedByPullRequestsReferences(first:10,includeClosedPrs:false){nodes{url state isCrossRepository}}}}}"
+        let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": i.number]])
+        return try JSONDecoder().decode(R.self, from: d).data?.repository?.issue?.closedByPullRequestsReferences.nodes.last { $0.state == "OPEN" && !$0.isCrossRepository && Self.repo(of: $0.url) == i.repo }?.url
+    }
+
     public static func number(of pr: URL) -> Int { Int(pr.lastPathComponent) ?? 0 }
     public static func repo(of pr: URL) -> String { pr.pathComponents.dropFirst().prefix(2).joined(separator: "/") }
 

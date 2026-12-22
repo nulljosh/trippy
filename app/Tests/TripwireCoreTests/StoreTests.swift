@@ -145,4 +145,23 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(Board.current([a("1"), a("2"), a("old")], mine: [a("1"), a("2")]).map(\.id), ["1", "2"])
         XCTAssertEqual(Board.current([a("1"), a("2")], mine: [a("1"), a("other")]).count, 2); XCTAssertEqual(Board.current([a("1")], mine: []).count, 1)
     }
+
+    // MARK: a short list
+
+    func testTheListSaysEachThingOnce() {
+        func a(_ v: [StoreVersion]) -> String { StoreApp(id: "1", name: "Air", bundle: "", versions: v).standing }
+        XCTAssertEqual(a([v("IOS", "1.0.1", "READY_FOR_DISTRIBUTION"), v("MAC_OS", "1.0.1", "READY_FOR_DISTRIBUTION")]), "iPhone and Mac 1.0.1")
+        XCTAssertEqual(a([v("IOS", "1.6", "WAITING_FOR_REVIEW"), v("MAC_OS", "1.6", "READY_FOR_DISTRIBUTION")]), "iPhone 1.6, Mac 1.6 live")
+        XCTAssertEqual(a([v("IOS", "2.0", "REJECTED")]), "iPhone 2.0")
+        XCTAssertEqual(Board.short("Pan Graphing", home: "me/pan"), "Pan"); XCTAssertEqual(Board.short("Trippy Issues", home: "me/trippy"), "Trippy")
+        XCTAssertEqual(Board.short("Pan Graphing", home: nil), "Pan Graphing"); XCTAssertEqual(Board.short("Garage Doors", home: "me/shop"), "Garage Doors")
+    }
+
+    @MainActor func testAppsTakenOffSaleHaveTheirOwnPile() {
+        func d(_ all: [Bool]) -> Data { try! JSONSerialization.data(withJSONObject: ["data": all.map { ["attributes": ["available": $0]] }]) }
+        XCTAssertEqual(Board.pulled(d([false, false])), true); XCTAssertEqual(Board.pulled(d([false, true])), false); XCTAssertNil(Board.pulled(d([]))); XCTAssertNil(Board.pulled(Data()))
+        let b = Board(store: nil); var gone = StoreApp(id: "2", name: "Old", bundle: "", versions: [v("IOS", "1.0", "READY_FOR_DISTRIBUTION")]); gone.pulled = true
+        b.apps = [gone, StoreApp(id: "1", name: "Air", bundle: "", versions: [v("IOS", "1.0", "READY_FOR_DISTRIBUTION")]), StoreApp(id: "3", name: "Bad", bundle: "", versions: [v("IOS", "1.0", "REJECTED")])]
+        XCTAssertEqual(b.shelves.map(\.name), ["Rejected", "Live", "Off sale"]); XCTAssertEqual(b.shelves.last?.apps.map(\.name), ["Old"])
+    }
 }
