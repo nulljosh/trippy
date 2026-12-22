@@ -7,6 +7,8 @@ import SwiftUI
     @Published public var records: [String: Record] = [:]
     @Published public var logs: [String: [String]] = [:]
     @Published public var live: [String: Live] = [:]   // the issues being worked on right now
+    /// Oldest first, the one order for the list, the live view and the menu bar, so rows do not jump about.
+    public var going: [String] { live.sorted { $0.value.began != $1.value.began ? $0.value.began < $1.value.began : $0.key < $1.key }.map(\.key) }
     @Published public var done: [String] = []          // what this sweep has finished, newest first
     @Published public var total = 0                    // how many it set out to try
     @Published public var pulls: [String: PullStatus] = [:]

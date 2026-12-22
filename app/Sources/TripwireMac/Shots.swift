@@ -9,7 +9,8 @@ import TripwireCore
         for dark in [false, true] {
             let tag = dark ? "dark" : "light"
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/window-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 860, 520, dark, "\(folder)/small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 900, 520, dark, "\(folder)/small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 900, 520, dark, "\(folder)/smallest-\(tag).png")
             let busy = Board.sample(sweeping: true)
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")

@@ -45,7 +45,7 @@ struct TripwireApp: App {
     var body: some Scene {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
-                .frame(minWidth: 860, minHeight: 520)
+                .frame(minWidth: 900, minHeight: 520)
         }
         .defaultSize(width: 1160, height: 740)
         .windowStyle(.hiddenTitleBar)
