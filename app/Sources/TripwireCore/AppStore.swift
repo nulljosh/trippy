@@ -23,6 +23,7 @@ public struct StoreVersion: Identifiable, Codable, Hashable, Sendable {
 public struct StoreApp: Identifiable, Codable, Hashable, Sendable {
     public let id: String, name: String, bundle: String
     public var versions: [StoreVersion]   // newest first
+    public var pulled: Bool?   // live once, and now for sale nowhere
     public init(id: String, name: String, bundle: String, versions: [StoreVersion]) { self.id = id; self.name = name; self.bundle = bundle; self.versions = versions }
 
     /// The newest version on each platform, iPhone first.
@@ -32,6 +33,12 @@ public struct StoreApp: Identifiable, Codable, Hashable, Sendable {
     }
     /// The most pressing state on any platform.
     public var stage: StoreVersion.Stage { StoreVersion.Stage.allCases.first { s in latest.contains { $0.stage == s } } ?? .draft }
+    /// "iPhone and Mac 1.0.1" when they are the same, and each by itself when they are not.
+    public var standing: String {
+        let l = latest
+        if l.count > 1, l.allSatisfy({ $0.number == l[0].number && $0.stage == stage }) { return l.map(\.device).joined(separator: " and ") + " " + l[0].number }
+        return l.map { "\($0.device) \($0.number)" + (l.count > 1 && $0.stage != stage ? " \($0.stage.words.lowercased())" : "") }.joined(separator: ", ")
+    }
     public var page: URL { URL(string: "https://appstoreconnect.apple.com/apps/\(id)/distribution")! }
 
     /// What the store says about this app, for a reader who only has the code.

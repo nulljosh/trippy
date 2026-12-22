@@ -10,18 +10,16 @@ struct AppsList: View {
     @Binding var app: String?
     @Binding var picked: String?
     @State private var signing = false
-    @AppStorage("closedPiles") private var closed = Fold.usual
+    @AppStorage("shutPiles") private var closed = Fold.usual
 
     var body: some View {
         let fixable = board.turned.filter { a in board.home(a) != nil && board.rejections[a.id]?.answered != true && !board.waitsForBuild(a) && (board.issue(for: a).map { [.open, .person, .failed].contains(board.stage($0)) } ?? true) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(StoreVersion.Stage.allCases, id: \.self) { s in
-                    let part = board.apps.filter { $0.stage == s }, shut = Fold.set(closed).contains(s.words)
-                    if !part.isEmpty {
-                        Fold(name: s.words, count: part.count, shut: shut) { withAnimation(.easeOut(duration: 0.15)) { closed = Fold.flip(s.words, in: closed) } }
-                        ForEach(shut ? [] : part) { row($0) }
-                    }
+                ForEach(board.shelves, id: \.name) { s in
+                    let shut = Fold.set(closed).contains(s.name)
+                    Fold(name: s.name, count: s.apps.count, shut: shut) { withAnimation(.easeOut(duration: 0.15)) { closed = Fold.flip(s.name, in: closed) } }
+                    ForEach(shut ? [] : s.apps) { row($0) }
                 }
             }.padding(.horizontal, 8).padding(.bottom, 16)
         }
@@ -52,8 +50,8 @@ struct AppsList: View {
             HStack(spacing: 8) {
                 StoreIcon(board: board, app: a, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(a.name).lineLimit(1)
-                    Text(a.latest.map { "\($0.device) \($0.number)" + (a.latest.count > 1 && $0.stage != a.stage ? " \($0.stage.words.lowercased())" : "") }.joined(separator: ", ")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                    Text(board.short(a)).lineLimit(1).help(a.name)
+                    Text(a.standing).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let i = board.issue(for: a), let l = board.live[i.id] { Clock(began: l.began) }
