@@ -22,11 +22,88 @@ final class CoreTests: XCTestCase {
     func testOnlyTrustedIssuesAreSwept() async {
         await MainActor.run {
             let b = Board(store: nil)
-            b.issues = [issue(1), issue(2, association: "NONE"), issue(3, labels: ["Blocked"]), issue(4)]
+            b.issues = [issue(3, labels: ["Blocked"]), issue(1), issue(2, association: "NONE"), issue(4), issue(5, labels: ["wontfix"])]
             b.set(b.issues[3]) { $0.stage = .person }
-            XCTAssertEqual(b.waiting(in: nil).map(\.number), [1])
+            XCTAssertEqual(b.waiting(in: nil).map(\.number), [1, 3], "a blocked one is tried last")
             XCTAssertEqual(b.waiting(in: "a/other").count, 0)
         }
+    }
+
+    /// Running in the background picks work up by itself, so it must also know when not to.
+    @MainActor func testBackgroundKnowsWhenToRest() {
+        let b = Board(store: nil), t = Date()
+        b.issues = [issue(1)]
+        XCTAssertFalse(b.shouldCarryOn(now: t), "not signed in")
+        b.session = .signedIn
+        XCTAssertTrue(b.shouldCarryOn(now: t))
+        b.stop(); XCTAssertFalse(b.shouldCarryOn(now: t), "someone pressed Stop")
+        b.carryOn(); XCTAssertTrue(b.shouldCarryOn(now: t))
+        b.rest = t + 60; XCTAssertFalse(b.shouldCarryOn(now: t)); XCTAssertTrue(b.shouldCarryOn(now: t + 61))
+        b.sweeping = "every repo"; XCTAssertFalse(b.shouldCarryOn(now: t + 61)); b.sweeping = nil
+        b.issues = [issue(2, association: "NONE"), issue(3, labels: ["wontfix"])]
+        XCTAssertFalse(b.shouldCarryOn(now: t + 61), "strangers and unwanted issues never start a sweep")
+    }
+
+    @MainActor func testShareNeverPassesTheEnd() {
+        let b = Board(store: nil); XCTAssertEqual(b.share, 0)
+        b.total = 2; b.done = ["a", "b", "c"]; XCTAssertEqual(b.share, 1)
+    }
+
+    func testOpusIsNamedInFull() {
+        XCTAssertEqual(Engine(kind: .claude, model: EngineKind.opus).label, "Claude Code (Opus 5.6)")
+        XCTAssertEqual(EngineKind.claude.models.first, EngineKind.auto)
+        XCTAssertEqual(EngineKind.title("sonnet"), "Sonnet")
+    }
+
+    func testHowATryEnds() {
+        XCTAssertEqual(Brief.read("x\nRESULT: part - the web half").end, .part)
+        XCTAssertEqual(Brief.read("x\nRESULT: done - web/a.css line 4 has it").end, .done("web/a.css line 4 has it"))
+        XCTAssertEqual(Brief.read("x\nRESULT: done").end, .fixed, "done without proof does not count")
+        XCTAssertEqual(Brief.read("RESULT: stuck - needs a store account").person, "needs a store account")
+        XCTAssertTrue(Brief.readDone("CLOSE: a.css line 4").close)
+        for no in ["KEEP: the Mac half is missing", "CLOSE:", "", "CLOSE: a.css\nKEEP: not sure"] { XCTAssertFalse(Brief.readDone(no).close, no) }
+    }
+
+    @MainActor func testParkedIssuesComeBack() {
+        let b = Board(store: nil), t = Date(); b.issues = [issue(1)]
+        b.park(b.issues[0], "stuck", broke: false); XCTAssertEqual(b.stage(b.issues[0]), .person)
+        b.wake(t + 86_400); XCTAssertEqual(b.stage(b.issues[0]), .person)
+        b.wake(t + 8 * 86_400); XCTAssertEqual(b.stage(b.issues[0]), .open)
+        XCTAssertTrue(b.hard(b.issues[0]))
+        XCTAssertGreaterThan(Board.nextTry(3, broke: false, now: t), Board.nextTry(1, broke: false, now: t))
+        b.set(b.issues[0]) { $0.stage = .person; $0.again = nil; $0.note = "You turned this fix down." }
+        b.wake(t + 900 * 86_400); XCTAssertEqual(b.stage(b.issues[0]), .person, "a no from a person stays a no")
+    }
+
+    func testReadsThePlanFromClaudesOwnWords() throws {
+        let line = #"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1797965400,"rateLimitType":"five_hour","isUsingOverage":false,"unifiedWindows":{"five_hour":{"utilization":0.13,"resetsAt":1797965400},"seven_day":{"utilization":0.29,"resetsAt":1798480800}}}}"#
+        func read(_ s: String, _ now: Date) throws -> Usage { try XCTUnwrap(Usage.read(try XCTUnwrap(JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any]), now: now)) }
+        let now = Date(timeIntervalSince1970: 1797950000), u = try read(line, now)
+        XCTAssertEqual(u.five?.used, 0.13); XCTAssertEqual(u.week?.used, 0.29); XCTAssertNil(u.shut)
+        XCTAssertNil(Usage.read(["type": "result"]))
+        XCTAssertNotNil(try read(line.replacingOccurrences(of: #""status":"allowed""#, with: #""status":"rejected""#), now).shut)
+        let old = try read(#"{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","resetsAt":1797965400,"rateLimitType":"five_hour","utilization":0.8}}"#, now)
+        XCTAssertEqual(u.merged(with: old).five?.used, 0.8); XCTAssertEqual(u.merged(with: old).week?.used, 0.29)
+    }
+
+    func testSlowsThenRestsThenCarriesOn() {
+        let t = Date(), r = t + 3600, w = t + 5 * 86_400
+        func room(_ a: Double, _ b: Double, shut: Date? = nil) -> Usage.Room { Usage(five: .init(used: a, resets: r), week: .init(used: b, resets: w), shut: shut).room(five: 85, week: 95, now: t) }
+        XCTAssertEqual(room(0.2, 0.3), .full); XCTAssertEqual(room(0.8, 0.3), .one)
+        XCTAssertEqual(room(0.85, 0.3), .none(until: r, why: "85% of the 5-hour limit is used."))
+        XCTAssertEqual(room(0.9, 0.96), .none(until: w, why: "96% of the weekly limit is used."), "the later one counts")
+        XCTAssertEqual(room(0.1, 0.1, shut: r), .none(until: r, why: "Claude's limit is used up."))
+        XCTAssertEqual(Usage(five: .init(used: 0.99, resets: r)).room(five: 85, week: 95, now: r + 1), .full, "it has reset")
+        XCTAssertTrue(Usage(week: .init(used: 0.5, resets: t + 6 * 86_400)).ahead(now: t)); XCTAssertFalse(Usage(week: .init(used: 0.2, resets: t + 6 * 86_400)).ahead(now: t))
+    }
+
+    func testPicksTheModel() {
+        let e = Engine(kind: .claude, model: EngineKind.auto)
+        XCTAssertEqual([1, 2, 3].map { e.at($0).model }, ["haiku", "sonnet", EngineKind.opus]); XCTAssertEqual(e.at(nil).model, "sonnet")
+        XCTAssertEqual(e.at(3, thrifty: true).model, "sonnet"); XCTAssertEqual(e.at(1, thrifty: true).model, "haiku")
+        XCTAssertTrue(e.at(1).climbs); XCTAssertFalse(e.at(3).climbs); XCTAssertEqual(e.at(1).top.model, EngineKind.opus)
+        let own = Engine(kind: .claude, model: "haiku"); XCTAssertEqual(own.at(3).model, "haiku", "a picked model is kept"); XCTAssertEqual(own.top.model, "haiku")
+        XCTAssertEqual(Brief.readSort(#"[{"n":1,"kind":"code","level":3}]"#, count: 1)[0]?.level, 3)
     }
 
     func testFailingRun() {

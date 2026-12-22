@@ -3,6 +3,8 @@ import SwiftUI
 /// Colours from brand/tokens.css: cool greys, green for what you do, blue for links, purple for merged.
 /// Red is kept for two things only, a removed line and something that failed.
 public enum Look {
+    /// One corner for rows, fields and code. Cards use 12.
+    public static let corner: CGFloat = 8
     public static let bg = Color(light: 0xFFFFFF, dark: 0x0D1117)
     public static let surface = Color(light: 0xF6F8FA, dark: 0x151B23)
     public static let raised = Color(light: 0xE6EAEF, dark: 0x262C36)
@@ -23,8 +25,8 @@ public enum Look {
     public static func stage(_ s: Stage) -> Color {
         switch s {
         case .open, .pr: live
-        case .queued: sub
-        case .working, .person: wait
+        case .queued, .person: sub
+        case .working: wait
         case .ready: accent
         case .merged: merged
         case .failed: bad
@@ -79,7 +81,7 @@ public struct StageMark: View {
     public init(_ s: Stage) { stage = s }
     public var body: some View {
         Image(systemName: ["open": "smallcircle.filled.circle", "queued": "clock", "working": "hammer.fill", "ready": "eye.fill", "pr": "arrow.triangle.pull",
-                           "person": "person.fill", "failed": "exclamationmark.triangle.fill", "merged": "arrow.triangle.merge"][stage.rawValue]!)
+                           "person": "moon.zzz.fill", "failed": "exclamationmark.triangle.fill", "merged": "arrow.triangle.merge"][stage.rawValue]!)
             .foregroundColor(Look.stage(stage)).accessibilityLabel(stage.words)
     }
 }
@@ -337,8 +339,8 @@ public struct DiffView: View {
                     LazyVStack(alignment: .leading, spacing: 0) { ForEach(f.lines) { row($0, f.name) } }.padding(.bottom, 4)
                     if f.cut { Text("Too long to show in full. Read the rest in the pull request before you merge.").font(.callout).foregroundColor(Look.wait).padding(12) }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Look.line))
+                .clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).stroke(Look.line))
             }
         }.textSelection(.enabled)
     }
@@ -421,7 +423,7 @@ public struct Prose: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundColor(Look.sub).frame(minWidth: 16, alignment: .trailing); Text(Self.inline(t)).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                 case .code(let t):
                     ScrollView(.horizontal, showsIndicators: false) { Text(t).font(.system(.callout, design: .monospaced)).padding(12) }
-                        .background(Look.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(Look.surface, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
                 case .picture(let u):
                     AsyncImage(url: u) { p in if let i = p.image { i.resizable().scaledToFit() } else { Link(u.lastPathComponent, destination: u) } }.frame(maxWidth: 480, maxHeight: 480, alignment: .leading)
                 }
@@ -466,7 +468,7 @@ public struct NewIssue: View {
             if let t = board.trouble { Text(t).foregroundColor(Look.bad) }
         }.padding(24).foregroundColor(Look.text).background(Look.bg)
     }
-    func field<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Look.line)) }
+    func field<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).strokeBorder(Look.line)) }
 }
 
 public struct Labels: View {

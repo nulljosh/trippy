@@ -34,8 +34,8 @@ public enum Session: Sendable { case checking, out, offline, signedIn }
 
 /// GitHub's device sign-in: show a short code, the person types it on github.com, and GitHub hands over a token.
 public struct DeviceLogin: Sendable {
-    /// The "Trippy" OAuth app on GitHub. A client id is public. Empty until the app is registered, and then people paste a token instead.
-    public static let clientID = ""
+    /// The "Trippy" OAuth app on GitHub. A client id is public, and there is no secret in the app.
+    public static let clientID = "Ov23libXcforctt66Lww"
 
     public struct Code: Decodable, Sendable, Equatable {
         public let deviceCode: String, userCode: String, verificationUri: URL, expiresIn: Int, interval: Int?
@@ -174,7 +174,7 @@ extension Board {
     /// GitHub turned the token down in the middle of things: it was revoked, or it ran out.
     func leave(_ why: String?) {
         #if os(macOS)
-        stop()
+        halt()
         #endif
         github = nil; token = ""; me = nil; clear(); trouble = nil; session = .out; signInNote = why
     }

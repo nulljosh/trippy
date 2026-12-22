@@ -36,9 +36,9 @@ struct Home: View {
 
     @State private var pile = "All"
     @State private var writing = false
-    static let piles: [(String, [Stage]?)] = [("All", nil), ("To do", [.open]), ("Pull requests", [.pr]), ("Needs you", [.person, .failed])]
+    static let piles: [(String, [Stage]?)] = [("All", nil), ("To do", [.open]), ("Pull requests", [.pr]), ("Parked", [.person, .failed])]
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
-                                             ("To do", [.open]), ("Did not work", [.failed]), ("Needs you", [.person])]
+                                             ("To do", [.open]), ("Did not work", [.failed]), ("Parked", [.person])]
     var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/trippy" : fixer }
 
     var body: some View {
@@ -169,6 +169,7 @@ struct PhoneDetail: View {
                 if !r.note.isEmpty { Text(r.note) }
                 if let s, r.stage == .pr { ChecksLine(s) }
                 if let p = r.patch { Prose(p.summary); DiffView(p.diff, files: p.files) }
+                else if r.stage == .pr { if let d = board.diffs[issue.id] { DiffView(d) } else { ProgressView("Reading the change") } }
                 if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
                 if !issue.trusted { Text("\(issue.author) cannot push to this repo. Read the issue before you press Fix: its words go to the model.").foregroundColor(Look.wait) }
             }.foregroundColor(Look.text).padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
@@ -191,6 +192,6 @@ struct PhoneDetail: View {
                     .background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }
             }
         }
-        .task { await board.checkPulls(in: issue.repo) }
+        .task { await board.readDiff(issue); await board.checkPulls(in: issue.repo) }
     }
 }

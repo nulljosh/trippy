@@ -22,7 +22,7 @@ public struct Fixer: Sendable {
     public let github: GitHub, token: String, me: GitHub.User, engine: Engine
     public init(github: GitHub, token: String, me: GitHub.User, engine: Engine) { self.github = github; self.token = token; self.me = me; self.engine = engine }
 
-    public enum Outcome: Sendable { case ready(Patch), person(String) }
+    public enum Outcome: Sendable { case ready(Patch), done(String), person(String) }
 
     public static var workRoot: String {
         FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0].appendingPathComponent("Tripwire/work").path
@@ -93,14 +93,14 @@ public struct Fixer: Sendable {
         var out: Outcome
         do {
             out = try await Self.collect(dir, try await engine.fix(Brief.fix(issue, comments: comments, log: failing, room: engine.room), in: dir, log: log), base: base)
-        } catch let t as Trouble where engine.proof != nil && !t.stops && !Task.isCancelled { out = .person(t.text) }
+        } catch let t as Trouble where (engine.proof != nil || engine.climbs) && !t.stops && !Task.isCancelled { out = .person(t.text) }
         if let proof = engine.proof?.engine, let name = engine.proof?.name {
             switch out {
             case .ready(let patch):
                 if engine.onGitHub { Bench.note(hit: true) }
                 step(.check); log("\(name) is proofreading it")
                 out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
-            case .person(let why):
+            case .person(let why), .done(let why):
                 if engine.onGitHub { Bench.note(hit: false) }
                 // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
                 log("\(engine.label) could not do it: \(why)"); log("\(name) is taking over")
@@ -109,6 +109,20 @@ public struct Fixer: Sendable {
                 step(.check)
                 if case .ready(var p) = out { p.by = proof.label; out = .ready(p) }
             }
+        }
+        // Trippy picked a smaller model and it did not get there, so Opus has the last word. It starts clean.
+        if engine.climbs, case .person(let why) = out {
+            let top = engine.top
+            log("\(engine.label) could not do it: \(why)"); log("\(top.label) is taking over")
+            try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir); try await Shell.must("git", ["clean", "-fdq"], in: dir)
+            out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: comments, log: failing, room: top.room), in: dir, log: log), base: base)
+            if case .ready(var p) = out { p.by = top.label; out = .ready(p) }
+        }
+        if case .done(let why) = out {
+            log("Checking that it really is done")
+            guard let reader = [engine.top, engine.proof?.engine].compactMap({ $0 }).first(where: { $0.kind == .claude }) else { return .person("It looks done already. \(why)") }
+            let (close, words) = Brief.readDone(try await reader.look(Brief.done(issue, why: why), in: dir, log: log))
+            out = close ? .done(words) : .person("It looked done, but a second look says: \(words)")
         }
         if case .ready = out { keep = true }
         return out
@@ -122,7 +136,7 @@ public struct Fixer: Sendable {
         do {
             let answer = try await engine.fix(Brief.again(issue, diff: patch.diff, summary: patch.summary, note: note, room: engine.room), in: patch.dir, log: log)
             let out = try await Self.collect(patch.dir, answer, base: base, before: tree)
-            if case .person = out { try await Self.restore(patch.dir, tree) }
+            if case .ready = out {} else { try await Self.restore(patch.dir, tree) }
             return out
         } catch { try? await Self.restore(patch.dir, tree); throw error }
     }
@@ -142,15 +156,16 @@ public struct Fixer: Sendable {
 
     /// Reads what the engine left in the checkout and decides what it amounts to.
     static func collect(_ dir: String, _ answer: String, base: String, before: String? = nil) async throws -> Outcome {
-        let (summary, person) = Brief.read(answer)
+        let (summary, person, end) = Brief.read(answer)
         try await Shell.must("git", ["add", "-A"], in: dir)
         let tree = try await Shell.must("git", ["write-tree"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
         let files = try await files(dir, base, tree)
+        if files.isEmpty, before == nil, case .done(let why) = end { return .done(why) }
         if files.isEmpty || tree == before { return .person(person ?? (summary.isEmpty ? "The model changed nothing." : String(summary.suffix(300)))) }
         if let person { return .person(person) }  // it changed something and still says it is not settled
         if let no = refuse(files) { return .person(no) }
         let diff = try await Shell.must("git", ["diff", "--no-color", "--no-ext-diff", base, tree], in: dir)
-        return .ready(Patch(dir: dir, files: files, diff: String(diff.prefix(200_000)), summary: summary, base: base, tree: tree))
+        return .ready(Patch(dir: dir, files: files, diff: String(diff.prefix(200_000)), summary: summary, base: base, tree: tree, part: end == .part ? true : nil))
     }
 
     /// A commit of exactly the files the person was shown, whatever the checkout looks like now.
@@ -170,8 +185,8 @@ public struct Fixer: Sendable {
         let branch = "tripwire/issue-\(issue.number)-\(stamp)"
         let title = Self.title(issue)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
-        try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
-        let body = "\(patch.summary)\n\nFixes #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://trippy.jaybulb.com). Read it before you merge."
+        try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
+        let body = "\(patch.summary)\n\n\(patch.part == true ? "Part of" : "Fixes") #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://trippy.jaybulb.com). Read it before you merge."
         let url = try await github.openPR(issue.repo, branch: branch, base: base, title: title, body: body)
         try? FileManager.default.removeItem(atPath: patch.dir)
         return url

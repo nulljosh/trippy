@@ -16,6 +16,9 @@ import SwiftUI
     @Published public var sweeping: String?        // the scope's name while a sweep runs
     @Published public var progress = ""
     @Published public var loadedAt: Date?
+    @Published public internal(set) var usage: Usage?     // how full the Claude plan is, once it is known
+    @Published public internal(set) var resting: Date?    // the sweep waits for a limit to reset until then
+    @Published public var diffs: [String: String] = [:]   // the code in a pull request that was not written on this device
 
     @Published public var session = Session.checking
     @Published public var signInNote: String?     // why the sign-in screen is up, when there is a reason
@@ -27,6 +30,8 @@ import SwiftUI
     public var tokens: TokenStore?
     public var cli: (() async -> String?)?
     var connecting = false
+    /// Stop was pressed. Running in the background leaves the list alone until someone starts it again.
+    @Published public internal(set) var paused = false { didSet { if file != nil, paused != oldValue { UserDefaults.standard.set(paused, forKey: "paused") } } }
     let file: URL?
     /// The list as it was last time, so a launch shows it at once and only asks GitHub what changed.
     struct Saved: Codable { var login: String, id: Int, at: Date, full: Date, issues: [Issue] }
@@ -36,12 +41,22 @@ import SwiftUI
     /// `store` nil keeps nothing on disk (tests, previews).
     public init(store: URL? = Board.defaultStore) {
         file = store
+        paused = store != nil && UserDefaults.standard.bool(forKey: "paused")
+        #if os(macOS)
+        if store != nil {
+            usage = UserDefaults.standard.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }
+            weak var me = self
+            Engine.heard = { [weak me] u in Task { @MainActor [weak me] in me?.hear(u) } }
+        }
+        #endif
         if let store, let d = try? Data(contentsOf: store), let r = try? JSONDecoder().decode([String: Record].self, from: d) {
             records = r.mapValues { r in
                 var r = r
                 // The app quit mid-fix. If that was a second try, the first fix is still good: its exact files are in the checkout's git.
                 if r.stage == .queued || (r.stage == .working && r.sent == nil) { r.stage = r.patch?.tree != nil ? .ready : .open }
                 if r.stage == .ready, !FileManager.default.fileExists(atPath: r.patch?.dir ?? "") { r.stage = .open; r.patch = nil }
+                // Older versions set these aside without trying them.
+                if r.stage == .person, r.again == nil, r.done == nil, !["You turned", "Its pull request", "No pull request"].contains(where: r.note.hasPrefix) { r.stage = .open; r.later = true; r.note = "" }
                 return r
             }
         }
@@ -90,14 +105,17 @@ import SwiftUI
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
                 if let pr = fixes[i.id] { set(i) { $0.stage = .pr; $0.pr = pr } }
-                else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
+                else if let r = records[i.id], let shut = r.closed, began.timeIntervalSince(shut) < 900 { continue }   // GitHub's list runs a little behind
+                else if let r = records[i.id], r.stage == .merged, r.patch?.part == true, (r.rounds ?? 0) < 4 {
+                    set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.note = "" }   // the next part
+                } else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
                     // The issue is open with no open fix: the pull request was merged without closing it, or turned down.
-                    set(i) { $0.stage = .person; $0.note = "Its pull request is closed and the issue is still open." }
+                    set(i) { $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : "Its pull request is closed and the issue is still open." }
                 } else if let r = records[i.id], r.stage == .working, let sent = r.sent, began.timeIntervalSince(sent) > 3600 {
                     set(i) { $0.stage = .person; $0.sent = nil; $0.note = "No pull request came back within an hour. The issue on GitHub says why." }
                 }
             }
-            trouble = nil; loadedAt = began
+            wake(began); trouble = nil; loadedAt = began
             if scope == nil {
                 if since == nil { readAll = began }
                 if let listFile, since == nil || old != fresh {
@@ -109,7 +127,17 @@ import SwiftUI
         }
     }
 
+    /// Parked issues get another go: a day later when something broke, a week later when it was stuck, then less and less often.
+    func wake(_ now: Date) {
+        for i in issues { if let r = records[i.id], [.person, .failed].contains(r.stage), let t = r.again, t <= now { set(i) { $0.stage = .open; $0.later = true; $0.again = nil } } }
+    }
+    nonisolated static func nextTry(_ tries: Int, broke: Bool, now: Date = Date()) -> Date { now.addingTimeInterval((broke ? 1 : 7) * 86_400 * pow(2, Double(min(max(tries, 1), 4) - 1))) }
+
     // MARK: views of the list
+
+    /// How far the sweep is, counting the steps of the issues in hand, 0 to 1.
+    public func share(_ now: Date) -> Double { total == 0 ? 0 : min(1, (Double(done.count) + live.values.reduce(0) { $0 + $1.whole(now) }) / Double(total)) }
+    public var share: Double { share(Date()) }
 
     public var repos: [(repo: String, count: Int)] {
         Dictionary(grouping: issues, by: \.repo).map { ($0.key, $0.value.filter { stage($0) != .merged }.count) }.sorted { $0.1 != $1.1 ? $0.1 > $1.1 : $0.0 < $1.0 }
@@ -119,8 +147,15 @@ import SwiftUI
         Dictionary(grouping: issues, by: \.repo).mapValues { l in Double(l.filter { [.ready, .pr, .merged].contains(stage($0)) }.count) / Double(l.count) }
     }
     public func issues(in repo: String?) -> [Issue] { repo == nil ? issues : issues.filter { $0.repo == repo } }
-    /// What a sweep would take.
-    public func waiting(in repo: String?) -> [Issue] { issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked } }
+    /// What a sweep would take: everything, with the hard ones last.
+    public func waiting(in repo: String?) -> [Issue] {
+        let all = issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked }
+        return all.filter { !hard($0) } + all.filter(hard)
+    }
+    func hard(_ i: Issue) -> Bool { records[i.id]?.later == true || i.labels.contains { $0.lowercased() == "blocked" } }
+    /// Pull requests nobody has merged yet.
+    public var openPulls: Int { issues.filter { stage($0) == .pr }.count }
+    public var openIssues: Int { issues.filter { stage($0) != .merged }.count }
 
     /// Fixes whose checks passed and only need a person to say yes.
     public var mergeable: Int { issues.filter { stage($0) == .pr && pulls[$0.id]?.canMerge == true }.count }
@@ -132,7 +167,7 @@ import SwiftUI
             pulls[i.id] = s
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
             #if os(macOS)
-            if autoMerge, let engine = engineNow?() {
+            if autoMerge, let engine = engineNow?(), !full(engine) {
                 if ripe(i.id, s) { await settle(i, pr, engine: engine) }
                 else if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
             }
@@ -145,6 +180,39 @@ import SwiftUI
     public var engineNow: (() -> Engine)?
     private var settling: Set<String> = []
 
+    // MARK: the plan's limits
+
+    /// Where a sweep stops by itself, in percent of each limit. Settings can move it; 0 there means automatic.
+    public nonisolated static let stops = (five: 85, week: 95)
+    static func stop(_ key: String, _ usual: Int) -> Int { let n = UserDefaults.standard.integer(forKey: key); return n > 0 ? n : usual }
+    /// On automatic, a week that is running out early gets the smaller models first.
+    var thrifty: Bool { UserDefaults.standard.integer(forKey: "stopWeek") == 0 && usage?.ahead() == true }
+    var room: Usage.Room { usage?.room(five: Self.stop("stopFive", Self.stops.five), week: Self.stop("stopWeek", Self.stops.week)) ?? .full }
+
+    func hear(_ u: Usage) {
+        usage = usage?.merged(with: u) ?? u
+        if file != nil, let d = try? JSONEncoder().encode(usage) { UserDefaults.standard.set(d, forKey: "usage") }
+    }
+    /// Nothing nobody asked for is started when the plan is this full.
+    func full(_ engine: Engine) -> Bool { if engine.usesPlan, case .none = room { return true }; return false }
+
+    /// How many fixes may go on at once right now, up to `most`. Zero means wait.
+    func allowed(_ engine: Engine, _ most: Int) async -> Int {
+        guard engine.usesPlan else { return most }
+        // The plan is shared with everything else that uses it, so a number that has been lying around is asked for again.
+        if Date().timeIntervalSince(usage?.at ?? .distantPast) > 600, let u = await engine.measure() { hear(u) }
+        switch room { case .full: return most; case .one: return 1; case .none: return 0 }
+    }
+
+    /// Waits until a limit has reset, or until someone moves the stop in Settings.
+    func rest(_ engine: Engine) async {
+        defer { resting = nil }
+        while !Task.isCancelled, case .none(let until, let why) = room {
+            resting = until; progress = "\(why) Carrying on at \(until.clock)."
+            try? await Task.sleep(nanoseconds: 10_000_000_000)
+        }
+    }
+
     /// Reads a tested fix once more and merges exactly the commit that was read. A no stays on the list with its reason.
     func settle(_ i: Issue, _ pr: URL, engine: Engine) async {
         guard let github, !settling.contains(i.id) else { return }
@@ -152,7 +220,7 @@ import SwiftUI
         do {
             let (sha, diff, checks) = try await github.review(pr)
             if record(i).reviewed == sha, record(i).held != nil { return }   // read before, and it was a no
-            let no = record(i).reviewed == sha ? nil : Brief.readReview(try await (engine.proof?.engine ?? engine).ask(Brief.review(i, diff: diff, checks: checks), careful: true))
+            let no = record(i).reviewed == sha ? nil : Brief.readReview(try await (engine.proof?.engine ?? engine.top).ask(Brief.review(i, diff: diff, checks: checks, part: record(i).patch?.part == true), careful: true))
             set(i) { $0.reviewed = sha; $0.held = no; $0.note = no.map { "Held for you: \($0)" } ?? "" }
             guard no == nil, autoMerge, try await github.status(pr).tested else { return }
             try await github.merge(pr, sha: sha)
@@ -211,8 +279,17 @@ import SwiftUI
 
     public func start(_ plan: Plan, engine: Engine) {
         guard sweeping == nil else { return }
+        paused = false
         sweep = Task { await run(plan, engine: engine) }
     }
+
+    /// Whether running in the background should take up what is waiting. After a sweep it rests a little, and longer after trouble,
+    /// so a used-up plan or a broken setup is not hammered.
+    public func shouldCarryOn(now: Date = Date()) -> Bool {
+        session == .signedIn && sweeping == nil && !paused && !quitting && now >= rest && !waiting(in: nil).isEmpty
+    }
+    var rest = Date.distantPast
+    public func carryOn() { paused = false; rest = .distantPast }
 
     /// A sweep cut off by quitting the app, so it can carry on at the next launch. Finishing or pressing Stop clears it.
     static let unfinished = "unfinishedSweep"
@@ -230,7 +307,9 @@ import SwiftUI
     }
     private var quitting = false
 
-    public func stop() { UserDefaults.standard.removeObject(forKey: Self.unfinished); sweep?.cancel(); singles.values.forEach { $0.cancel() }; if sweeping != nil { progress = "Stopping" } }
+    public func stop() { paused = true; halt() }
+    /// Lets go of everything without it counting as a person pressing Stop.
+    func halt() { UserDefaults.standard.removeObject(forKey: Self.unfinished); sweep?.cancel(); singles.values.forEach { $0.cancel() }; if sweeping != nil { progress = "Stopping" } }
 
     public func fixOne(_ i: Issue, engine: Engine, openPR: Bool) {
         guard singles[i.id] == nil, !busy.contains(i.id), stage(i) != .working else { return }
@@ -250,10 +329,10 @@ import SwiftUI
             let watch = follow(i); defer { watch.cancel() }
             set(i) { $0.stage = .working; $0.note = "" }
             do {
-                let out = try await Fixer(github: github, token: token, me: me, engine: engine).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } }
+                let out = try await Fixer(github: github, token: token, me: me, engine: engine.top).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } }
                 set(i) {
                     $0.stage = .ready
-                    switch out { case .ready(let p): $0.patch = p; case .person(let why): $0.note = "The fix is as it was. \(why)" }
+                    switch out { case .ready(let p): $0.patch = p; case .person(let why), .done(let why): $0.note = "The fix is as it was. \(why)" }
                 }
             } catch { set(i) { $0.stage = .ready; $0.note = Task.isCancelled ? "" : error.localizedDescription } }
         }
@@ -262,13 +341,14 @@ import SwiftUI
     /// Sort a batch, fix what code can settle, take the next batch, until the list or the limit runs out.
     public func run(_ plan: Plan, engine: Engine) async {
         sweeping = plan.repo ?? "every repo"; trouble = nil; done = []; total = 0
-        defer { sweeping = nil; sweep = nil }
+        defer { rest = Date().addingTimeInterval(trouble == nil ? 300 : 1800); sweeping = nil; sweep = nil }
         if let why = await engine.missing() { trouble = why; progress = ""; return }
         var fixed = 0, failures = 0, stop = false
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
         let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
         var seen = Set<String>()
         while !stop, fixed < plan.limit, !Task.isCancelled {
+            if waiting(in: plan.repo).contains(where: { !seen.contains($0.id) }), await allowed(engine, 1) == 0 { await rest(engine); continue }
             let batch = Array(waiting(in: plan.repo).filter { !seen.contains($0.id) }.prefix(40))
             if batch.isEmpty { break }
             batch.forEach { seen.insert($0.id) }
@@ -278,24 +358,31 @@ import SwiftUI
                 if (error as? Trouble)?.stops == true { trouble = error.localizedDescription; break }
                 // Sorting only saves money. Without it every issue is tried.
             }
-            var queue = batch.filter { stage($0) == .open }
-            let toldBefore = batch.filter { stage($0) == .person }.count   // sorted out before anyone tried
-            await withTaskGroup(of: (Bool, Trouble?).self) { group in
+            // The hard ones go back in line until every easy one has had its turn.
+            let easy = batch.filter { !hard($0) }
+            var queue = easy.isEmpty ? batch : easy
+            if !easy.isEmpty { batch.filter(hard).forEach { seen.remove($0.id) } }
+            await withTaskGroup(of: (Issue, Bool, Trouble?).self) { group in
                 var busy = 0
                 while true {
-                    while busy < width, !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
+                    let most = queue.isEmpty ? width : await allowed(engine, width)
+                    if most == 0, busy == 0, !stop, !Task.isCancelled, fixed < plan.limit { await rest(engine); continue }
+                    while busy < most, !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
                         let i = queue.removeFirst(); busy += 1
-                        group.addTask { await self.attempt(i, engine: engine, openPR: plan.openPRs) }
+                        group.addTask { let (ok, bad) = await self.attempt(i, engine: engine, openPR: plan.openPRs); return (i, ok, bad) }
                     }
                     // Everything that has come back counts here, so the line moves whenever an issue does.
                     let left = waiting(in: plan.repo).filter { !seen.contains($0.id) }.count + queue.count
                     total = done.count + min(left + busy, plan.limit - fixed)
-                    let back = batch.map { stage($0) }, yours = back.filter { $0 == .person }.count - toldBefore, broke = back.filter { $0 == .failed }.count
-                    progress = ["\(fixed) fixed", yours > 0 ? "\(yours) \(yours == 1 ? "needs" : "need") you" : "", broke > 0 ? "\(broke) did not work" : "", "\(busy) in progress", "\(left) waiting"].filter { !$0.isEmpty }.joined(separator: ", ")
-                    guard busy > 0, let (ok, bad) = await group.next() else { break }
+                    let back = batch.map { stage($0) }, yours = back.filter { $0 == .person }.count, broke = back.filter { $0 == .failed }.count
+                    progress = ["\(fixed) fixed", yours > 0 ? "\(yours) parked" : "", broke > 0 ? "\(broke) did not work" : "", "\(busy) in progress", "\(left) waiting"].filter { !$0.isEmpty }.joined(separator: ", ")
+                    guard busy > 0, let (i, ok, bad) = await group.next() else { break }
                     busy -= 1
                     if ok { fixed += 1; remember(plan, fixed: fixed) }
-                    if let bad {
+                    if let bad, bad.stops, full(engine) {
+                        // The plan ran out in the middle of this one. It goes back in line and waits with the rest.
+                        done.removeAll { $0 == i.id }; if stage(i) == .open { queue.insert(i, at: 0) }
+                    } else if let bad {
                         failures += 1
                         // Three failures in a row means the setup is broken, not the issues.
                         if bad.stops || failures >= 3 { stop = true; trouble = "Sweep stopped: \(bad.text)" }
@@ -303,17 +390,17 @@ import SwiftUI
                 }
             }
         }
-        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(waiting(in: plan.repo).count) left to try, \(issues(in: plan.repo).filter { stage($0) == .person }.count) need you."
+        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(waiting(in: plan.repo).count) left to try, \(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
     }
 
     public func sort(_ batch: [Issue], engine: Engine) async throws {
         // A red workflow is always worth a look, and an issue sorted before keeps its answer.
-        let new = batch.filter { !record($0).sorted && $0.failingRun == nil }
+        let new = batch.filter { (!record($0).sorted || (engine.picks && record($0).level == nil)) && $0.failingRun == nil }
         guard !new.isEmpty else { return }
         // Sorting is reading, so the proofreader does it when there is one: seconds instead of minutes.
         let verdicts = Brief.readSort(try await (engine.proof?.engine ?? engine).ask(Brief.sort(new)), count: new.count)
         for (n, v) in verdicts {
-            set(new[n]) { $0.sorted = true; if !v.fixable { $0.stage = .person; $0.note = v.why } }
+            set(new[n]) { $0.sorted = true; $0.level = v.level; if !v.fixable { $0.later = true; $0.level = $0.level ?? 2 } }
         }
     }
 
@@ -328,7 +415,7 @@ import SwiftUI
         }
     }
 
-    /// Returns whether it produced a fix, and the trouble if something broke. "Needs you" is neither.
+    /// Returns whether it produced a fix, and the trouble if something broke. Parked is neither.
     func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
         logs[i.id] = []
@@ -337,16 +424,22 @@ import SwiftUI
         live[id] = Live(began: began, steps: Live.Step.allCases.filter { ($0 != .check || engine.proof != nil) && ($0 != .send || openPR) })
         let watch = follow(i)
         defer { watch.cancel(); live[id] = nil; if sweeping != nil { done.insert(id, at: 0) } }
-        var engine = engine; engine.runner = github
+        var engine = engine.at(record(i).level ?? (i.failingRun == nil ? nil : 3), thrifty: thrifty); engine.runner = github
         let fixer = Fixer(github: github, token: token, me: me, engine: engine)
         do {
             let out = try await fixer.work(i, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { line in Task { @MainActor in self.log(id, line) } }
             switch out {
             case .person(let why):
-                set(i) { $0.stage = .person; $0.note = why; $0.seconds = Date().timeIntervalSince(began) }
+                park(i, why, broke: false); set(i) { $0.seconds = Date().timeIntervalSince(began) }
                 return (false, nil)
-            case .ready(let patch):
-                set(i) { $0.stage = .ready; $0.patch = patch; $0.seconds = Date().timeIntervalSince(began) }
+            case .done(let why):
+                // Closing is for a person, unless they already let Trippy merge by itself.
+                guard autoMerge else { set(i) { $0.stage = .person; $0.done = why; $0.note = "It looks done already. \(why)" }; return (false, nil) }
+                await finish(i, why)
+                return (stage(i) == .merged, nil)
+            case .ready(var patch):
+                if patch.by == nil, engine.kind == .claude { patch.by = engine.label }
+                set(i) { [patch] in $0.stage = .ready; $0.patch = patch; $0.seconds = Date().timeIntervalSince(began) }
                 live[id]?.step = .send
                 if openPR { if let bad = await self.openPR(i, engine: engine) { return (false, bad) } }
                 return (true, nil)
@@ -354,9 +447,23 @@ import SwiftUI
         } catch {
             if Task.isCancelled || error is CancellationError { set(i) { $0.stage = .open }; return (false, nil) }
             let t = error as? Trouble ?? Trouble(error.localizedDescription)
-            set(i) { $0.stage = t.stops ? .open : .failed; $0.note = t.text }
+            if t.stops { set(i) { $0.stage = .open; $0.note = t.text } } else { park(i, t.text, broke: true) }
             return (false, t)
         }
+    }
+
+    func park(_ i: Issue, _ why: String, broke: Bool) {
+        set(i) { let n = ($0.tries ?? 0) + 1; $0.stage = broke ? .failed : .person; $0.note = why; $0.tries = n; $0.again = Self.nextTry(n, broke: broke) }
+    }
+
+    /// Closes an issue that was settled before anyone got to it, saying what shows that.
+    public func finish(_ i: Issue, _ why: String) async {
+        guard let github else { return }
+        do {
+            try await github.say(i, "This is already done. \(why)\n\nClosed by [Trippy](https://trippy.jaybulb.com) after two looks at the code. Open it again if that is wrong.")
+            try await github.close(i)
+            set(i) { $0.stage = .merged; $0.done = why; $0.closed = Date(); $0.note = "Already done. \(why)" }
+        } catch { park(i, "It looks done already, but closing it failed: \(error.localizedDescription)", broke: true) }
     }
 
     @discardableResult
@@ -392,12 +499,18 @@ import SwiftUI
     }
     #endif
 
-    /// Reads the list again every minute while a window is open, so issues closed anywhere else drop off it.
-    public func keepFresh() async {
+    /// Reads the list again every minute, so issues closed anywhere else drop off it. `then` runs after each look.
+    public func keepFresh(then: (() -> Void)? = nil) async {
         while !Task.isCancelled {
             try? await Task.sleep(nanoseconds: 60_000_000_000)
             if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
+            if !Task.isCancelled { then?() }
         }
+    }
+    /// Reads the code of a pull request that was written somewhere else, so nobody has to merge one unseen.
+    public func readDiff(_ i: Issue) async {
+        guard let github, let pr = record(i).pr, record(i).patch == nil, diffs[i.id] == nil else { return }
+        if let d = try? await github.diff(pr) { diffs[i.id] = d }
     }
     /// iPhone: hand it to GitHub Actions and watch for the pull request.
     public func dispatch(_ i: Issue, fixer: String) async {
@@ -410,5 +523,5 @@ import SwiftUI
         do { let i = try await github.newIssue(repo, title: title, body: body); issues.insert(i, at: 0); return i }
         catch { trouble = error.localizedDescription; return nil }
     }
-    public func putBack(_ i: Issue) { set(i) { $0.stage = .open; $0.sorted = true; $0.note = "" } }
+    public func putBack(_ i: Issue) { set(i) { $0.stage = .open; $0.sorted = true; $0.again = nil; $0.note = "" } }
 }

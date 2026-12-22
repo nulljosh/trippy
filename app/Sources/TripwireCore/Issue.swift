@@ -23,7 +23,7 @@ public struct Issue: Identifiable, Hashable, Codable, Sendable {
     /// Issue text becomes instructions to a model that edits code, so a sweep only takes issues written by
     /// people who can already push to the repo. A stranger's issue waits for a person to read it and press Fix.
     public var trusted: Bool { ["OWNER", "MEMBER", "COLLABORATOR"].contains(association) }
-    public var blocked: Bool { !Set(labels.map { $0.lowercased() }).isDisjoint(with: ["blocked", "wontfix", "question", "duplicate", "needs-human"]) }
+    public var blocked: Bool { !Set(labels.map { $0.lowercased() }).isDisjoint(with: ["wontfix", "duplicate", "needs-human"]) }
 
     /// The failing run behind an issue the Trippy worker filed.
     public var failingRun: String? {
@@ -46,7 +46,7 @@ public enum Stage: String, Codable, Sendable {
         case .working: "Working"
         case .ready: "Ready to look at"
         case .pr: "Pull request open"
-        case .person: "Needs you"
+        case .person: "Parked"
         case .failed: "Did not work"
         case .merged: "Fixed"
         }
@@ -62,6 +62,8 @@ public struct Patch: Codable, Sendable, Equatable {
     public var base: String?, tree: String?
     /// Who wrote it, when it was not the engine that was asked first.
     public var by: String?
+    /// It moves a big issue along without finishing it, so the pull request leaves the issue open.
+    public var part: Bool?
 }
 
 /// What is happening to an issue right now. It is gone once the issue is dealt with.
@@ -96,6 +98,13 @@ public struct Record: Codable, Sendable {
     public var reviewed: String?     // the commit that was read before merging by itself
     public var held: String?         // why that reading said no
     public var redone: Int?          // how often it was written again because the main branch moved
+    public var later: Bool?          // a hard one, so it waits until the easy ones are done
+    public var level: Int?           // how much model it needs, 1 to 3, when Trippy picks
+    public var tries: Int?           // how often it was tried and parked
+    public var again: Date?          // when a parked one is tried again
+    public var rounds: Int?          // how many parts of a big issue have been merged
+    public var done: String?         // what shows it was settled already
+    public var closed: Date?         // when Trippy closed it for that reason
     public var sent: Date?           // when the iPhone handed it to GitHub Actions
     public init(fingerprint: String) { self.fingerprint = fingerprint }
 }

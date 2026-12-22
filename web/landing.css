@@ -213,3 +213,7 @@ h1::selection { color: var(--bg); background: var(--t1); }
 .demo-hint a { display: inline-block; padding: var(--sp-1) 0; }
 /* White on GitHub's dark-mode green is 2.5:1, so the badge keeps the darker green in both. */
 .issue-open { background: #1a7f37; }
+
+/* The menu bar panel is small, so it is shown at its own size. */
+.menu-wrap .stage { display: grid; place-items: center; }
+.menu-shot { width: min(340px, 100%); height: auto; }

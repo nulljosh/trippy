@@ -1,22 +1,26 @@
 <img src="brand/icon.svg" width="80" alt="Trippy">
 
-![version](https://img.shields.io/badge/version-v1.4.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+![version](https://img.shields.io/badge/version-v1.5.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
 
-Trippy fixes your open GitHub issues. It sorts the ones code can settle from the ones that need you, writes each fix, and opens a pull request.
+Trippy fixes your open GitHub issues. It tries every one, easy ones first, writes each fix, and opens a pull request.
 
 <img src="web/live-dark.jpg" width="800" alt="Trippy working through four issues at once, with the code as it is written">
 
 ## How it goes
 
-1. Open it. Your issues are there, on the sign-in `gh` already has.
+1. Open it and sign in with GitHub. If `gh` is signed in already, there is nothing to do.
 2. Press **Sweep**. Watch the steps and the code, or don't.
 3. Merge the green ones, or let Trippy merge a fix by itself once its tests pass.
 
-Anything that needs an account, a screenshot or a decision waits under Needs you, with the reason.
+Turn on **Keep running in the background** in Settings and it stays in the menu bar, opens at login and takes up new issues by itself.
+
+It makes the small decisions itself and takes big issues a part at a time. What code cannot do (an account, a store, a device) is parked with the reason and tried again a week later. An issue that is already done is shown with the proof, and closed if you let Trippy merge by itself.
 
 ## Who writes the fixes
 
-Samantha, a free coding model, on your own Mac (16 GB of memory) or on a free GitHub machine (fork this repo; public repos only). Or Claude Code or Codex, on the plan you already pay for. A bigger model fixes more, and a Claude model can proofread Samantha or take over when she is stuck.
+Claude, through Claude Code on the plan you already pay for. Sonnet reads each issue and sends it to Haiku, Sonnet or Opus 5.6, and Opus takes over when a smaller one is stuck. Trippy watches your 5-hour and weekly limits, slows down near them and rests until they reset.
+
+Settings can fix the model or move the limits, and has Codex and Samantha, a free coding model that runs on your own Mac (16 GB of memory) or on a free GitHub machine (fork this repo; public repos only). A bigger model fixes more, and a Claude model can proofread Samantha or take over when she is stuck.
 
 The model has no shell and never sees your GitHub token. Fixes that touch CI or keys are refused, and issues from strangers are never swept.
 

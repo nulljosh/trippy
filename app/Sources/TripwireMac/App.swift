@@ -3,13 +3,26 @@ import TripwireCore
 
 @main struct Main {
     @MainActor static func main() {
-        if let i = CommandLine.arguments.firstIndex(of: "--shots") { Shots.run(to: CommandLine.arguments[i + 1]) } else { TripwireApp.main() }
+        if let i = CommandLine.arguments.firstIndex(of: "--shots") { Shots.run(to: CommandLine.arguments[i + 1]) } else { TripwireApp.main() }  // --check <folder> tries the menu bar, see Check.swift
     }
 }
 
 /// Quitting waits a moment, so no helper is left running and Samantha's machine is let go.
 final class Quit: NSObject, NSApplicationDelegate {
-    @MainActor static var board: Board?
+    @MainActor static var board: Board? = Keeper.shared.board
+    @MainActor func applicationWillFinishLaunching(_ note: Notification) {
+        // Opened by macOS at login: straight to the menu bar.
+        let e = NSAppleEventManager.shared().currentAppleEvent
+        let login = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
+        Keeper.shared.startHidden = Keeper.shared.prefs.background && (login || CommandLine.arguments.contains("--hidden"))
+        if Keeper.shared.startHidden { NSApp.setActivationPolicy(.accessory) }
+    }
+    @MainActor func applicationDidFinishLaunching(_ note: Notification) { Keeper.shared.start() }
+    @MainActor func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !Keeper.shared.prefs.background }
+    @MainActor func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
+        guard Keeper.shared.prefs.background, !Keeper.shared.windowShown else { return true }
+        Keeper.shared.show(); return false
+    }
     @MainActor func applicationShouldTerminate(_ app: NSApplication) -> NSApplication.TerminateReply {
         guard let board = Self.board, board.sweeping != nil || !board.live.isEmpty else { return .terminateNow }
         Self.board = nil
@@ -22,8 +35,9 @@ final class Quit: NSObject, NSApplicationDelegate {
 
 struct TripwireApp: App {
     @NSApplicationDelegateAdaptor(Quit.self) private var quit
-    @StateObject private var board = Board()
-    @StateObject private var prefs = Prefs()
+    @ObservedObject private var keeper = Keeper.shared
+    @ObservedObject private var board = Keeper.shared.board
+    @ObservedObject private var prefs = Keeper.shared.prefs
     @State private var sweeping = false
     @State private var writing = false
 
@@ -31,9 +45,6 @@ struct TripwireApp: App {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
                 .frame(minWidth: 860, minHeight: 520)
-                .task { Quit.board = board; board.engineNow = { prefs.engine }; board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; await board.refresh(); sweepIfAsked()
-                    await board.keepFresh()
-                }
         }
         .defaultSize(width: 1160, height: 740)
         .windowStyle(.hiddenTitleBar)
@@ -46,36 +57,35 @@ struct TripwireApp: App {
                 Button("Stop Sweep") { board.stop() }.keyboardShortcut(".").disabled(board.sweeping == nil)
             }
         }
-        Settings { SettingsView(prefs: prefs) }
-    }
-
-    /// `open -a Trippy --args --sweep owner/repo 5` starts on that repo, with the engine picked in Settings. `--sweep all` takes every
-    /// project until nothing is left to try. Without it, a sweep that was cut off by quitting carries on.
-    @MainActor func sweepIfAsked() {
-        guard board.session == .signedIn, board.sweeping == nil else { return }
-        let a = CommandLine.arguments
-        var want = Board.leftOver()
-        if let n = a.firstIndex(of: "--sweep"), a.count > n + 1 {
-            let all = a[n + 1] == "all"
-            want = (all ? nil : a[n + 1], a.count > n + 2 ? Int(a[n + 2]) ?? 1 : all ? .max : 1)
-        }
-        guard let want else { return }
-        board.start(.init(repo: want.repo, limit: want.limit, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine)
+        Settings { SettingsView(prefs: prefs, board: board) }
+        MenuBarExtra(isInserted: Binding(get: { prefs.background }, set: { keeper.setBackground($0) })) { MenuPanel(board: board, prefs: prefs) } label: { MenuLabel(board: board) }
+            .menuBarExtraStyle(.window)
     }
 }
 
 @MainActor final class Prefs: ObservableObject {
-    @AppStorage("engine") var kind: EngineKind = .ollama
-    @AppStorage("claudeModel") var claudeModel = "sonnet"
+    @AppStorage("engine") var kind: EngineKind = .claude
+    @AppStorage("claudeModel") var claudeModel = EngineKind.auto
     @AppStorage("codexModel") var codexModel = "default"
     @AppStorage("ollamaModel") var ollamaModel = LocalModel.samantha[0].id
     @AppStorage("ollamaHost") var ollamaHost = Ollama.home
     @AppStorage("context") var context = 16384
     @AppStorage("proof") var proof = ""          // the Claude model that reads a local fix, or nobody
     @AppStorage("notify") var notify = false
+    @AppStorage("badge") var badge = "pulls"          // what the number on the Dock icon counts: pulls or issues
+    @AppStorage("stopFive") var stopFive = 0          // percent of the limit; 0 lets Trippy decide
+    @AppStorage("stopWeek") var stopWeek = 0
+    @AppStorage("background") var background = false   // set through Keeper, which also looks after the login item
     @AppStorage("width") var width = 1
     @AppStorage("openPRs") var openPRs = false   // the free model is small, so look before it posts
     @AppStorage("autoMerge") var autoMerge = false
+    init() {
+        // Trippy used to start on the free model. Whoever has used it that way stays there rather than starting to spend a plan.
+        let d = UserDefaults.standard
+        if d.object(forKey: "engine") == nil, FileManager.default.fileExists(atPath: Board.defaultStore.path) { d.set(EngineKind.ollama.rawValue, forKey: "engine") }
+        if d.string(forKey: "claudeModel") == "opus" { d.set(EngineKind.opus, forKey: "claudeModel") }
+        if d.string(forKey: "proof") == "opus" { d.set(EngineKind.opus, forKey: "proof") }
+    }
     enum After: Int { case hold, send, merge }
     var after: After {   // what happens to a fix that is ready
         get { !openPRs ? .hold : autoMerge ? .merge : .send }

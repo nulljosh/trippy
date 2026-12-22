@@ -112,7 +112,7 @@ public struct GitHub: Sendable {
         var out: [String: URL] = [:]
         // Anyone can open a pull request from a branch called tripwire/ on a public repo. Only ones from people who can push, or the repo's own Actions, count.
         for p in try await search(q + " is:pr is:open head:tripwire/") where Self.ours(p.authorAssociation, p.user?.login) {
-            for m in (p.body ?? "").matches(of: /Fixes #(\d+)/) { out["\(p.repo)#\(m.output.1)"] = URL(string: p.htmlUrl) }
+            for m in (p.body ?? "").matches(of: /(?:Fixes|Part of) #(\d+)/) { out["\(p.repo)#\(m.output.1)"] = URL(string: p.htmlUrl) }
         }
         return out
     }
@@ -236,6 +236,17 @@ public struct GitHub: Sendable {
         catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, pin.merging(["merge_method": "merge"]) { $1 }) }
     }
 
+    /// The change in a pull request, the way git would print it.
+    public func diff(_ pr: URL) async throws -> String {
+        struct F: Decodable { let filename: String; let status: String; let patch: String?; let previousFilename: String? }
+        let files = try await get("/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/files?per_page=100", as: [F].self)
+        return files.map { f in
+            var s = "diff --git a/\(f.previousFilename ?? f.filename) b/\(f.filename)\n"
+            if f.status == "added" { s += "new file\n" } else if f.status == "removed" { s += "deleted file\n" } else if let p = f.previousFilename { s += "rename from \(p)\n" }
+            return s + (f.patch ?? "Binary files differ")
+        }.joined(separator: "\n")
+    }
+
     /// What a reviewer needs: the commit, its whole diff, and the names of the checks that passed on it.
     public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String]) {
         struct P: Decodable { struct H: Decodable { let sha: String }; let head: H }
@@ -256,6 +267,7 @@ public struct GitHub: Sendable {
     /// Turns a pull request down, for a fix that no longer fits the main branch.
     public func close(pr: URL) async throws { _ = try await data("PATCH", "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))", ["state": "closed"]) }
 
+    public func say(_ issue: Issue, _ text: String) async throws { _ = try await data("POST", "/repos/\(issue.repo)/issues/\(issue.number)/comments", ["body": text]) }
     public func close(_ issue: Issue) async throws {
         _ = try await data("PATCH", "/repos/\(issue.repo)/issues/\(issue.number)", ["state": "closed", "state_reason": "completed"])
     }
