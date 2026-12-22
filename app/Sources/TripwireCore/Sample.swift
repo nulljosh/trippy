@@ -84,6 +84,23 @@ import Foundation
     }
 }
 
+@MainActor public extension Board {
+    /// The same, as full as a busy account gets: thirty projects and a few hundred issues.
+    static func crowd() -> Board {
+        let b = sample(sweeping: true)
+        let names = "anchor basil cedar dune ember fjord garnet hazel inlet juniper kelp larch maple nettle orchard pebble quartz reed sable tundra umber violet willow yarrow zephyr cove brook".split(separator: " ").map(String.init)
+        let titles = ["Dark mode flashes white when a page opens", "(Note \"Ideas\") Landing page: one short film at the top, and fewer words under it", "Export keeps the old name after a rename", "[tripwire] CI failing: Tests #41", "Remember the window size", "Search does not find words with accents in them, only plain ones"]
+        for (n, r) in names.enumerated() {
+            for k in 0..<(12 - n / 3) {
+                let i = Issue(repo: "you/\(r)", number: k + 1, title: titles[(n + k) % titles.count], body: "", author: "you", updated: Date().addingTimeInterval(-Double(k) * 90_000))
+                b.issues.append(i); let s: [Stage] = [.open, .pr, .open, .person, .merged, .pr]; b.set(i) { $0.stage = s[(n + k) % 6]; if $0.stage == .person { $0.note = "Needs a real phone" } }
+                if b.stage(i) == .pr { b.pulls[i.id] = PullStatus(state: "OPEN", checks: [.running, .passed, .failed][k % 3], mergeable: "MERGEABLE") }
+            }
+        }
+        return b
+    }
+}
+
 /// App Store Connect for the made-up apps.
 struct SampleLine: AppleLine {
     let name = "sample"

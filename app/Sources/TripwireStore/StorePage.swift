@@ -39,8 +39,7 @@ public struct StorePage: View {
                 }.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
                 ViewThatFits(in: .horizontal) { ForEach([13, 9, 7, 5, 3], id: \.self) { n in tabs(n) } }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
-                Rectangle().fill(Look.line).frame(height: 1)
-            }.background(.bar)
+            }.background(Look.bg)
         }
         .font(.body).foregroundColor(Look.text).tint(Look.accent)
     }

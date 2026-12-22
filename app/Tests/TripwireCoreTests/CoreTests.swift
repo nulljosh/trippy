@@ -265,4 +265,13 @@ final class CoreTests: XCTestCase {
         XCTAssertTrue(Engine.trouble("Claude usage limit reached").stops)
         XCTAssertFalse(Engine.trouble("error_max_turns").stops)
     }
+
+    /// A list shows the title without the tag of whatever filed it, and never an empty one.
+    func testShownTitle() {
+        func shown(_ t: String) -> String { Issue(repo: "you/harbour", number: 1, title: t, body: "").shown }
+        XCTAssertEqual(shown("(Note \"Coda\") Needs splash screen"), "Needs splash screen")
+        XCTAssertEqual(shown("[tripwire] CI failing: Tests #41"), "CI failing: Tests #41")
+        XCTAssertEqual(shown("Dark mode (Note \"x\") flashes"), "Dark mode (Note \"x\") flashes")
+        XCTAssertEqual(shown("(Note \"Coda\")"), "(Note \"Coda\")")
+    }
 }

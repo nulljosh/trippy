@@ -12,7 +12,7 @@ import TripwireStore
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/window-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 900, 520, dark, "\(folder)/small-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 900, 520, dark, "\(folder)/smallest-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .tests, picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/tests-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/tests-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")
             StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)
@@ -20,10 +20,13 @@ import TripwireStore
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")
             shot(NewIssue(board: board, repo: nil) { _ in }, 480, 420, dark, "\(folder)/new-\(tag).png")
             shot(SweepSheet(board: board, prefs: prefs, repo: nil) {}, 440, nil, dark, "\(folder)/sweep-\(tag).png")
-            prefs.kind = .ollama; shot(SettingsView(prefs: prefs, board: board), 480, nil, dark, "\(folder)/settings-\(tag).png"); prefs.kind = .claude
-            shot(MenuPanel(board: busy, prefs: prefs).background(Look.bg), 340, nil, dark, "\(folder)/menu-\(tag).png")
-            shot(MenuPanel(board: board, prefs: prefs).background(Look.bg), 340, nil, dark, "\(folder)/menu-idle-\(tag).png")
-            shot(SettingsView(prefs: prefs, board: board), 480, nil, dark, "\(folder)/settings-claude-\(tag).png")
+            prefs.kind = .ollama; shot(SettingsView(prefs: prefs, board: board, only: .model), 480, nil, dark, "\(folder)/settings-samantha-\(tag).png"); prefs.kind = .claude
+            shot(MenuPanel(board: busy, prefs: prefs).background(Look.bg), 320, nil, dark, "\(folder)/menu-\(tag).png")
+            shot(MenuPanel(board: board, prefs: prefs).background(Look.bg), 320, nil, dark, "\(folder)/menu-idle-\(tag).png")
+            for p in SettingsView.Page.allCases { shot(SettingsView(prefs: prefs, board: board, only: p), 480, nil, dark, "\(folder)/settings-\(p.rawValue.lowercased())-\(tag).png") }
+            let full = Board.crowd()
+            shot(RootView(board: full, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/full-\(tag).png")
+            shot(RootView(board: full, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .pulls), 1160, 740, dark, "\(folder)/pulls-\(tag).png")
         }
         for dark in [false, true] {
             let out = Board(store: nil); out.session = .out
@@ -52,7 +55,7 @@ import TripwireStore
         for dark in [false, true] {
             look(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 1000, 680, dark, "window")
             look(SweepSheet(board: board, prefs: prefs, repo: nil) {}, 440, nil, dark, "sweep")
-            look(MenuPanel(board: board, prefs: prefs).background(Look.bg), 340, nil, dark, "menu")
+            look(MenuPanel(board: board, prefs: prefs).background(Look.bg), 320, nil, dark, "menu")
         }
         for dark in [false, true] { look(SignInPage(board: out), 860, 520, dark, "signin-alone") }
         for dark in [false, true] { look(RootView(board: out, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1000, 680, dark, "signin") }
@@ -122,8 +125,8 @@ import TripwireStore
         scene(0)
         let window = stage(RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: id), 1160, 740, dark)
         // The panel gets shorter when an issue is done, so it sits on a page of its first height.
-        let tall = ceil(NSHostingView(rootView: MenuPanel(board: b, prefs: prefs).frame(width: 340)).fittingSize.height)
-        let menu = stage(VStack(spacing: 0) { MenuPanel(board: b, prefs: prefs); Spacer(minLength: 0) }.frame(width: 340, height: tall).background(Look.bg), 340, tall, dark)
+        let tall = ceil(NSHostingView(rootView: MenuPanel(board: b, prefs: prefs).frame(width: 320)).fittingSize.height)
+        let menu = stage(VStack(spacing: 0) { MenuPanel(board: b, prefs: prefs); Spacer(minLength: 0) }.frame(width: 320, height: tall).background(Look.bg), 320, tall, dark)
         for _ in 0..<6 { window.layoutSubtreeIfNeeded(); menu.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
         for f in 0..<104 {
             scene(Double(f) / 8)

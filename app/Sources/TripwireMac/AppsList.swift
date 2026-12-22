@@ -10,16 +10,17 @@ struct AppsList: View {
     @Binding var app: String?
     @Binding var picked: String?
     @State private var signing = false
+    @AppStorage("closedPiles") private var closed = Fold.usual
 
     var body: some View {
         let fixable = board.turned.filter { a in board.home(a) != nil && board.rejections[a.id]?.answered != true && !board.waitsForBuild(a) && (board.issue(for: a).map { [.open, .person, .failed].contains(board.stage($0)) } ?? true) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(StoreVersion.Stage.allCases, id: \.self) { s in
-                    let part = board.apps.filter { $0.stage == s }
+                    let part = board.apps.filter { $0.stage == s }, shut = Fold.set(closed).contains(s.words)
                     if !part.isEmpty {
-                        Text("\(s.words)  \(part.count)").font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4)
-                        ForEach(part) { row($0) }
+                        Fold(name: s.words, count: part.count, shut: shut) { withAnimation(.easeOut(duration: 0.15)) { closed = Fold.flip(s.words, in: closed) } }
+                        ForEach(shut ? [] : part) { row($0) }
                     }
                 }
             }.padding(.horizontal, 8).padding(.bottom, 16)
@@ -37,23 +38,11 @@ struct AppsList: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: 8) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("App Store").font(.title2.weight(.bold))
-                        let n = board.turned.count
-                        Text(n == 0 ? "Nothing is rejected" : "\(n) rejected, \(board.apps.filter { $0.stage == .review }.count) with Apple").font(.callout.monospacedDigit()).foregroundColor(Look.sub).lineLimit(1)
-                    }.frame(maxWidth: .infinity, alignment: .leading)
-                    Group {
-                        Button { Task { await board.loadApps() } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
-                            .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.readingApps ? 0.3 : 1).disabled(board.readingApps).help("Refresh").accessibilityLabel("Refresh")
-                        if !fixable.isEmpty { Button("Fix \(fixable.count)") { Task { await fix(fixable, show: false) } }.buttonStyle(MainButton()).help("Turn every rejection into an issue and fix it") }
-                    }.fixedSize()
-                }.padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 12)
-                Rectangle().fill(Look.line).frame(height: 1)
-            }.background(.bar)
+            ListHead("App Store", board.turned.isEmpty ? "Nothing is rejected" : "\(board.turned.count) rejected") {
+                if fixable.count > 1 { Button("Fix \(fixable.count)") { Task { await fix(fixable, show: false) } }.buttonStyle(MainButton()).help("Turn every rejection into an issue and fix it") }
+            }
         }
-        .background(Look.bg.opacity(0.7)).background(Glass(.sidebar))
+        .background(Look.bg)
         .task { await board.loadApps(olderThan: 300) }
         .sheet(isPresented: $signing, onDismiss: { Task { await board.loadApps() } }) { AppleSignIn { signing = false }.frame(width: 560, height: 700) }
     }
@@ -67,8 +56,7 @@ struct AppsList: View {
                     Text(a.latest.map { "\($0.device) \($0.number)" + (a.latest.count > 1 && $0.stage != a.stage ? " \($0.stage.words.lowercased())" : "") }.joined(separator: ", ")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)
-                if let i = board.issue(for: a), board.stage(i) != .open { StageMark(board.stage(i)).font(.callout) }
-                StageDot(a.stage)
+                if let i = board.issue(for: a), let l = board.live[i.id] { Clock(began: l.began) }
             }.padding(8).background(app == a.id && picked == nil ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous)).contentShape(Rectangle())
         }.buttonStyle(.plain)
     }
@@ -97,7 +85,7 @@ struct AppleAccount: View {
         HStack(alignment: .firstTextBaseline, spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("App Store Connect").fontWeight(.medium)
-                Text(session.person.map { "Signed in as \($0.email.isEmpty ? $0.name : $0.email)" } ?? (board.apple == nil ? "Sign in on Apple's own page. Trippy never sees your password." : "Using the asc tool on this Mac. Sign in to use your own account instead."))
+                Text(session.person.map { "Signed in as \($0.email.isEmpty ? $0.name : $0.email)" } ?? (board.apple == nil ? "Sign in on Apple's own page." : "Using the asc tool on this Mac."))
                     .font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
