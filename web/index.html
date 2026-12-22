@@ -53,10 +53,10 @@
     <div class="stage">
       <div class="wall" aria-hidden="true"></div>
       <picture>
-        <source srcset="live-dark-phone.jpg?v=140" media="(max-width: 600px) and (prefers-color-scheme: dark)" width="1122" height="1120">
-        <source srcset="live-light-phone.jpg?v=140" media="(max-width: 600px)" width="1122" height="1120">
-        <source srcset="live-dark.jpg?v=140" media="(prefers-color-scheme: dark)">
-        <img class="shot" src="live-light.jpg?v=140" width="1160" height="740" alt="Trippy on a Mac in the middle of a sweep: a progress bar for the whole run, and a card for each issue in hand with its step, its clock and the code written so far">
+        <source srcset="live-dark-phone.jpg?v=150" media="(max-width: 600px) and (prefers-color-scheme: dark)" width="1122" height="1120">
+        <source srcset="live-light-phone.jpg?v=150" media="(max-width: 600px)" width="1122" height="1120">
+        <source srcset="live-dark.jpg?v=150" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="live-light.jpg?v=150" width="1160" height="740" alt="Trippy on a Mac in the middle of a sweep: a progress bar for the whole run, and a card for each issue in hand with its step, its clock and the code written so far">
       </picture>
     </div>
     <p class="demo-hint">A sweep, with four fixes going at once. Sample projects.</p>
@@ -99,10 +99,10 @@
     <div class="stage">
       <div class="wall" aria-hidden="true"></div>
       <picture>
-        <source srcset="app-dark-phone.jpg?v=140" media="(max-width: 600px) and (prefers-color-scheme: dark)" width="1122" height="1120">
-        <source srcset="app-light-phone.jpg?v=140" media="(max-width: 600px)" width="1122" height="1120">
-        <source srcset="app-dark.jpg?v=140" media="(prefers-color-scheme: dark)">
-        <img class="shot" src="app-light.jpg?v=140" width="1160" height="740" alt="One issue being fixed: the four steps as a bar, the list of what has been done, and the changed lines in red and green">
+        <source srcset="app-dark-phone.jpg?v=150" media="(max-width: 600px) and (prefers-color-scheme: dark)" width="1122" height="1120">
+        <source srcset="app-light-phone.jpg?v=150" media="(max-width: 600px)" width="1122" height="1120">
+        <source srcset="app-dark.jpg?v=150" media="(prefers-color-scheme: dark)">
+        <img class="shot" src="app-light.jpg?v=150" width="1160" height="740" alt="One issue being fixed: the four steps as a bar, the list of what has been done, and the changed lines in red and green">
       </picture>
     </div>
     <p class="demo-hint">One issue, up close.</p>
@@ -120,7 +120,7 @@
       <div class="wall" aria-hidden="true"></div>
       <picture>
         <source srcset="menu-dark.png?v=150" media="(prefers-color-scheme: dark)">
-        <img class="shot menu-shot" src="menu-light.png?v=150" width="340" height="MENUH" alt="Trippy's menu bar panel: a progress bar, the issues in hand with a clock each, and buttons to open Trippy or pause">
+        <img class="shot menu-shot" src="menu-light.png?v=150" width="340" height="473" alt="Trippy's menu bar panel: a progress bar, the issues in hand with a clock each, and buttons to open Trippy or pause">
       </picture>
     </div>
     <p class="demo-hint">From the menu bar. Sample projects.</p>
@@ -169,16 +169,18 @@
 </main>
 
 <footer class="foot" id="footer">
-  <div class="foot-top">
-    <div class="foot-brand"><img src="icon.svg?v=2" alt="" width="40" height="40"><b>Trippy</b><p>Your open issues, fixed.</p></div>
-    <nav class="foot-cols" aria-label="Footer">
-      <div><p class="label">Trippy</p><a href="#features">Features</a><a href="#live">Live view</a><a href="#watch">Watcher</a><a href="#faq">FAQ</a><a href="https://github.com/nulljosh/trippy/blob/main/watches.json">Watched APIs</a><a href="brand">Brand kit</a></div>
-      <div><p class="label">Source</p><a href="https://github.com/nulljosh/trippy">GitHub</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/WATCHER.md">Docs</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/ARCHITECTURE.md">How it works</a><a href="https://github.com/nulljosh/trippy/blob/main/.github/SECURITY.md">Security</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/PRIVACY.md">Privacy</a></div>
-      <div><p class="label">More</p><a href="mailto:info@jaybulb.com?subject=Trippy">Feedback</a><a href="https://jaybulb.com">More apps</a><a href="#top">Back to top</a></div>
-    </nav>
-  </div>
-  <p class="legal">&copy; 2026 Joshua Trommel &middot; Apache License 2.0</p>
-  <div class="foot-rings" aria-hidden="true"></div>
+  <section class="foot-story" aria-label="About Trippy">
+    <img src="icon.svg?v=2" alt="" width="72" height="72" loading="lazy">
+    <div><h2>Down to zero.</h2><p>Trippy started with 548 open issues on one account. It is free, open source, and still working through them.</p></div>
+  </section>
+  <nav class="foot-dir" aria-label="Footer">
+    <div><h3>Use it</h3><a href="https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg">Download for Mac</a><a href="#background">Menu bar</a><a href="#live">Live view</a><a href="#faq">Questions</a></div>
+    <div><h3>Developers</h3><a href="https://github.com/nulljosh/trippy">Source</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/ARCHITECTURE.md">How it works</a><a href="https://github.com/nulljosh/trippy/blob/main/docs/WATCHER.md">Set up the watcher</a><a href="https://github.com/nulljosh/trippy/blob/main/watches.json">Watched APIs</a></div>
+    <div><h3>Project</h3><a href="https://github.com/nulljosh/trippy/releases">What&rsquo;s new</a><a href="https://github.com/nulljosh/trippy/blob/main/.github/SECURITY.md">Security</a><a href="privacy">Privacy</a><a href="brand">Brand kit</a></div>
+    <div><h3>More</h3><a href="mailto:info@jaybulb.com?subject=Trippy">Feedback</a><a href="https://jaybulb.com">More apps</a><a href="#top">Back to top</a></div>
+  </nav>
+  <p class="foot-bar"><span>Trippy 1.5.0 &middot; Apache License 2.0</span> <span>&copy; 2026 Joshua Trommel</span> <span>Made in Vancouver, BC</span></p>
+  <div class="foot-dots" aria-hidden="true"><canvas></canvas></div>
 </footer>
 </body>
 </html>

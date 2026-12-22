@@ -37,11 +37,12 @@ public struct GitHub: Sendable {
 
     // MARK: plumbing
 
+    static var waits = [2.0, 8, 30]   // seconds between tries; tests do not wait
     func data(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> Data { try await send(method, path, body).0 }
 
     func send(_ method: String, _ path: String, _ body: [String: Any]? = nil) async throws -> (Data, HTTPURLResponse) {
         // GitHub has short outages. Reading again is safe, writing again might do a thing twice.
-        for wait in method == "GET" ? [2.0, 8, 30] : [] {
+        for wait in method == "GET" ? Self.waits : [] {
             do { return try await once(method, path, body) } catch let t as Trouble where (500...504).contains(t.status ?? 0) { try await Task.sleep(nanoseconds: UInt64(wait * 1e9)) }
         }
         return try await once(method, path, body)

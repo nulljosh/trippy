@@ -38,6 +38,7 @@ final class MemoryStore: TokenStore {
     var store = MemoryStore()
 
     override func setUp() async throws {
+        GitHub.waits = [0, 0, 0]
         URLProtocol.registerClass(FakeGitHub.self); FakeGitHub.asked = []; store = MemoryStore()
         github()
     }
