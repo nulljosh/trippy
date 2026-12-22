@@ -447,7 +447,7 @@ struct Detail: View {
               VStack(spacing: 0) {
             if r.stage == .ready, !board.busy.contains(issue.id) {
                 HStack(spacing: 8) {
-                    TextField("Not right? Say what to change and it will try again", text: $note).textFieldStyle(.plain).onSubmit(tryAgain)
+                    TextField("Say what to change and it tries again", text: $note).textFieldStyle(.plain).onSubmit(tryAgain)
                     if !note.isEmpty { Button("Try Again", action: tryAgain).buttonStyle(QuietButton(height: 28)) }
                 }.padding(.horizontal, 12).frame(height: 40).overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).strokeBorder(Look.line)).padding(.horizontal, 24).padding(.top, 12)
             }
