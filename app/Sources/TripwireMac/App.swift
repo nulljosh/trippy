@@ -4,6 +4,7 @@ import TripwireCore
 @main struct Main {
     @MainActor static func main() {
         if let i = CommandLine.arguments.firstIndex(of: "--shots") { Shots.run(to: CommandLine.arguments[i + 1]) }
+        else if let i = CommandLine.arguments.firstIndex(of: "--seen") { Shots.seen(to: CommandLine.arguments[i + 1]) }
         else if let i = CommandLine.arguments.firstIndex(of: "--film") { Shots.film(to: CommandLine.arguments[i + 1], dark: CommandLine.arguments.last == "dark") } else { TripwireApp.main() }  // --check <folder> tries the menu bar, see Check.swift
     }
 }
@@ -45,7 +46,7 @@ struct TripwireApp: App {
     var body: some Scene {
         Window("Trippy", id: "main") {
             RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
-                .frame(minWidth: 860, minHeight: 520)
+                .frame(minWidth: 900, minHeight: 520)
         }
         .defaultSize(width: 1160, height: 740)
         .windowStyle(.hiddenTitleBar)

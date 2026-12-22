@@ -41,9 +41,10 @@ struct RootView: View {
     var sections: [(String, [Issue])] {
         let all = filter.issues(board)
         let shown = query.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query) || "#\($0.number)" == query }
-        let byStage = Dictionary(grouping: shown) { board.stage($0) }
+        let byStage = Dictionary(grouping: shown) { board.stage($0) }, going = board.going
         return IssueList.order.compactMap { name, stages in
-            let part = stages.flatMap { byStage[$0] ?? [] }
+            var part = stages.flatMap { byStage[$0] ?? [] }
+            if name == "Working" { part = going.compactMap { id in part.first { $0.id == id } } + part.filter { !going.contains($0.id) } }
             return part.isEmpty ? nil : (name, part)
         }
     }
@@ -53,13 +54,13 @@ struct RootView: View {
         HStack(spacing: 0) {
             Sidebar(board: board, prefs: prefs, filter: $filter).frame(width: 216)
             Rectangle().fill(Look.line).frame(width: 1)
-            IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep).frame(width: 380)
+            IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep).frame(minWidth: 352, maxWidth: 380).layoutPriority(1)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
                 else if !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board) }
-            }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+            }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
         }
         .foregroundColor(Look.text).tint(Look.accent)
         .ignoresSafeArea(edges: .top)
@@ -250,14 +251,15 @@ struct IssueList: View {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(filter.title).font(.title2.weight(.bold)).lineLimit(1)
-                    Text("\(count) open, \(waiting) to try").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
-                }
-                Spacer()
+                    ViewThatFits(in: .horizontal) { Text("\(count) open, \(waiting) to try"); Text("\(count) open") }.font(.callout.monospacedDigit()).foregroundColor(Look.sub).lineLimit(1)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Group {
                 Button { Task { await board.refresh(all: true) } } label: { Image(systemName: "arrow.clockwise").frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).foregroundColor(Look.sub).opacity(board.loading ? 0.3 : 1).disabled(board.loading).help("Refresh").accessibilityLabel("Refresh")
                 if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton()).help("Merge every pull request whose checks passed") }
                 if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
                 else { Button("Sweep") { showSweep = true }.buttonStyle(MainButton()).disabled(waiting == 0).help("Work through every issue here") }
+                }.fixedSize()   // the buttons keep their size, the words beside them give way
             }.padding(.horizontal, 16).padding(.top, 24).padding(.bottom, 12)
 
             HStack(spacing: 8) {
@@ -324,7 +326,7 @@ struct LivePage: View {
     @ObservedObject var board: Board
     @Binding var picked: String?
     var body: some View {
-        let going = board.live.sorted { $0.value.began != $1.value.began ? $0.value.began < $1.value.began : $0.key < $1.key }
+        let going = board.going.compactMap { id in board.live[id].map { (key: id, value: $0) } }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -445,11 +447,14 @@ struct Detail: View {
               VStack(spacing: 0) {
             if r.stage == .ready, !board.busy.contains(issue.id) {
                 HStack(spacing: 8) {
-                    TextField("Not right? Say what to change and it will try again", text: $note).textFieldStyle(.plain).onSubmit(tryAgain)
+                    TextField("Say what to change and it tries again", text: $note).textFieldStyle(.plain).onSubmit(tryAgain)
                     if !note.isEmpty { Button("Try Again", action: tryAgain).buttonStyle(QuietButton(height: 28)) }
                 }.padding(.horizontal, 12).frame(height: 40).overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).strokeBorder(Look.line)).padding(.horizontal, 24).padding(.top, 12)
             }
-            HStack(spacing: 8) { actions(r) }.padding(.horizontal, 24).padding(.vertical, 12)
+            ViewThatFits(in: .horizontal) {   // in a small window the GitHub button gives way first, its link is at the top of the page too
+                HStack(spacing: 8) { github(r); actions(r) }
+                HStack(spacing: 8) { actions(r) }
+            }.padding(.horizontal, 24).padding(.vertical, 12)
               }.floatingBar()
             }
         }
@@ -458,9 +463,9 @@ struct Detail: View {
 
     func tryAgain() { guard !note.isEmpty else { return }; board.again(issue, note: note, engine: prefs.engine); note = "" }
 
+    func github(_ r: Record) -> some View { Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? issue.url) }.buttonStyle(QuietButton()).lineLimit(1) }
     @ViewBuilder func actions(_ r: Record) -> some View {
-        Button("Open on GitHub") { NSWorkspace.shared.open(r.pr ?? issue.url) }.buttonStyle(QuietButton())
-        Spacer()
+        Spacer(minLength: 0)
         switch r.stage {
         case .ready:
             Button("Throw Away") { board.discard(issue) }.buttonStyle(QuietButton()).disabled(board.busy.contains(issue.id))

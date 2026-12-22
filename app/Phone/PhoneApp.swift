@@ -80,12 +80,12 @@ struct Home: View {
                 }
             }
         }
-        .listStyle(.plain).scrollContentBackground(.hidden).background(Look.bg)
+        .listStyle(.plain).quietFocus().scrollContentBackground(.hidden).background(Look.bg)
         .overlay {
             if board.issues.isEmpty { if board.loading || board.session == .checking { ProgressView("Reading your issues") } else { Blank("No open issues", "Pull down to look again.") } }
             else if shown.isEmpty { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if query.isEmpty, !board.issues.isEmpty { bar } }
+        .bottomBar { if query.isEmpty, !board.issues.isEmpty { bar } }
         .searchable(text: $query, prompt: "Search issues")
         .refreshable { await board.refresh(all: true) }
         .navigationTitle(repo.map { String($0.split(separator: "/").last ?? "") } ?? "All projects")
@@ -184,7 +184,7 @@ struct PhoneDetail: View {
                 Link(destination: link) { Label("Open on GitHub", systemImage: "safari") }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .bottomBar {
             // no bar at all when there is nothing to press
             if ![.working, .merged, .ready].contains(r.stage) {
                 Group {
@@ -196,4 +196,17 @@ struct PhoneDetail: View {
         }
         .task { await board.readDiff(issue); await board.checkPulls(in: issue.repo) }
     }
+}
+
+extension View {
+    /// Buttons over the bottom of a page. On iOS 26 the page softens behind them.
+    @ViewBuilder func bottomBar<B: View>(@ViewBuilder _ bar: () -> B) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0, content: bar) } else { safeAreaInset(edge: .bottom, spacing: 0, content: bar) }
+        #else
+        safeAreaInset(edge: .bottom, spacing: 0, content: bar)
+        #endif
+    }
+    /// The picked row is grey already, so no blue ring around it as well.
+    @ViewBuilder func quietFocus() -> some View { if #available(iOS 17, *) { focusEffectDisabled() } else { self } }
 }

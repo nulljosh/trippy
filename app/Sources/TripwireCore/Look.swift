@@ -56,7 +56,14 @@ public extension View {
     /// Controls that float: Liquid Glass where the system has it, a see-through fill where it does not.
     @ViewBuilder func glass<S: Shape>(_ shape: S, _ tint: Color? = nil, pressed: Bool = false) -> some View {
         #if compiler(>=6.2)
-        if #available(iOS 26, macOS 26, *) { glassEffect(.regular.tint(tint).interactive(), in: shape) }
+        if #available(iOS 26, macOS 26, *) {
+            #if os(macOS)
+            // tinted glass turns grey when the window is not in front, and white words vanish on it, so the colour is its own layer
+            background(tint.map { $0.opacity(pressed ? 0.7 : 1) } ?? .clear, in: shape).glassEffect(.regular.interactive(), in: shape)
+            #else
+            glassEffect(.regular.tint(tint).interactive(), in: shape)
+            #endif
+        }
         else { background((tint ?? Look.raised).opacity(pressed ? 0.7 : 1), in: shape) }
         #else
         background((tint ?? Look.raised).opacity(pressed ? 0.7 : 1), in: shape)
@@ -150,10 +157,14 @@ public struct Pie: View {
 /// The app's own icon.
 public struct AppMark: View {
     let size: CGFloat
+    #if os(macOS)
+    /// Read from the app itself. Asking macOS for it waits on the system's icon service, and the whole app waits with it.
+    static let icon = Bundle.main.url(forResource: "Trippy", withExtension: "icns").flatMap { NSImage(contentsOf: $0) } ?? NSImage()
+    #endif
     public init(_ size: CGFloat) { self.size = size }
     public var body: some View {
         #if os(macOS)
-        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        Image(nsImage: Self.icon).resizable().frame(width: size * 1.24, height: size * 1.24).frame(width: size, height: size).accessibilityHidden(true)  // a Mac icon file has a clear margin all round
         #else
         Image("Mark").resizable().frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)).accessibilityHidden(true)
         #endif

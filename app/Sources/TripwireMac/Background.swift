@@ -185,13 +185,10 @@ struct MenuPanel: View {
     }
 
     /// The oldest five, so rows do not jump about.
-    var going: [String] {
-        let all = board.live.sorted { a, b in a.value.began == b.value.began ? a.key < b.key : a.value.began < b.value.began }
-        return all.prefix(5).map(\.key)
-    }
+    var going: [String] { Array(board.going.prefix(5)) }
 
     func row(_ id: String) -> some View {
-        let l = board.live[id] ?? Live(), name = String(id.split(separator: "/").last ?? "")
+        let l = board.live[id] ?? Live(), name = (id.split(separator: "/").last ?? "").replacingOccurrences(of: "#", with: " #")
         let doing: String = board.logs[id]?.last ?? l.step.words
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 4) {
