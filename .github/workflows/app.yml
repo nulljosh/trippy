@@ -59,13 +59,18 @@ jobs:
               for s in list issue pull signin; do
                 args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=()
                 xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
-                sleep 6; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
+                for try in $(seq 12); do   # a slow machine shows an empty page first, and an empty picture is under 110 KB
+                  sleep 6; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
+                  [ "$(stat -f%z "shots/$1-$s-$look.png")" -gt 150000 ] && { sleep 3; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"; continue 2; }
+                done
+                echo "::error::$1 $s $look stayed empty"; blank=1
               done
             done
             xcrun simctl shutdown "$id"
           }
           shoot iphone '^iPhone 1[67] Pro Max$'   # the sizes the App Store asks for
           shoot ipad '^iPad Pro 13'
+          exit ${blank:-0}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: app/shots, if-no-files-found: ignore }
