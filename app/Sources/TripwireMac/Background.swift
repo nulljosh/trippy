@@ -13,6 +13,7 @@ import TripwireCore
     var openWindow: OpenWindowAction?
     var window: NSWindow?
     var startHidden = false
+    @Published var go: Filter?   // a page picked in the menu
     @Published var loginNote: String?   // why it will not open at login
     private var awake: NSObjectProtocol?
     private var hearing: Set<AnyCancellable> = []
@@ -164,24 +165,17 @@ struct MenuPanel: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 20) {
             VStack(alignment: .leading, spacing: 8) {
                 Text(title).font(.headline)
                 Text(line).font(.callout).foregroundColor(Look.sub).monospacedDigit().lineLimit(4).fixedSize(horizontal: false, vertical: true)
                 if board.sweeping != nil, board.total > 0 { SweepBar(board: board) }
-            }.padding(16)
-            if !board.live.isEmpty {
-                Rectangle().fill(Look.line).frame(height: 1)
-                VStack(alignment: .leading, spacing: 12) { ForEach(going, id: \.self) { row($0) } }.padding(16)
             }
-            if let u = board.usage, prefs.engine.usesPlan {
-                Rectangle().fill(Look.line).frame(height: 1)
-                LimitBars(usage: u, prefs: prefs).padding(16)
-            }
-            Rectangle().fill(Look.line).frame(height: 1)
-            buttons.padding(16)
+            if !board.live.isEmpty { VStack(alignment: .leading, spacing: 12) { ForEach(going, id: \.self) { row($0) } } }
+            if let u = board.usage, prefs.engine.usesPlan { LimitBars(usage: u, prefs: prefs) }
+            buttons
         }
-        .frame(width: 340).foregroundColor(Look.text).tint(Look.accent)
+        .padding(16).frame(width: 320).foregroundColor(Look.text).tint(Look.accent)
     }
 
     /// The oldest five, so rows do not jump about.
@@ -191,8 +185,8 @@ struct MenuPanel: View {
         let l = board.live[id] ?? Live(), name = (id.split(separator: "/").last ?? "").replacingOccurrences(of: "#", with: " #")
         let doing: String = board.logs[id]?.last ?? l.step.words
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(board.issues.first { $0.id == id }?.title ?? id).lineLimit(1)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(board.issues.first { $0.id == id }?.shown ?? id).lineLimit(1)
                 Text(name + ", " + doing).font(.caption).foregroundColor(Look.sub).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -206,17 +200,13 @@ struct MenuPanel: View {
             if board.sweeping != nil { Button("Pause") { board.stop() }.buttonStyle(QuietButton()) }
             else if board.session != .out { Button(board.paused ? "Carry On" : "Check Now", action: check).buttonStyle(QuietButton()) }
             Spacer(minLength: 0)
-            tool("gearshape", "Settings") { openSettings() }
-            tool("power", "Quit Trippy") { NSApp.terminate(nil) }
+            Menu { Button("Settings...") { openSettings() }; Button("Quit Trippy") { NSApp.terminate(nil) } } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundColor(Look.sub).accessibilityLabel("More")
         }
     }
     func check() {
         board.carryOn(); Keeper.shared.carryOn()
         Task { await board.refresh(); Keeper.shared.carryOn() }
-    }
-    func tool(_ icon: String, _ name: String, _ go: @escaping () -> Void) -> some View {
-        Button(action: go) { Image(systemName: icon).frame(width: 28, height: 28).contentShape(Rectangle()) }
-            .buttonStyle(.plain).foregroundColor(Look.sub).help(name).accessibilityLabel(name)
     }
 }
 
@@ -224,12 +214,13 @@ struct MenuPanel: View {
 struct LimitBars: View {
     let usage: Usage
     @ObservedObject var prefs: Prefs
+    var why = false   // Settings also says what the numbers are doing to the work
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { t in
             VStack(alignment: .leading, spacing: 12) {
                 if let w = usage.five { bar("5-hour limit", w, prefs.stopFive == 0 ? Board.stops.five : prefs.stopFive, t.date) }
                 if let w = usage.week { bar("Weekly limit", w, prefs.stopWeek == 0 ? Board.stops.week : prefs.stopWeek, t.date) }
-                if prefs.stopWeek == 0, usage.ahead(now: t.date) { Text("Using the week up early, so smaller models go first.").font(.caption).foregroundColor(Look.sub) }
+                if why, prefs.stopWeek == 0, usage.ahead(now: t.date) { Text("Using the week up early, so smaller models go first.").font(.caption).foregroundColor(Look.sub) }
             }
         }
     }

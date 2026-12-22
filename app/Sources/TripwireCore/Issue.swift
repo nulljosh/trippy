@@ -17,6 +17,8 @@ public struct Issue: Identifiable, Hashable, Codable, Sendable {
     }
 
     public var id: String { "\(repo)#\(number)" }
+    /// The title without the tag of whatever filed it, for reading.
+    public var shown: String { let t = title.replacing(/^(?:\[tripwire\]|\(Note "[^"]*"\))\s*/, with: ""); return t.isEmpty ? title : String(t) }
     public var name: String { repo.split(separator: "/").last.map(String.init) ?? repo }
     public var url: URL { URL(string: "https://github.com/\(repo)/issues/\(number)")! }
 

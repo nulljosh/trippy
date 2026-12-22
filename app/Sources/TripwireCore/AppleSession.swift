@@ -130,6 +130,11 @@ public struct AppleSignedIn: AppleLine {
         return r.data
     }
 
+    /// Apple's own page still lists the apps you removed. Ask for the rest, and leave out any that say so themselves.
+    public func apps() async throws -> [StoreApp] {
+        do { return try await apps([("filter[removed]", "false")]) } catch let t as Trouble where t.status == 400 { return try await apps([]) }
+    }
+
     struct Doc: Decodable {
         struct Item: Decodable {
             struct A: Decodable {

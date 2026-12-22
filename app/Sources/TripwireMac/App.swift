@@ -42,6 +42,7 @@ struct TripwireApp: App {
     @ObservedObject private var prefs = Keeper.shared.prefs
     @State private var sweeping = false
     @State private var writing = false
+    @AppStorage("sidebar") private var sidebar = true
 
     var body: some Scene {
         Window("Trippy", id: "main") {
@@ -51,10 +52,16 @@ struct TripwireApp: App {
         .defaultSize(width: 1160, height: 740)
         .windowStyle(.hiddenTitleBar)
         .commands {
+            CommandGroup(before: .sidebar) {
+                Button(sidebar ? "Hide Sidebar" : "Show Sidebar") { withAnimation(.easeOut(duration: 0.2)) { sidebar.toggle() } }.keyboardShortcut("s", modifiers: [.command, .control])
+                Divider()
+                ForEach(Array([Filter.all, .pulls, .tests, .apps].enumerated()), id: \.offset) { n, f in Button(f.title) { keeper.go = f }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))) }
+                Divider()
+            }
             CommandGroup(after: .appSettings) { Button("Sign Out of GitHub") { board.signOut() }.disabled(board.session != .signedIn) }
             CommandGroup(replacing: .newItem) {
                 Button("New Issue...") { writing = true }.keyboardShortcut("n").disabled(board.repos.isEmpty)
-                Button("Refresh") { Task { await board.refresh(all: true) } }.keyboardShortcut("r")
+                Button("Refresh") { Task { await board.refresh(all: true); await board.loadBuilds(); await board.loadApps() } }.keyboardShortcut("r")
                 Button("Sweep...") { sweeping = true }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(board.sweeping != nil)
                 Button("Stop Sweep") { board.stop() }.keyboardShortcut(".").disabled(board.sweeping == nil)
             }

@@ -49,6 +49,9 @@ import SwiftUI
     /// The list as it was last time, so a launch shows it at once and only asks GitHub what changed.
     struct Saved: Codable { var login: String, id: Int, at: Date, full: Date, issues: [Issue] }
     var listFile: URL? { file?.deletingLastPathComponent().appendingPathComponent("issues.json") }
+    /// The App Store side of the same: apps, icons and what Apple said, from last time.
+    struct SavedApps: Codable { var at: Date, apps: [StoreApp], icons: [String: URL], rejections: [String: Rejection] }
+    var appsFile: URL? { file?.deletingLastPathComponent().appendingPathComponent("apps.json") }
     var readAll: Date?   // when the whole list was last read, not only the changes
 
     /// `store` nil keeps nothing on disk (tests, previews).
@@ -75,6 +78,9 @@ import SwiftUI
         }
         if let listFile, let d = try? Data(contentsOf: listFile), let s = try? JSONDecoder().decode(Saved.self, from: d) {
             issues = s.issues; me = .init(login: s.login, id: s.id); loadedAt = s.at; readAll = s.full
+        }
+        if let appsFile, let d = try? Data(contentsOf: appsFile), let s = try? JSONDecoder().decode(SavedApps.self, from: d) {
+            apps = s.apps; icons = s.icons; rejections = s.rejections; appsAt = s.at
         }
     }
 

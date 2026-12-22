@@ -1,4 +1,5 @@
 import SwiftUI
+import TripwireCore
 
 // Release checklist (4.0): asc validate for every version that is not live yet, its steps in the order to fix them.
 struct Validation: Decodable {
@@ -43,7 +44,7 @@ struct ChecklistSection: View {
             } else if let error {
                 Text(error).foregroundStyle(Theme.bad).textSelection(.enabled)
             } else {
-                Button("Check what blocks submitting") { Task { await run() } }
+                Button("Check what blocks submitting") { Task { await run() } }.buttonStyle(QuietButton(height: 28))
             }
         }
     }

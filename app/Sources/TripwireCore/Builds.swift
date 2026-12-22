@@ -110,9 +110,9 @@ public extension Board {
 /// One workflow, with what can be done about it.
 public struct BuildRow: View {
     @ObservedObject var board: Board
-    let b: Build, height: CGFloat, fix: () -> Void, open: (Issue) -> Void
+    let b: Build, height: CGFloat, plain: Bool, fix: () -> Void, open: (Issue) -> Void
     @Environment(\.openURL) private var openURL
-    public init(board: Board, _ b: Build, height: CGFloat = 28, fix: @escaping () -> Void, open: @escaping (Issue) -> Void) { self.board = board; self.b = b; self.height = height; self.fix = fix; self.open = open }
+    public init(board: Board, _ b: Build, height: CGFloat = 28, plain: Bool = false, fix: @escaping () -> Void, open: @escaping (Issue) -> Void) { self.board = board; self.b = b; self.height = height; self.plain = plain; self.fix = fix; self.open = open }
 
     static let icons: [Build.State: String] = [.failed: "xmark.circle.fill", .stopped: "pause.circle", .running: "circle.dotted", .passed: "checkmark.circle.fill"]
     static let tints: [Build.State: Color] = [.failed: Look.bad, .stopped: Look.sub, .running: Look.wait, .passed: Look.live]
@@ -122,7 +122,7 @@ public struct BuildRow: View {
         HStack(spacing: 8) {
             Button { if let i { open(i) } else { openURL(b.url) } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Image(systemName: b.queued ? "clock" : Self.icons[b.state]!).foregroundColor(Self.tints[b.state]!).font(.callout).frame(width: 18).accessibilityLabel(b.state.words)
+                    if !plain { Image(systemName: b.queued ? "clock" : Self.icons[b.state]!).foregroundColor(Self.tints[b.state]!).font(.callout).frame(width: 18).accessibilityLabel(b.state.words) }   // a plain row sits under a heading that says it
                     VStack(alignment: .leading, spacing: 2) {
                         Text(b.project).lineLimit(1)
                         Text([b.name, s.map { $0 == .working ? "being fixed" : $0.words.lowercased() } ?? (b.queued ? "waiting for a machine" : ""), s == nil ? b.at.ago : ""].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
@@ -132,11 +132,15 @@ public struct BuildRow: View {
             }.buttonStyle(.plain).help(i == nil ? "Open the run on GitHub" : "Open its issue")
             if b.state == .failed || b.state == .stopped {
                 Group {
-                    Button { Task { await board.runAgain(b) } } label: { Image(systemName: "arrow.clockwise").frame(width: height, height: height).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).foregroundColor(Look.sub).help("Run it again").accessibilityLabel("Run \(b.project) again")
+                    if !plain { Button { Task { await board.runAgain(b) } } label: { Image(systemName: "arrow.clockwise").frame(width: height, height: height).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundColor(Look.sub).help("Run it again").accessibilityLabel("Run \(b.project) again") }
                     if b.state == .failed, s == nil || [.open, .person, .failed].contains(s!) { Button("Fix", action: fix).buttonStyle(QuietButton(height: height)).accessibilityLabel("Fix \(b.project)") }
                 }.disabled(waiting).opacity(waiting ? 0.4 : 1).fixedSize()
             }
         }.foregroundColor(Look.text)
+        .contextMenu {
+            if b.state == .failed || b.state == .stopped { Button("Run It Again") { Task { await board.runAgain(b) } } }
+            Button("Open on GitHub") { openURL(b.url) }
+        }
     }
 }

@@ -39,8 +39,7 @@ public struct StorePage: View {
                 }.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
                 ViewThatFits(in: .horizontal) { ForEach([13, 9, 7, 5, 3], id: \.self) { n in tabs(n) } }
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
-                Rectangle().fill(Look.line).frame(height: 1)
-            }.background(.bar)
+            }.background(Look.bg)
         }
         .font(.body).foregroundColor(Look.text).tint(Look.accent)
     }
@@ -84,8 +83,7 @@ public struct StoreIcon: View {
     let app: StoreApp, size: CGFloat
     public init(board: Board, app: StoreApp, size: CGFloat) { self.board = board; self.app = app; self.size = size }
     public var body: some View {
-        AsyncImage(url: board.icons[app.id]) { $0.resizable().scaledToFit() } placeholder: { Look.raised.overlay(Text(app.name.prefix(1)).font(.system(size: size * 0.45, weight: .semibold)).foregroundColor(Look.sub)) }
-            .frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)).accessibilityHidden(true)
+        AppPicture(board.icons[app.id], name: app.name, size: size)
     }
 }
 
