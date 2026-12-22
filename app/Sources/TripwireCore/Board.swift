@@ -123,10 +123,12 @@ import SwiftUI
             if issues != fresh { issues = fresh }
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
-                if let pr = fixes[i.id] { set(i) { $0.stage = .pr; $0.pr = pr } }
+                if let pr = fixes[i.id] { set(i) { $0.stage = .pr; $0.pr = pr; $0.ours = true } }
                 else if let r = records[i.id], let shut = r.closed, began.timeIntervalSince(shut) < 900 { continue }   // GitHub's list runs a little behind
-                else if let r = records[i.id], r.stage == .merged, r.patch?.part == true, (r.rounds ?? 0) < 4 {
-                    set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.note = "" }   // the next part
+                else if let r = records[i.id], r.stage == .merged, r.patch?.part ?? r.partial == true, (r.rounds ?? 0) < 4 {
+                    set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }   // the next part
+                } else if let r = records[i.id], r.stage == .pr, let pr = r.pr, await unsettled(pr) {
+                    continue   // still open, or GitHub did not answer
                 } else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
                     // The issue is open with no open fix: the pull request was merged without closing it, or turned down.
                     set(i) { $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : "Its pull request is closed and the issue is still open." }
@@ -212,7 +214,7 @@ import SwiftUI
             guard stage(i) == .pr, let pr = record(i).pr, let s = try? await github.status(pr) else { continue }
             pulls[i.id] = s
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
-            let mine = record(i).patch != nil   // a pull request Trippy only found is left to whoever wrote it
+            let mine = mine(i)   // anyone else's pull request is left to whoever wrote it
             if s.state == "CLOSED", !mine { pulls[i.id] = nil; set(i) { $0.stage = .open; $0.pr = nil } }
             #if os(macOS)
             if autoMerge, mine, !s.draft, let engine = engineNow?(), !full(engine) {
@@ -268,10 +270,12 @@ import SwiftUI
         guard let github, !settling.contains(i.id) else { return }
         settling.insert(i.id); defer { settling.remove(i.id) }
         do {
-            let (sha, diff, checks) = try await github.review(pr)
+            let (sha, diff, checks, unread, says) = try await github.review(pr)
             if record(i).reviewed == sha, record(i).held != nil { return }   // read before, and it was a no
-            let no = record(i).reviewed == sha ? nil : Brief.readReview(try await (engine.proof?.engine ?? engine.top).ask(Brief.review(i, diff: diff, checks: checks, part: record(i).patch?.part == true), careful: true))
-            set(i) { $0.reviewed = sha; $0.held = no; $0.note = no.map { "Held for you: \($0)" } ?? "" }
+            let part = record(i).patch?.part ?? says
+            var no = unread
+            if no == nil, record(i).reviewed != sha { no = Brief.readReview(try await (engine.proof?.engine ?? engine.top).ask(Brief.review(i, diff: diff, checks: checks, part: part), careful: true)) }
+            set(i) { $0.partial = part; $0.reviewed = sha; $0.held = no; $0.note = no.map { "Held for you: \($0)" } ?? "" }
             guard no == nil, autoMerge, try await github.status(pr).tested else { return }
             try await github.merge(pr, sha: sha)
             set(i) { $0.stage = .merged }; pulls[i.id] = PullStatus(state: "MERGED", checks: .passed)
@@ -280,6 +284,7 @@ import SwiftUI
 
     /// Three corrections to a pull request, and then it waits for a person.
     nonisolated static let mends = 3
+    var claimed: Set<String> = []      // issues an attempt has started on, before it shows as running
     var looked: [String: Date] = [:]   // when a red pull request was last looked into; GitHub only answers so many questions an hour
 
     /// A pull request that can't merge is not left lying there. A red check or a no from the reader is corrected on its own branch,
@@ -345,9 +350,18 @@ import SwiftUI
         return now.timeIntervalSince(first) >= 60
     }
 
-    /// Every pull request whose checks passed, one at a time, re-checked before each.
+    /// Neither merged nor closed. No answer from GitHub counts as still open.
+    func unsettled(_ pr: URL) async -> Bool {
+        let state = try? await github?.status(pr).state
+        return state != "MERGED" && state != "CLOSED"
+    }
+
+    /// Did Trippy write the pull request on this issue?
+    func mine(_ i: Issue) -> Bool { record(i).patch != nil || record(i).ours == true }
+
+    /// Every pull request of Trippy's whose checks passed, one at a time, re-checked before each. Others are merged one by one.
     public func mergeAll() async {
-        for i in issues where stage(i) == .pr && pulls[i.id]?.canMerge == true { await merge(i) }
+        for i in issues where stage(i) == .pr && mine(i) && pulls[i.id]?.canMerge == true { await merge(i) }
     }
 
     public func merge(_ i: Issue) async {
@@ -526,11 +540,12 @@ import SwiftUI
 
     /// Returns whether it produced a fix, and the trouble if something broke. Parked is neither.
     func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
-        guard live[i.id] == nil else { return (false, nil) }   // two at once would share one folder
+        guard live[i.id] == nil, claimed.insert(i.id).inserted else { return (false, nil) }   // two at once would share one folder
+        defer { claimed.remove(i.id) }
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
         // Someone is on it already: a fix that waits for its tests, or several fixes sent together. A second one would only be in the way.
         if record(i).redone == nil, let pr = try? await github.fixing(i) {
-            set(i) { $0.stage = .pr; $0.pr = pr; $0.patch = nil; $0.note = "" }; pulls[i.id] = try? await github.status(pr)
+            set(i) { $0.stage = .pr; $0.pr = pr; $0.patch = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }; pulls[i.id] = try? await github.status(pr)
             return (false, nil)
         }
         logs[i.id] = []

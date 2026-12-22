@@ -306,15 +306,25 @@ public struct GitHub: Sendable {
     }
 
     /// What a reviewer needs: the commit, its whole diff, and the names of the checks that passed on it.
-    public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String]) {
-        struct P: Decodable { struct H: Decodable { let sha: String }; let head: H }
-        struct F: Decodable { let filename: String; let status: String; let patch: String? }
+    /// `unread` says why the diff is not the whole change, and then nothing may merge it unattended.
+    public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String], unread: String?, part: Bool) {
+        struct P: Decodable { struct H: Decodable { let sha: String }; let head: H; let body: String? }
+        struct F: Decodable { let filename: String; let status: String; let patch: String?; let changes: Int }
         struct R: Decodable { struct C: Decodable { let name: String; let conclusion: String? }; let checkRuns: [C] }
         let repo = Self.repo(of: pr), path = "/repos/\(repo)/pulls/\(Self.number(of: pr))"
-        let sha = try await get(path, as: P.self).head.sha
+        let p = try await get(path, as: P.self), sha = p.head.sha
         let files = try await get(path + "/files?per_page=100", as: [F].self)
         let runs = try await get("/repos/\(repo)/commits/\(sha)/check-runs?per_page=100", as: R.self).checkRuns
-        return (sha, files.map { "--- \($0.filename) (\($0.status))\n\($0.patch ?? "(not text, or too long to show)")" }.joined(separator: "\n"), runs.filter { $0.conclusion == "success" }.map(\.name))
+        let diff = files.map { "--- \($0.filename) (\($0.status))\n\($0.patch ?? "(not text, or too long to show)")" }.joined(separator: "\n")
+        let unread = Self.unread(files.map { ($0.filename, $0.status, $0.patch != nil, $0.changes) }, size: diff.count)
+        return (sha, diff, runs.filter { $0.conclusion == "success" }.map(\.name), unread, p.body?.contains("Part of #") == true)
+    }
+
+    /// GitHub lists 100 files at most on a page and leaves out long patches and binary files. Only a plain rename hides nothing.
+    static func unread(_ files: [(name: String, status: String, shown: Bool, changes: Int)], size: Int) -> String? {
+        if files.count >= 100 { return "Too many files to read them all." }
+        if let f = files.first(where: { !$0.shown && !($0.status == "renamed" && $0.changes == 0) }) { return "Could not read \(f.name)." }
+        return size > 60_000 ? "Too long to read all of it." : nil
     }
 
     public func newIssue(_ repo: String, title: String, body: String) async throws -> Issue {

@@ -98,6 +98,8 @@ public struct Record: Codable, Sendable {
     public var pr: URL?
     public var seconds: Double?
     public var reviewed: String?     // the commit that was read before merging by itself
+    public var ours: Bool?           // the pull request is on a tripwire/ branch, so it is Trippy's even with no patch kept
+    public var partial: Bool?        // that pull request says it is only part of the issue
     public var held: String?         // why that reading said no
     public var redone: Int?          // how often it was written again because the main branch moved
     public var later: Bool?          // a hard one, so it waits until the easy ones are done
