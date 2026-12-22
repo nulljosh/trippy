@@ -2,13 +2,16 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v1.5.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+![version](https://img.shields.io/badge/version-v1.5.1-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
 
 Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
 
 **[Download for Mac](https://github.com/nulljosh/trippy/releases/latest/download/Trippy.dmg)** · [trippy.jaybulb.com](https://trippy.jaybulb.com) · macOS 13 or later
 
-<img src="web/live-dark.jpg" width="800" alt="Trippy working through four issues at once, with the code as it is written">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/sweep-dark.gif">
+  <img src="web/sweep-light.gif" width="800" alt="Trippy fixing an issue: it reads the code, the change grows line by line, the pull request opens, its checks pass and it merges">
+</picture>
 
 ## How it goes
 
@@ -16,11 +19,16 @@ Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and open
 2. Press **Sweep**. Easy issues go first, and big ones are done a part at a time.
 3. Merge the green ones, or let Trippy merge a fix once its tests pass.
 
+If a check comes back red, Trippy reads the log and corrects the same pull request, three times at most. If GitHub dropped the check, it starts it again.
+
 What code cannot do (an account, a store, a device) is parked with the reason and tried again later. An issue that turns out to be done already is shown with the proof.
 
 ## Leave it running
 
-<img src="web/menu-dark.png" width="340" alt="Trippy's menu bar panel: progress, the issues in hand, and how much of the Claude plan is used">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="web/menu-dark.gif">
+  <img src="web/menu-light.gif" width="340" alt="Trippy's menu bar panel during a sweep: progress, the issues in hand with their clocks, and how much of the Claude plan is used">
+</picture>
 
 Turn on **Keep running in the background** in Settings. Trippy sits in the menu bar, opens at login and takes up new issues by itself.
 
