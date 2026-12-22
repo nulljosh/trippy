@@ -34,8 +34,8 @@ public enum Session: Sendable { case checking, out, offline, signedIn }
 
 /// GitHub's device sign-in: show a short code, the person types it on github.com, and GitHub hands over a token.
 public struct DeviceLogin: Sendable {
-    /// The "Trippy" OAuth app on GitHub. A client id is public. Empty until the app is registered, and then people paste a token instead.
-    public static let clientID = ""
+    /// The "Trippy" OAuth app on GitHub. A client id is public, and there is no secret in the app.
+    public static let clientID = "Ov23libXcforctt66Lww"
 
     public struct Code: Decodable, Sendable, Equatable {
         public let deviceCode: String, userCode: String, verificationUri: URL, expiresIn: Int, interval: Int?
@@ -174,7 +174,7 @@ extension Board {
     /// GitHub turned the token down in the middle of things: it was revoked, or it ran out.
     func leave(_ why: String?) {
         #if os(macOS)
-        stop()
+        halt()
         #endif
         github = nil; token = ""; me = nil; clear(); trouble = nil; session = .out; signInNote = why
     }
@@ -236,7 +236,8 @@ public struct SignInPage: View {
     #else
     let tall: CGFloat = 36
     #endif
-    @MainActor public init(board: Board, flow: SignInFlow? = nil) { self.board = board; _flow = StateObject(wrappedValue: flow ?? SignInFlow()) }
+    var tour: (() -> Void)?   // shows the app with made-up issues
+    @MainActor public init(board: Board, flow: SignInFlow? = nil, tour: (() -> Void)? = nil) { self.board = board; self.tour = tour; _flow = StateObject(wrappedValue: flow ?? SignInFlow()) }
 
     public var body: some View {
         ScrollView {
@@ -247,6 +248,7 @@ public struct SignInPage: View {
                 if let n = board.signInNote, flow.wrong == nil { Text(n).foregroundColor(Look.wait) }
                 if let c = flow.code { waiting(c) } else { choices }
                 if let w = flow.wrong { Label(w, systemImage: "exclamationmark.circle.fill").foregroundColor(Look.bad) }
+                if let tour, flow.code == nil { Button("Look Around With Sample Issues", action: tour).buttonStyle(.plain).foregroundColor(Look.accent).frame(minHeight: 44).contentShape(Rectangle()) }
                 Text("Your sign-in stays in this device's Keychain and only ever goes to GitHub.").font(.footnote).foregroundColor(Look.sub)
             }.fixedSize(horizontal: false, vertical: true).padding(24).padding(.top, 64).frame(maxWidth: 480, alignment: .leading).frame(maxWidth: .infinity)
         }
@@ -283,7 +285,7 @@ public struct SignInPage: View {
 
     @ViewBuilder func waiting(_ c: DeviceLogin.Code) -> some View {
         Text(c.userCode).font(.system(size: 40, weight: .bold, design: .monospaced)).textSelection(.enabled)
-            .padding(.vertical, 16).frame(maxWidth: .infinity).background(Look.surface, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .padding(.vertical, 16).frame(maxWidth: .infinity).background(Look.surface, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
             .accessibilityLabel("Your code: " + c.userCode.map(String.init).joined(separator: " "))
         Text("The code is copied. Paste it on the GitHub page that just opened, and this screen moves on by itself.").foregroundColor(Look.sub)
         HStack(spacing: 8) {

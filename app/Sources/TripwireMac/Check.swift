@@ -1,0 +1,53 @@
+import Combine
+import SwiftUI
+import TripwireCore
+
+/// Trippy --check <folder>: the real app with made-up issues. It turns background mode on, clicks its own menu bar item, closes and
+/// reopens the window, and prints PASS or FAIL for each. Run it from a copy with its own bundle id, so it never touches real settings.
+@MainActor enum Check {
+    static var bad = 0
+    static func say(_ ok: Bool, _ what: String) { print(ok ? "PASS" : "FAIL", what); if !ok { bad += 1 } }
+    static func wait(_ s: Double = 0.8) async { try? await Task.sleep(nanoseconds: UInt64(s * 1e9)) }
+    static func named(_ s: String) -> [NSWindow] { NSApp.windows.filter { String(describing: type(of: $0)).contains(s) } }
+    /// In the menu bar for real: macOS keeps the item's window around after it is taken out.
+    static var inBar: Bool { named("NSStatusBarWindow").contains { w in w.responds(to: NSSelectorFromString("statusItem")) && (w.value(forKey: "statusItem") as? NSStatusItem)?.isVisible == true } }
+    static var item: NSStatusBarButton? { named("NSStatusBarWindow").compactMap { find($0.contentView) }.first }
+    static func find(_ v: NSView?) -> NSStatusBarButton? { v as? NSStatusBarButton ?? v?.subviews.lazy.compactMap { find($0) }.first }
+    static var panel: NSWindow? { named("MenuBarExtraWindow").first { $0.isVisible } }
+
+    static func picture(_ v: NSView?, _ name: String) {
+        guard let v, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+        v.cacheDisplay(in: v.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: CommandLine.arguments.last! + "/\(name).png"))
+    }
+
+    static func run() async {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let k = Keeper.shared; k.prefs.background = false; k.prefs.kind = .claude
+        // Nobody wants a test on their screen.
+        let veil = NotificationCenter.default.publisher(for: NSWindow.didUpdateNotification).sink { n in
+            if let w = n.object as? NSWindow, Keeper.isMain(w) || String(describing: type(of: w)).contains("MenuBarExtraWindow") { w.alphaValue = 0 }
+        }
+        defer { veil.cancel() }
+        NSApp.windows.filter(Keeper.isMain).forEach { $0.alphaValue = 0 }; await wait(1.5)
+        guard Bundle.main.bundleIdentifier != "com.nulljosh.tripwire" else { print("FAIL run this from a copy with another bundle id"); exit(1) }
+        say(k.windowShown, "the window opens"); say(NSApp.activationPolicy() == .regular, "it is in the Dock")
+        say(!inBar, "nothing in the menu bar until it is turned on")
+        k.badge(); say(NSApp.dockTile.badgeLabel == "\(k.board.openPulls)", "the Dock badge counts pull requests")
+        k.prefs.badge = "issues"; await wait(); say(NSApp.dockTile.badgeLabel == "\(k.board.openIssues)", "and open issues when asked"); k.prefs.badge = "pulls"
+        k.setBackground(true); await wait(1.5)
+        say(inBar && item != nil, "the menu bar item appears"); say((item?.frame.width ?? 0) > 30, "with its ring and count"); picture(item, "item")
+        NSApp.windows.first { Keeper.isMain($0) }?.close(); await wait()
+        say(!k.windowShown, "the window closes"); say(NSApp.activationPolicy() == .accessory, "and leaves the Dock"); say(k.board.sweeping != nil, "the sweep goes on")
+        item?.performClick(nil); await wait()
+        say(panel != nil, "a click opens the panel"); picture(panel?.contentView, "panel")
+        item?.performClick(nil); await wait(); say(panel == nil, "another click closes it")
+        let took = NSApp.delegate?.applicationShouldHandleReopen?(NSApp, hasVisibleWindows: false); await wait(1.2)
+        print("     reopen answered", took as Any, "shown", k.windowShown, "policy", NSApp.activationPolicy().rawValue, "can open", k.openWindow != nil)
+        say(k.windowShown && NSApp.activationPolicy() == .regular, "opening the app again brings the window back")
+        k.board.stop(); say(k.board.paused, "Pause holds it"); say(!k.board.shouldCarryOn(), "and it does not start again by itself")
+        k.board.carryOn(); say(!k.board.paused, "Carry On lets it go")
+        k.setBackground(false); await wait(); say(!inBar, "turning it off takes the item away"); say(NSApp.activationPolicy() == .regular, "and it is back in the Dock")
+        print(bad == 0 ? "ALL PASS" : "\(bad) FAILED"); exit(bad == 0 ? 0 : 1)
+    }
+}

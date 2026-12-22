@@ -6,6 +6,7 @@ import TripwireCore
 @main struct TripwirePhone: App {
     @StateObject private var board: Board
     let demo = UserDefaults.standard.bool(forKey: "demo")
+    @State private var tour: Board?
 
     init() {
         let b = UserDefaults.standard.bool(forKey: "demo") ? Board.sample() : Board()
@@ -16,7 +17,8 @@ import TripwireCore
     var body: some Scene {
         WindowGroup {
             Group {
-                if board.session == .out { SignInPage(board: board) } else { Home(board: board) { board.signOut() } }
+                if let tour { Home(board: tour) { self.tour = nil } }
+                else if board.session == .out { SignInPage(board: board, tour: { tour = .sample() }) } else { Home(board: board) { board.signOut() } }
             }
             .tint(Look.accent)
             .task { guard !demo else { return }; board.tokens = KeychainStore(); await board.refresh(); await board.keepFresh() }
@@ -36,9 +38,9 @@ struct Home: View {
 
     @State private var pile = "All"
     @State private var writing = false
-    static let piles: [(String, [Stage]?)] = [("All", nil), ("To do", [.open]), ("Pull requests", [.pr]), ("Needs you", [.person, .failed])]
+    static let piles: [(String, [Stage]?)] = [("All", nil), ("To do", [.open]), ("Pull requests", [.pr]), ("Parked", [.person, .failed])]
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
-                                             ("To do", [.open]), ("Did not work", [.failed]), ("Needs you", [.person])]
+                                             ("To do", [.open]), ("Did not work", [.failed]), ("Parked", [.person])]
     var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/trippy" : fixer }
 
     var body: some View {
@@ -83,7 +85,7 @@ struct Home: View {
             if board.issues.isEmpty { if board.loading || board.session == .checking { ProgressView("Reading your issues") } else { Blank("No open issues", "Pull down to look again.") } }
             else if shown.isEmpty { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) { if query.isEmpty, !board.issues.isEmpty { bar } }
+        .bottomBar { if query.isEmpty, !board.issues.isEmpty { bar } }
         .searchable(text: $query, prompt: "Search issues")
         .refreshable { await board.refresh(all: true) }
         .navigationTitle(repo.map { String($0.split(separator: "/").last ?? "") } ?? "All projects")
@@ -107,7 +109,7 @@ struct Home: View {
                     let on = p.0 == pile, n = board.issues(in: repo).filter { p.1?.contains(board.stage($0)) ?? (board.stage($0) != .merged) }.count
                     Button { pile = p.0 } label: {
                         Text("\(p.0)  \(n)").font(.subheadline.weight(on ? .semibold : .regular).monospacedDigit()).foregroundColor(on ? Look.bg : Look.text)
-                            .padding(.horizontal, 14).frame(minHeight: 36).background(on ? Look.text : Look.raised, in: Capsule()).padding(.vertical, 4).contentShape(Rectangle())
+                            .padding(.horizontal, 16).frame(minHeight: 36).background(on ? Look.text : Look.raised, in: Capsule()).padding(.vertical, 4).contentShape(Rectangle())
                     }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
                 }
             }.padding(.horizontal, 16)
@@ -117,7 +119,7 @@ struct Home: View {
     /// What you press most, under the thumb.
     var bar: some View {
         HStack(spacing: 8) {
-            Button { writing = true } label: { Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48).background(Look.raised, in: Circle()) }
+            Button { writing = true } label: { Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48).glass(Circle()) }
                 .buttonStyle(.plain).foregroundColor(Look.text).disabled(board.repos.isEmpty).accessibilityLabel("New issue")
             if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton(height: 48)) }
             Button { asking = true } label: { Text("Sweep").frame(maxWidth: .infinity) }.buttonStyle(MainButton(height: 48)).disabled(board.waiting(in: repo).isEmpty)
@@ -125,7 +127,7 @@ struct Home: View {
                     ForEach([3, 10], id: \.self) { n in Button("Newest \(min(n, board.waiting(in: repo).count))") { Task { for i in board.waiting(in: repo).prefix(n) { await board.dispatch(i, fixer: target) } } } }
                 } message: { Text("Each one comes back as a pull request, or as a note on the issue saying why not.") }
         }
-        .padding(.horizontal, 16).padding(.vertical, 8).background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }
+        .padding(.horizontal, 16).padding(.vertical, 8).floatingBar()
     }
 
     var setup: some View {
@@ -169,6 +171,7 @@ struct PhoneDetail: View {
                 if !r.note.isEmpty { Text(r.note) }
                 if let s, r.stage == .pr { ChecksLine(s) }
                 if let p = r.patch { Prose(p.summary); DiffView(p.diff, files: p.files) }
+                else if r.stage == .pr { if let d = board.diffs[issue.id] { DiffView(d) } else { ProgressView("Reading the change") } }
                 if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
                 if !issue.trusted { Text("\(issue.author) cannot push to this repo. Read the issue before you press Fix: its words go to the model.").foregroundColor(Look.wait) }
             }.foregroundColor(Look.text).padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
@@ -181,16 +184,27 @@ struct PhoneDetail: View {
                 Link(destination: link) { Label("Open on GitHub", systemImage: "safari") }
             }
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .bottomBar {
             // no bar at all when there is nothing to press
             if ![.working, .merged, .ready].contains(r.stage) {
                 Group {
                     if r.stage == .pr { Button { Task { await board.merge(issue) } } label: { Text("Merge").frame(maxWidth: .infinity) }.disabled(s?.canMerge != true) }
                     else { Button { Task { await board.dispatch(issue, fixer: fixer) } } label: { Text("Fix").frame(maxWidth: .infinity) } }
                 }.buttonStyle(MainButton(height: 48)).frame(maxWidth: 480).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity)
-                    .background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }
+                    .floatingBar()
             }
         }
-        .task { await board.checkPulls(in: issue.repo) }
+        .task { await board.readDiff(issue); await board.checkPulls(in: issue.repo) }
+    }
+}
+
+extension View {
+    /// Buttons over the bottom of a page. On iOS 26 the page softens behind them.
+    @ViewBuilder func bottomBar<B: View>(@ViewBuilder _ bar: () -> B) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { safeAreaBar(edge: .bottom, spacing: 0, content: bar) } else { safeAreaInset(edge: .bottom, spacing: 0, content: bar) }
+        #else
+        safeAreaInset(edge: .bottom, spacing: 0, content: bar)
+        #endif
     }
 }

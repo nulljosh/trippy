@@ -15,8 +15,8 @@ import Foundation
         add("harbour", 15, "Add Command R to refresh", .open, body: "Every other app on the Mac does this. Ours does nothing.")
         add("ferry", 33, "Crash when the list is empty", .open, trusted: false)
         add("lantern", 4, "Export button does nothing in Safari", .open)
-        add("lantern", 2, "New App Store screenshots", .person, "needs new screenshots")
-        add("harbour", 3, "Pick a better name", .person, "choosing a name is yours")
+        add("lantern", 2, "New App Store screenshots", .person, "Needs new screenshots from a phone")
+        add("harbour", 3, "Pick a better name", .person, "The name is yours to pick")
         b.set(b.issues[0]) {
             $0.seconds = 140
             $0.patch = Patch(dir: "", files: ["Sources/Tides.swift"], diff: """
@@ -33,12 +33,23 @@ import Foundation
         b.set(b.issues[2]) { $0.sent = Date().addingTimeInterval(-194) }
         b.set(b.issues[1]) { $0.pr = URL(string: "https://github.com/you/harbour/pull/16") }
         b.pulls["you/harbour#9"] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
+        b.usage = Usage(five: .init(used: 0.42, resets: Date().addingTimeInterval(7800)), week: .init(used: 0.3, resets: Date().addingTimeInterval(500_000)))
+        b.diffs["you/harbour#9"] = """
+        diff --git a/Sources/Settings.swift b/Sources/Settings.swift
+        @@ -31,7 +31,9 @@ struct Settings {
+             var body: some View {
+        -        VStack { rows }
+        -            .frame(height: 420)
+        +        ScrollView { VStack { rows } }
+        +            .frame(maxHeight: .infinity)
+             }
+        """
         b.logs["you/ferry#31"] = ["Getting the code", "Read Sources/Search.swift", "Edited Sources/Search.swift"]
         if sweeping {
-            b.sweeping = "every repo"; b.progress = "2 fixed, 1 needs you, 4 in progress, 5 waiting"
-            b.logs["you/ferry#31"] = ["Getting the code", "Picked 3 files: Sources/Search.swift, Sources/Index.swift, Tests/SearchTests.swift", "Samantha is thinking", "Edited Sources/Search.swift", "Sonnet is proofreading it"]
+            b.sweeping = "every repo"; b.progress = "2 fixed, 1 parked, 4 in progress, 5 waiting"
+            b.logs["you/ferry#31"] = ["Getting the code", "Picked 3 files: Sources/Search.swift, Sources/Index.swift, Tests/SearchTests.swift", "Read Sources/Index.swift", "Edited Sources/Search.swift", "Opus 5.6 is checking it"]
             b.total = 12; b.done = ["you/ferry#28", "you/harbour#9", "you/lantern#2"]
-            for (id, step, ago, at) in [("you/ferry#31", "Sonnet is proofreading it", 194.0, Live.Step.check), ("you/harbour#15", "Samantha is thinking", 62, .write), ("you/lantern#4", "Sonnet is taking over", 735, .write), ("you/harbour#3", "Getting the code", 3, .code)] {
+            for (id, step, ago, at) in [("you/ferry#31", "Opus 5.6 is checking it", 194.0, Live.Step.check), ("you/harbour#15", "Read Sources/Menu.swift", 62, .write), ("you/lantern#4", "Edited web/export.js", 735, .write), ("you/harbour#3", "Getting the code", 3, .code)] {
                 guard let i = b.issues.first(where: { $0.id == id }) else { continue }
                 b.set(i) { $0.stage = .working; $0.note = "" }; if id != "you/ferry#31" { b.logs[id] = [step] }
                 var l = Live(began: Date().addingTimeInterval(-ago)); l.step = at; l.stepBegan = Date().addingTimeInterval(-min(ago, 40)); b.live[id] = l

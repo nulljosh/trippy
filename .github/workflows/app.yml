@@ -13,9 +13,11 @@ permissions:
   contents: read
 
 jobs:
+  # Liquid Glass needs the newest Xcode. Intel, because GitHub is short of its Apple silicon Macs: on 2026-12-22 a job waited
+  # 25 minutes for one and was dropped, while an Intel one started in seconds. Two jobs, so the iPhone does not wait for the Mac.
   app:
-    runs-on: macos-15
-    timeout-minutes: 30
+    runs-on: macos-26-intel
+    timeout-minutes: 40
     defaults: { run: { working-directory: app } }
     steps:
       - uses: actions/checkout@v4
@@ -23,7 +25,23 @@ jobs:
       - name: Mac app and its screens
         run: |
           ./build.sh
-          mkdir -p shots && dist/Trippy.app/Contents/MacOS/Trippy --shots shots
+          mkdir -p shots; bad=0
+          for mode in seen shots; do   # --seen: real windows on the screen. --shots: every screen into a bitmap
+            dist/Trippy.app/Contents/MacOS/Trippy --$mode shots & app=$!
+            for i in $(seq 120); do kill -0 $app 2>/dev/null || break; sleep 1; done  # half a minute is normal
+            if kill -0 $app 2>/dev/null; then sample $app 3 -file shots/stuck-$mode.txt; kill -9 $app; echo "::error::The Mac app froze in --$mode, see stuck-$mode.txt"; bad=1; fi
+          done
+          exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: mac, path: app/shots, if-no-files-found: ignore }
+
+  phone:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
       - name: iPhone and iPad app
         run: |
           command -v xcodegen || brew install xcodegen
@@ -31,6 +49,7 @@ jobs:
           xcodebuild build -quiet -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination 'generic/platform=iOS Simulator' -derivedDataPath dd CODE_SIGNING_ALLOWED=NO
       - name: Screenshots on an iPhone and an iPad
         run: |
+          mkdir -p shots
           shoot() {  # name, device type pattern
             id=$(xcrun simctl list devices available -j | jq -r --arg p "$2" '[.devices[][] | select(.name | test($p))] | last | .udid')
             xcrun simctl boot "$id" && xcrun simctl bootstatus "$id" -b > /dev/null
@@ -40,13 +59,20 @@ jobs:
               for s in list issue pull signin; do
                 args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=()
                 xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
-                sleep 6; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
+                was=0
+                for try in $(seq 15); do   # an empty page is under 110 KB, and two pictures of the same size mean the opening animation is over
+                  sleep 5; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
+                  now=$(stat -f%z "shots/$1-$s-$look.png"); off=$(( now > was ? now - was : was - now )); was=$now
+                  [ "$now" -gt 150000 ] && [ $(( off * 50 )) -lt "$now" ] && continue 2
+                done
+                echo "::error::$1 $s $look never settled"; blank=1
               done
             done
             xcrun simctl shutdown "$id"
           }
-          shoot iphone '^iPhone 1[67]( Pro)?$'
-          shoot ipad '^iPad Pro 11'
+          shoot iphone '^iPhone 1[67] Pro Max$'   # the sizes the App Store asks for
+          shoot ipad '^iPad Pro 13'
+          exit ${blank:-0}
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: shots, path: app/shots, if-no-files-found: ignore }

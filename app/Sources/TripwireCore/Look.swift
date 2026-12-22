@@ -3,9 +3,12 @@ import SwiftUI
 /// Colours from brand/tokens.css: cool greys, green for what you do, blue for links, purple for merged.
 /// Red is kept for two things only, a removed line and something that failed.
 public enum Look {
+    /// One corner for rows, fields and code. Cards use 12.
+    public static let corner: CGFloat = 8
     public static let bg = Color(light: 0xFFFFFF, dark: 0x0D1117)
     public static let surface = Color(light: 0xF6F8FA, dark: 0x151B23)
-    public static let raised = Color(light: 0xE6EAEF, dark: 0x262C36)
+    /// See-through, so it sits as well on glass as on white.
+    public static let raised = Color(light: 0x1F2328, dark: 0xF0F6FC, 0.1, 0.13)
     public static let line = Color(light: 0xD1D9E0, dark: 0x2F3742)
     public static let text = Color(light: 0x1F2328, dark: 0xF0F6FC)
     public static let sub = Color(light: 0x59636E, dark: 0x9198A1)
@@ -23,8 +26,8 @@ public enum Look {
     public static func stage(_ s: Stage) -> Color {
         switch s {
         case .open, .pr: live
-        case .queued: sub
-        case .working, .person: wait
+        case .queued, .person: sub
+        case .working: wait
         case .ready: accent
         case .merged: merged
         case .failed: bad
@@ -33,18 +36,45 @@ public enum Look {
 }
 
 public extension Color {
-    init(light: UInt32, dark: UInt32) {
+    init(light: UInt32, dark: UInt32, _ la: CGFloat = 1, _ da: CGFloat = 1) {
         func c(_ h: UInt32, _ s: UInt32) -> CGFloat { CGFloat(h >> s & 255) / 255 }
         #if canImport(AppKit)
         self.init(nsColor: NSColor(name: nil) { a in
-            let h = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
-            return NSColor(srgbRed: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: 1)
+            let d = a.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua, h = d ? dark : light
+            return NSColor(srgbRed: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: d ? da : la)
         })
         #else
         self.init(uiColor: UIColor { t in
-            let h = t.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: 1)
+            let d = t.userInterfaceStyle == .dark, h = d ? dark : light
+            return UIColor(red: c(h, 16), green: c(h, 8), blue: c(h, 0), alpha: d ? da : la)
         })
+        #endif
+    }
+}
+
+public extension View {
+    /// Controls that float: Liquid Glass where the system has it, a see-through fill where it does not.
+    @ViewBuilder func glass<S: Shape>(_ shape: S, _ tint: Color? = nil, pressed: Bool = false) -> some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, macOS 26, *) {
+            #if os(macOS)
+            // tinted glass turns grey when the window is not in front, and white words vanish on it, so the colour is its own layer
+            background(tint.map { $0.opacity(pressed ? 0.7 : 1) } ?? .clear, in: shape).glassEffect(.regular.interactive(), in: shape)
+            #else
+            glassEffect(.regular.tint(tint).interactive(), in: shape)
+            #endif
+        }
+        else { background((tint ?? Look.raised).opacity(pressed ? 0.7 : 1), in: shape) }
+        #else
+        background((tint ?? Look.raised).opacity(pressed ? 0.7 : 1), in: shape)
+        #endif
+    }
+    /// A bar that content slides under. Liquid Glass needs no bar behind its buttons.
+    @ViewBuilder func floatingBar() -> some View {
+        #if compiler(>=6.2) && os(iOS)
+        if #available(iOS 26, *) { self } else { background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) } }
+        #else
+        background(.bar).overlay(alignment: .top) { Rectangle().fill(Look.line).frame(height: 0.5) }
         #endif
     }
 }
@@ -57,7 +87,7 @@ public struct MainButton: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.semibold)).foregroundColor(.white)
             .padding(.horizontal, height / 2).frame(minHeight: height)
-            .background(Look.button.opacity(configuration.isPressed ? 0.8 : 1), in: Capsule())
+            .glass(Capsule(), Look.button, pressed: configuration.isPressed)
             .opacity(on ? 1 : 0.4).contentShape(Capsule())
     }
 }
@@ -69,7 +99,7 @@ public struct QuietButton: ButtonStyle {
     public func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.body.weight(.medium)).foregroundColor(Look.text)
             .padding(.horizontal, height / 2).frame(minHeight: height)
-            .background(Look.raised.opacity(configuration.isPressed ? 0.6 : 1), in: Capsule())
+            .glass(Capsule(), pressed: configuration.isPressed)
             .opacity(on ? 1 : 0.4).contentShape(Capsule())
     }
 }
@@ -79,7 +109,7 @@ public struct StageMark: View {
     public init(_ s: Stage) { stage = s }
     public var body: some View {
         Image(systemName: ["open": "smallcircle.filled.circle", "queued": "clock", "working": "hammer.fill", "ready": "eye.fill", "pr": "arrow.triangle.pull",
-                           "person": "person.fill", "failed": "exclamationmark.triangle.fill", "merged": "arrow.triangle.merge"][stage.rawValue]!)
+                           "person": "moon.zzz.fill", "failed": "exclamationmark.triangle.fill", "merged": "arrow.triangle.merge"][stage.rawValue]!)
             .foregroundColor(Look.stage(stage)).accessibilityLabel(stage.words)
     }
 }
@@ -127,10 +157,14 @@ public struct Pie: View {
 /// The app's own icon.
 public struct AppMark: View {
     let size: CGFloat
+    #if os(macOS)
+    /// Read from the app itself. Asking macOS for it waits on the system's icon service, and the whole app waits with it.
+    static let icon = Bundle.main.url(forResource: "Trippy", withExtension: "icns").flatMap { NSImage(contentsOf: $0) } ?? NSImage()
+    #endif
     public init(_ size: CGFloat) { self.size = size }
     public var body: some View {
         #if os(macOS)
-        Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: size, height: size).accessibilityHidden(true)
+        Image(nsImage: Self.icon).resizable().frame(width: size * 1.24, height: size * 1.24).frame(width: size, height: size).accessibilityHidden(true)  // a Mac icon file has a clear margin all round
         #else
         Image("Mark").resizable().frame(width: size, height: size).clipShape(RoundedRectangle(cornerRadius: size * 0.225, style: .continuous)).accessibilityHidden(true)
         #endif
@@ -337,8 +371,8 @@ public struct DiffView: View {
                     LazyVStack(alignment: .leading, spacing: 0) { ForEach(f.lines) { row($0, f.name) } }.padding(.bottom, 4)
                     if f.cut { Text("Too long to show in full. Read the rest in the pull request before you merge.").font(.callout).foregroundColor(Look.wait).padding(12) }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).stroke(Look.line))
+                .clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).stroke(Look.line))
             }
         }.textSelection(.enabled)
     }
@@ -421,7 +455,7 @@ public struct Prose: View {
                     HStack(alignment: .firstTextBaseline, spacing: 8) { Text(mark).foregroundColor(Look.sub).frame(minWidth: 16, alignment: .trailing); Text(Self.inline(t)).lineSpacing(3).fixedSize(horizontal: false, vertical: true) }
                 case .code(let t):
                     ScrollView(.horizontal, showsIndicators: false) { Text(t).font(.system(.callout, design: .monospaced)).padding(12) }
-                        .background(Look.surface, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .background(Look.surface, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
                 case .picture(let u):
                     AsyncImage(url: u) { p in if let i = p.image { i.resizable().scaledToFit() } else { Link(u.lastPathComponent, destination: u) } }.frame(maxWidth: 480, maxHeight: 480, alignment: .leading)
                 }
@@ -466,7 +500,7 @@ public struct NewIssue: View {
             if let t = board.trouble { Text(t).foregroundColor(Look.bad) }
         }.padding(24).foregroundColor(Look.text).background(Look.bg)
     }
-    func field<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Look.line)) }
+    func field<V: View>(@ViewBuilder _ v: () -> V) -> some View { v().overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).strokeBorder(Look.line)) }
 }
 
 public struct Labels: View {
