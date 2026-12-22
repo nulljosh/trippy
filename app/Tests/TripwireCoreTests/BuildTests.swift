@@ -48,6 +48,23 @@ final class HandsTests: XCTestCase {
 }
 
 #if os(macOS)
+final class JamTests: XCTestCase {
+    @MainActor func testAProjectWithThreeFixesInLineWaitsAndTheOthersGoOn() {
+        let b = Board(store: nil); b.session = .signedIn
+        func add(_ r: String, _ n: Int, _ s: Stage, _ c: PullStatus.Checks? = nil, _ t: String = "Fix it") {
+            let i = Issue(repo: "me/" + r, number: n, title: t); b.issues.append(i)
+            b.set(i) { $0.stage = s; if c != nil { $0.pr = URL(string: "https://github.com/me/\(r)/pull/\(n + 100)") } }
+            if let c { b.pulls[i.id] = PullStatus(checks: c) }
+        }
+        for n in 1...2 { add("a", n, .pr, .running) }; add("a", 3, .pr, .passed); add("a", 4, .open)
+        XCTAssertEqual(b.inLine("me/a"), 2); XCTAssertFalse(b.jammed(b.issues[3]))
+        add("a", 5, .pr, .running); XCTAssertTrue(b.jammed(b.issues[3])); XCTAssertFalse(b.shouldCarryOn())
+        add("a", 6, .open, nil, "[tripwire] App Store: A 1.0 for iPhone was rejected"); XCTAssertFalse(b.jammed(b.issues[5])); XCTAssertTrue(b.shouldCarryOn())
+        add("b", 7, .open); XCTAssertFalse(b.jammed(b.issues[6]))
+        XCTAssertEqual(b.waitingForMachines(in: nil), "1 waiting for GitHub's machines, ")
+    }
+}
+
 final class ShelfTests: XCTestCase {
     var root = ""
     override func setUpWithError() throws { root = NSTemporaryDirectory() + "shelf-\(UUID().uuidString)"; try FileManager.default.createDirectory(atPath: root + "/work", withIntermediateDirectories: true) }

@@ -171,6 +171,12 @@ import SwiftUI
     }
     public func issues(in repo: String?) -> [Issue] { repo == nil ? issues : issues.filter { $0.repo == repo } }
     /// What a sweep would take: everything, with the hard ones last.
+    /// GitHub lends an account a handful of machines. Once this many fixes of one project wait for them, another only makes the line longer
+    /// and goes stale in it, so the project's other issues wait for one to land. Red tests and rejections go ahead.
+    nonisolated static let mostWaiting = 3
+    func inLine(_ repo: String) -> Int { Set(issues.filter { $0.repo == repo && stage($0) == .pr && pulls[$0.id]?.checks == .running }.compactMap { record($0).pr }).count }
+    func jammed(_ i: Issue) -> Bool { i.failingRun == nil && !i.title.hasPrefix("[tripwire] App Store:") && inLine(i.repo) >= Self.mostWaiting }
+
     public func waiting(in repo: String?) -> [Issue] {
         let all = issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked }
         return all.filter { !hard($0) } + all.filter(hard)
@@ -362,7 +368,7 @@ import SwiftUI
     /// Whether running in the background should take up what is waiting. After a sweep it rests a little, and longer after trouble,
     /// so a used-up plan or a broken setup is not hammered.
     public func shouldCarryOn(now: Date = Date()) -> Bool {
-        session == .signedIn && sweeping == nil && !paused && !quitting && now >= rest && !waiting(in: nil).isEmpty
+        session == .signedIn && sweeping == nil && !paused && !quitting && now >= rest && waiting(in: nil).contains { !jammed($0) }
     }
     var rest = Date.distantPast
     public func carryOn() { paused = false; rest = .distantPast }
@@ -421,7 +427,7 @@ import SwiftUI
         if let why = await engine.missing() { trouble = why; progress = ""; return }
         if plan.repo == nil, plan.only == nil { progress = "Looking for red tests and rejections"; await gather() }
         var fixed = 0, failures = 0, stop = false
-        func line() -> [Issue] { waiting(in: plan.repo).filter { plan.only?.contains($0.id) ?? true } }
+        func line() -> [Issue] { waiting(in: plan.repo).filter { plan.only?.contains($0.id) ?? !jammed($0) } }   // one picked by hand always goes
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
         let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
         // Fixes that were finished but never got out, because GitHub was down or the push failed.
@@ -453,7 +459,7 @@ import SwiftUI
                     let most = queue.isEmpty ? width : await allowed(engine, width)
                     if most == 0, busy == 0, !stop, !Task.isCancelled, fixed < plan.limit { await rest(engine); continue }
                     while busy < most, !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
-                        let i = queue.removeFirst(); busy += 1
+                        let i = queue.removeFirst(); if plan.only == nil, jammed(i) { seen.remove(i.id); continue }; busy += 1
                         group.addTask { let (ok, bad) = await self.attempt(i, engine: engine, openPR: plan.openPRs); return (i, ok, bad) }
                     }
                     // Everything that has come back counts here, so the line moves whenever an issue does.
@@ -475,8 +481,10 @@ import SwiftUI
                 }
             }
         }
-        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(line().count) left to try, \(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
+        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(line().count) left to try, \(waitingForMachines(in: plan.repo))\(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
     }
+
+    func waitingForMachines(in repo: String?) -> String { let n = waiting(in: repo).filter(jammed).count; return n == 0 ? "" : "\(n) waiting for GitHub's machines, " }
 
     public func sort(_ batch: [Issue], engine: Engine) async throws {
         // A red workflow is always worth a look, and an issue sorted before keeps its answer.
