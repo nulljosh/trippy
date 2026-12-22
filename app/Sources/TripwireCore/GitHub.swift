@@ -14,9 +14,10 @@ public struct PullStatus: Sendable, Equatable {
     public enum Checks: String, Sendable { case passed, failed, running, none }
     public var state = "OPEN"
     public var checks = Checks.none
+    public var draft = false  // held on purpose, so it is left alone
     public var sha: String?   // the commit the checks ran on
     public var mergeable = "UNKNOWN"
-    public var canMerge: Bool { state == "OPEN" && mergeable == "MERGEABLE" && (checks == .passed || checks == .none) }
+    public var canMerge: Bool { state == "OPEN" && !draft && mergeable == "MERGEABLE" && (checks == .passed || checks == .none) }
     /// Safe to merge with nobody watching: real checks ran and all of them passed. A repo without checks always waits for a person.
     public var tested: Bool { canMerge && checks == .passed }
     public var words: String {
@@ -228,7 +229,7 @@ public struct GitHub: Sendable {
     public func status(_ pr: URL) async throws -> PullStatus {
         let parts = Self.repo(of: pr).split(separator: "/")
         let q = """
-        query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable headRefOid \
+        query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable isDraft headRefOid \
         commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}
         """
         let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": Self.number(of: pr)]])
@@ -239,7 +240,7 @@ public struct GitHub: Sendable {
         struct R: Decodable {
             struct D: Decodable { let repository: Repo? }
             struct Repo: Decodable { let pullRequest: PR? }
-            struct PR: Decodable { let state: String; let mergeable: String; let headRefOid: String?; let commits: Cs }
+            struct PR: Decodable { let state: String; let mergeable: String; let isDraft: Bool?; let headRefOid: String?; let commits: Cs }
             struct Cs: Decodable { let nodes: [N] }
             struct N: Decodable { let commit: C }
             struct C: Decodable { let statusCheckRollup: S? }
@@ -254,7 +255,7 @@ public struct GitHub: Sendable {
         case "PENDING", "EXPECTED": checks = .running
         default: checks = .failed
         }
-        var s = PullStatus(state: p.state, checks: checks, mergeable: p.mergeable); s.sha = p.headRefOid
+        var s = PullStatus(state: p.state, checks: checks, mergeable: p.mergeable); s.sha = p.headRefOid; s.draft = p.isDraft ?? false
         return s
     }
 

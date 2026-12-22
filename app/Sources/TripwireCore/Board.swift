@@ -170,7 +170,7 @@ import SwiftUI
             pulls[i.id] = s
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
             #if os(macOS)
-            if autoMerge, let engine = engineNow?(), !full(engine) {
+            if autoMerge, !s.draft, let engine = engineNow?(), !full(engine) {
                 let no = record(i).held != nil && s.sha != nil && record(i).reviewed == s.sha   // read already, and the answer was no
                 if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
                 else if s.state == "OPEN", s.checks == .failed || no { await mend(i, pr, s, engine: engine) }

@@ -33,9 +33,11 @@ import XCTest
 
     func testTheCommitIsReadWithTheStatus() throws {
         let s = try GitHub.parseStatus(Data("""
-        {"data":{"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","headRefOid":"abc","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}}}}
+        {"data":{"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","isDraft":true,"headRefOid":"abc","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}}}}
         """.utf8))
-        XCTAssertEqual(s.sha, "abc"); XCTAssertEqual(s.checks, .failed)
+        XCTAssertEqual(s.sha, "abc"); XCTAssertEqual(s.checks, .failed); XCTAssertTrue(s.draft)
+        var ok = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE"); XCTAssertTrue(ok.tested)
+        ok.draft = true; XCTAssertFalse(ok.tested, "a draft never merges by itself"); XCTAssertFalse(ok.canMerge)
     }
 
     func testOnlyItsOwnBranchIsPushedToAgain() {
@@ -71,6 +73,12 @@ import XCTest
         XCTAssertTrue(FakeGitHub.asked.isEmpty && b.singles.isEmpty, "after three goes it waits for a person")
         let stranger = CoreTests().issue(1, association: "NONE"), c = board(stranger); await c.mend(stranger, pr, red(), engine: e)
         XCTAssertTrue(FakeGitHub.asked.isEmpty && c.singles.isEmpty)
+    }
+
+    func testAPartSaysSoInItsTitle() {
+        let i = CoreTests().issue(1, "Landing page refresh")
+        XCTAssertEqual(Fixer.title(i), "Fix: Landing page refresh"); XCTAssertEqual(Fixer.title(i, part: true), "Part of: Landing page refresh")
+        XCTAssertTrue(Brief.done(i, why: "x").contains("named after the issue")); XCTAssertTrue(Brief.review(i, diff: "", checks: []).contains("something the product sells")); XCTAssertTrue(Brief.review(i, diff: "", checks: []).contains("trading with real money"))
     }
 
     func testWhatTheModelIsTold() {

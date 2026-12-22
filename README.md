@@ -2,7 +2,7 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v1.5.1-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
+![version](https://img.shields.io/badge/version-v1.5.2-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d)
 
 Your open GitHub issues, fixed. Trippy tries every one, writes the fix, and opens a pull request.
 

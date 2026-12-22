@@ -183,7 +183,7 @@ public struct Fixer: Sendable {
         // A branch with this name may be left from a pull request someone closed. Never push over it.
         let stamp = String(Int(Date().timeIntervalSince1970), radix: 36)
         let branch = "tripwire/issue-\(issue.number)-\(stamp)"
-        let title = Self.title(issue)
+        let title = Self.title(issue, part: patch.part == true)
         let commit = try await Self.commit(patch, message: "\(title) (#\(issue.number))", me: me)
         try await Shell.must("git", Self.credential + ["-c", "core.hooksPath=/dev/null", "-c", "http.postBuffer=157286400", "push", "--quiet", "https://github.com/\(issue.repo).git", "\(commit):refs/heads/\(branch)"], in: patch.dir, env: gitEnv, timeout: 300)
         let body = "\(patch.summary)\n\n\(patch.part == true ? "Part of" : "Fixes") #\(issue.number)\n\nWritten by \(patch.by ?? engine.label + (engine.proof.map { " and checked by \($0.engine.label)" } ?? "")) through [Trippy](https://trippy.jaybulb.com). Read it before you merge."
@@ -218,9 +218,9 @@ public struct Fixer: Sendable {
         }
     }
 
-    static func title(_ issue: Issue) -> String {
+    static func title(_ issue: Issue, part: Bool = false) -> String {
         let t = issue.title.replacingOccurrences(of: "[tripwire] CI failing:", with: "CI:").replacing(/^\(Note "[^"]*"\)\s*/, with: "").trimmingCharacters(in: .whitespaces)
-        return "Fix: " + (t.count > 90 ? String(t.prefix(87)) + "..." : t)
+        return (part ? "Part of: " : "Fix: ") + (t.count > 90 ? String(t.prefix(87)) + "..." : t)
     }
 }
 #endif
