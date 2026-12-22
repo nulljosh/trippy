@@ -31,6 +31,22 @@ import XCTest
         let waiting = try await g.red("a/b", sha: "s1"); XCTAssertEqual(waiting, .waiting, "nothing is started again while something still runs")
     }
 
+    /// The same Mac passed an hour earlier: its simulator list was empty, so the test starts again and no code is touched.
+    func testAMacWithNoSimulatorsYetIsNotABrokenFix() {
+        let empty = """
+        ===== job: pro
+        xcodebuild: error: Unable to find a device matching the provided destination specifier:
+        { platform:iOS Simulator, OS:26.2, name:iPhone 17 Pro Max }
+        { platform:macOS, arch:arm64, id:3656b0557cf2452e6f238e22149f6b86a8f46b10, name:My Mac }
+        { platform:iOS Simulator, id:dvtdevice-DVTiOSDeviceSimulatorPlaceholder-iphonesimulator:placeholder, name:Any iOS Simulator Device }
+
+        """
+        XCTAssertTrue(GitHub.unlucky(empty))
+        XCTAssertFalse(GitHub.unlucky(empty + "{ platform:iOS Simulator, arch:arm64, id:9C3B2A10-1111-2222-3333-444455556666, OS:26.4.1, name:iPhone 17 }"), "it has simulators, just not that one")
+        XCTAssertFalse(GitHub.unlucky(empty + "===== job: test\nVERSION is still 1.0\n"), "another job really failed")
+        XCTAssertFalse(GitHub.unlucky(""))
+    }
+
     func testTheCommitIsReadWithTheStatus() throws {
         let s = try GitHub.parseStatus(Data("""
         {"data":{"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","isDraft":true,"headRefOid":"abc","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}}}}

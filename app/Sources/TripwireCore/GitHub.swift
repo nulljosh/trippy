@@ -209,10 +209,19 @@ public struct GitHub: Sendable {
         let runs = try await get("/repos/\(repo)/actions/runs?head_sha=\(sha)&per_page=50", as: Runs.self).workflowRuns
         let bad = runs.filter { $0.status != "completed" || !["success", "skipped", "neutral"].contains($0.conclusion ?? "") }
         var log = ""
-        for r in bad { log += try await failedLog(repo, run: String(r.id)) ?? "" }
+        for r in bad { if let l = try await failedLog(repo, run: String(r.id)), !Self.unlucky(l) { log += l } }
         if !log.isEmpty { return .broke(log) }
         let gone = bad.filter { $0.status == "completed" }.map(\.id)
         return gone.isEmpty || gone.count < bad.count ? .waiting : .dropped(gone)
+    }
+    /// Every failed job in this log stopped because GitHub's Mac had not listed its simulators yet. The same machine passes on
+    /// the next try, so the code is not at fault. A list with real simulators in it is a real mismatch.
+    static func unlucky(_ log: String) -> Bool {
+        let jobs = log.components(separatedBy: "===== job: ").dropFirst()
+        return !jobs.isEmpty && jobs.allSatisfy {
+            $0.contains("Unable to find a device matching the provided destination") && $0.contains("Placeholder-iphonesimulator")
+                && !$0.contains(#/platform:iOS Simulator,[^}]*id:[0-9A-F]{8}-/#)
+        }
     }
     public func rerun(_ repo: String, run: Int) async throws { _ = try await data("POST", "/repos/\(repo)/actions/runs/\(run)/rerun-failed-jobs") }
 
