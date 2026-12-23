@@ -69,7 +69,10 @@ final class SafetyTests: XCTestCase {
     }
 
     func testRefusedPaths() {
-        XCTAssertNil(Fixer.refuse(["src/a.swift", ".github/ISSUE_TEMPLATE.md", ".env.example"]))
+        XCTAssertNil(Fixer.refuse(["src/a.swift", ".github/ISSUE_TEMPLATE.md", ".env.example", "src/actions/cart.js", "web/credentials.html", "docs/service-accounts.md", "scripts/build.sh"]))
+        for f in [".github/actions/setup/action.yml", ".github/actions/setup/run.sh", "deploy/action.yaml", ".gitlab-ci.yml", ".circleci/config.yml", "ios/ci_scripts/ci_post_clone.sh", "fastlane/Fastfile", ".github/dependabot.yml",
+                  ".husky/pre-commit", ".vscode/tasks.json", ".pre-commit-config.yaml", ".gitmodules", "app/.claude/settings.json", "app/.mcp.json", ".cursor/rules",
+                  ".npmrc", ".dev.vars", ".netrc", "keys/id_ed25519", "service-account-prod.json", "a.keystore", "x.pfx"] { XCTAssertNotNil(Fixer.refuse([f]), f) }
         for f in [".github/workflows/x.yml", ".env", "a/.env.local", "k/AuthKey.p8", ".claude/settings.json"] { XCTAssertNotNil(Fixer.refuse([f]), f) }
     }
 }

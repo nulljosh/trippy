@@ -45,6 +45,8 @@ extension Board {
             guard line.values.reduce(0, +) < Self.mostInLine || noMac.contains(name) else { continue }
             // Without tests a person has to look at it, so there is only ever one of those at a time.
             guard !issues.contains(where: { $0.repo == name && stage($0) == .pr && pulls[$0.id]?.state == "OPEN" && pulls[$0.id]?.checks == PullStatus.Checks.none }) else { continue }
+            // One that is about to merge goes first, or the next would be tested without it and then have to be tested again.
+            guard !issues.contains(where: { $0.repo == name && sure($0) }) else { continue }
             let alone = record(next[0]).most == 1
             guard line[name, default: 0] < (alone ? Self.mostWaiting : 1), Date().timeIntervalSince(looked[name] ?? .distantPast) > 600 else { continue }
             if next.count == 1 { await sendAlone(next[0], engine: engine); continue }
@@ -55,7 +57,7 @@ extension Board {
                 for i in next {
                     // One that no longer fits on the main branch goes alone, where it is written again.
                     guard let url, went.contains(i.id) else { set(i) { $0.most = 1 }; continue }
-                    set(i) { $0.stage = .pr; $0.pr = url; $0.shared = true; $0.unsent = nil; $0.note = ""; $0.reviewed = nil; $0.held = nil }
+                    set(i) { $0.stage = .pr; $0.pr = url; $0.shared = true; $0.unsent = nil; $0.note = ""; $0.unread() }
                     log(i.id, "Sent together with \(went.count - 1) more: \(url.absoluteString)")
                 }
                 if let url, let s = try? await github.status(url) { for i in next where went.contains(i.id) { pulls[i.id] = s } }
@@ -102,7 +104,7 @@ extension Board {
         guard let github, tending.insert(pr).inserted else { return }
         defer { tending.remove(pr) }
         if s.state == "MERGED" { landed(all); return }
-        guard s.state == "OPEN", autoMerge, !s.draft, !full(engine) else { return }
+        guard s.state == "OPEN", autoMerge, !s.draft, !all.contains(where: { record($0).stays }), !full(engine) else { return }
         do {
             if s.mergeable == "CONFLICTING" { try await apart(all, pr); return }
             if s.checks == .failed {
@@ -119,17 +121,14 @@ extension Board {
                 return
             }
             guard ripe(all[0].id, s) else { return }
-            let (sha, diff, checks, unread, _) = try await github.review(pr)
-            if unread != nil { try await apart(all, pr, halve: true); return }
-            let reader = engine.proof?.engine ?? engine.top
-            if let no = Brief.readReview(try await reader.ask(Brief.review(all.map { ($0, record($0).patch?.part == true) }, diff: diff, checks: checks), careful: true)) {
-                let one = Self.named(no, in: all)
+            switch try await judge(all, pr, engine: engine) {
+            case .wait: return
+            case .merged: landed(all)
+            case .no(let why, .stuck): hold(all, why, correctable: false)   // nothing is wrong with any of them, so they stay together
+            case .no(let why, _):
+                let one = Self.named(why, in: all)
                 try await apart(all, pr, halve: one == nil, alone: one)
-                return
             }
-            guard autoMerge, try await github.status(pr).tested else { return }
-            try await github.merge(pr, sha: sha)   // exactly the commit that was read
-            landed(all)
         } catch { trouble = "\(all[0].repo): \(error.localizedDescription)" }
     }
 
@@ -153,7 +152,7 @@ extension Board {
         for i in all {
             let n = (record(i).packs ?? 0) + 1
             set(i) {
-                $0.stage = .ready; $0.unsent = true; $0.pr = nil; $0.shared = nil; $0.left = pr; $0.packs = n; $0.reviewed = nil; $0.held = nil; $0.reran = nil; $0.note = ""
+                $0.stage = .ready; $0.unsent = true; $0.pr = nil; $0.shared = nil; $0.left = pr; $0.packs = n; $0.unread(); $0.reran = nil; $0.note = ""
                 if halve { $0.most = max(1, min($0.most ?? Self.mostTogether, all.count / 2)) }
                 if i.id == alone?.id || n >= 5 { $0.most = 1 }
             }

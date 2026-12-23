@@ -287,7 +287,7 @@ struct IssueRow: View {
         if r.stage == .working { return at }   // what it is doing is on the page beside it
         if r.stage == .pr, board.live[i.id] != nil, let l = board.logs[i.id]?.last { return "\(at), \(l)" }
         if r.stage == .ready, r.unsent == true { return "\(at), not sent yet" }   // git's own words are on its page
-        if r.stage == .pr, r.held != nil { return "\(at), \(r.note)" }
+        if r.stage == .pr, r.held != nil || r.undo != nil { return "\(at), \(r.note)" }
         if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
         if !i.trusted { return "\(at), from \(i.author), not swept" }
         if i.blocked && r.stage == .open { return "\(at), waits for you" }
@@ -329,7 +329,7 @@ struct IssueList: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             ListHead(filter.title, line(count, waiting)) {
-                if filter == .pulls { if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(MainButton()).help("Merge every pull request whose checks passed") } }
+                if filter == .pulls { if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(MainButton()).help("Merge every pull request of Trippy's whose tests passed. " + (board.leftOutWords ?? "None is left out")) } }
                 else if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
                 else {
                     let sweep = Button("Sweep") { showSweep = true }.disabled(waiting == 0).help("Work through every issue here")
@@ -355,7 +355,7 @@ struct IssueList: View {
     func line(_ count: Int, _ waiting: Int) -> String {
         if let t = board.resting { return t }
         let going = board.live.keys.filter { id in repo.map { id.hasPrefix($0 + "#") } ?? true }.count
-        return "\(count) open" + (filter == .pulls ? "" : going > 0 ? ", \(going) being fixed" : waiting > 0 ? ", \(waiting) to try" : "")
+        return "\(count) open" + (filter == .pulls ? (board.mergeable > 0 && board.leftOut > 0 ? ", \(board.leftOut) left out of Merge" : "") : going > 0 ? ", \(going) being fixed" : waiting > 0 ? ", \(waiting) to try" : "")
     }
 }
 
@@ -548,7 +548,8 @@ struct Detail: View {
                     }.font(.callout).foregroundColor(Look.sub)
                 }
                 if !r.note.isEmpty { Text(r.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
-                if let s = board.pulls[issue.id], r.stage == .pr, prefs.autoMerge, s.tested, r.held == nil { Text("It is read once more, then merges by itself.").foregroundColor(Look.sub) }
+                if let t = r.took { Text(t).font(.callout).foregroundColor(Look.sub) }
+                if let s = board.pulls[issue.id], r.stage == .pr, prefs.autoMerge, s.tested, r.held == nil { Text("It is read once more and tested once more, then merges by itself.").foregroundColor(Look.sub) }
                 if let l = board.live[issue.id] {
                     StepBar(l)
                     if let log = board.logs[issue.id], let now = log.last { DisclosureGroup(now) { steps(log.dropLast()) }.font(.callout) }

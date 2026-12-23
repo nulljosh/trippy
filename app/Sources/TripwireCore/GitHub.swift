@@ -17,8 +17,10 @@ public struct PullStatus: Sendable, Equatable {
     public var draft = false  // held on purpose, so it is left alone
     public var sha: String?   // the commit the checks ran on
     public var mergeable = "UNKNOWN"
+    public var passes = 0     // how many separate runs of the project's own tests passed on that commit
+    var again: [Int] = []     // the runs to start again for a second one
     public var canMerge: Bool { state == "OPEN" && !draft && mergeable == "MERGEABLE" && (checks == .passed || checks == .none) }
-    /// Safe to merge with nobody watching: real checks ran and all of them passed. A repo without checks always waits for a person.
+    /// Everything is green and the project's own tests are in it. A repo without tests always waits for a person.
     public var tested: Bool { canMerge && checks == .passed }
     public var words: String {
         if state == "MERGED" { return "Merged" }
@@ -267,13 +269,20 @@ public struct GitHub: Sendable {
         let parts = Self.repo(of: pr).split(separator: "/")
         let q = """
         query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable isDraft headRefOid \
-        commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{name conclusion checkSuite{app{slug}}}}}}}}}}}}
+        commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{databaseId name conclusion checkSuite{app{slug}}}}}}}}}}}}
         """
         let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": Self.number(of: pr)]])
-        return try Self.parseStatus(d)
+        var (s, key) = try Self.parseStatus(d)
+        guard s.checks == .passed, let sha = s.sha else { return s }
+        // Green so far only says that something on GitHub's machines went well. Whether that was a test is in the runs.
+        do { let p = try await proof(Self.repo(of: pr), sha: sha, key: key); s.passes = p.passes; s.again = p.again }
+        catch let t as Trouble where !t.stops && [403, 404].contains(t.status ?? 0) {}   // a project whose runs can't be read has no tests to show
+        if s.passes == 0 { s.checks = .none }
+        return s
     }
 
-    static func parseStatus(_ d: Data) throws -> PullStatus {
+    /// The key changes when any check runs again.
+    static func parseStatus(_ d: Data) throws -> (status: PullStatus, key: String) {
         struct R: Decodable {
             struct D: Decodable { let repository: Repo? }
             struct Repo: Decodable { let pullRequest: PR? }
@@ -283,7 +292,7 @@ public struct GitHub: Sendable {
             struct C: Decodable { let statusCheckRollup: S? }
             struct S: Decodable { let state: String; let contexts: Xs? }
             struct Xs: Decodable { let nodes: [X] }
-            struct X: Decodable { struct Suite: Decodable { struct App: Decodable { let slug: String }; let app: App? }; let name: String?; let conclusion: String?; let checkSuite: Suite? }
+            struct X: Decodable { struct Suite: Decodable { struct App: Decodable { let slug: String }; let app: App? }; let databaseId: Int?; let name: String?; let conclusion: String?; let checkSuite: Suite? }
             let data: D?
         }
         guard let p = try JSONDecoder().decode(R.self, from: d).data?.repository?.pullRequest else { throw Trouble("GitHub could not find that pull request.") }
@@ -298,7 +307,7 @@ public struct GitHub: Sendable {
         default: checks = .failed
         }
         var s = PullStatus(state: p.state, checks: checks, mergeable: p.mergeable); s.sha = p.headRefOid; s.draft = p.isDraft ?? false
-        return s
+        return (s, (roll?.contexts?.nodes ?? []).compactMap(\.databaseId).sorted().map(String.init).joined(separator: ","))
     }
 
     // MARK: writing
@@ -308,11 +317,14 @@ public struct GitHub: Sendable {
         return try Self.decoder.decode(R.self, from: await data("POST", "/repos/\(repo)/pulls", ["title": title, "head": branch, "base": base, "body": body])).htmlUrl
     }
 
-    /// With `sha`, GitHub refuses when anything was pushed since that commit was read.
-    public func merge(_ pr: URL, sha: String? = nil) async throws {
+    /// With `sha`, GitHub refuses when anything was pushed since that commit was read. Returns the commit it became on the main branch.
+    @discardableResult public func merge(_ pr: URL, sha: String? = nil) async throws -> String? {
+        struct R: Decodable { let sha: String? }
         let path = "/repos/\(Self.repo(of: pr))/pulls/\(Self.number(of: pr))/merge", pin: [String: Any] = sha.map { ["sha": $0] } ?? [:]
-        do { _ = try await data("PUT", path, pin.merging(["merge_method": "squash"]) { $1 }) }
-        catch let e as Trouble where e.text.lowercased().contains("not allowed") { _ = try await data("PUT", path, pin.merging(["merge_method": "merge"]) { $1 }) }
+        let d: Data
+        do { d = try await data("PUT", path, pin.merging(["merge_method": "squash"]) { $1 }) }
+        catch let e as Trouble where e.text.lowercased().contains("not allowed") { d = try await data("PUT", path, pin.merging(["merge_method": "merge"]) { $1 }) }
+        return (try? JSONDecoder().decode(R.self, from: d))?.sha
     }
 
     /// The change in a pull request, the way git would print it.
@@ -328,7 +340,7 @@ public struct GitHub: Sendable {
 
     /// What a reviewer needs: the commit, its whole diff, and the names of the checks that passed on it.
     /// `unread` says why the diff is not the whole change, and then nothing may merge it unattended.
-    public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String], unread: String?, part: Bool) {
+    public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String], unread: String?, part: Bool, files: [String]) {
         struct P: Decodable { struct H: Decodable { let sha: String }; let head: H; let body: String? }
         struct F: Decodable { let filename: String; let previousFilename: String?; let status: String; let patch: String?; let changes: Int }
         struct R: Decodable { struct C: Decodable { let name: String; let conclusion: String? }; let checkRuns: [C] }
@@ -339,16 +351,24 @@ public struct GitHub: Sendable {
         let diff = files.map { "--- \($0.filename) (\($0.status))\n\($0.patch ?? "(not text, or too long to show)")" }.joined(separator: "\n")
         // Also for fixes written on GitHub, which never went past this check on the way in.
         let unread = Self.refuse(files.flatMap { [$0.filename] + [$0.previousFilename].compactMap { $0 } }) ?? Self.unread(files.map { ($0.filename, $0.status, $0.patch != nil, $0.changes) }, size: diff.count)
-        return (sha, diff, runs.filter { $0.conclusion == "success" }.map(\.name), unread, p.body?.contains("Part of #") == true)
+            ?? Gate.weaker(files.map { ($0.filename, $0.previousFilename, $0.status, $0.patch ?? "") })
+        return (sha, diff, runs.filter { $0.conclusion == "success" }.map(\.name), unread, p.body?.contains("Part of #") == true, files.filter { $0.status != "removed" }.map(\.filename))
     }
 
-    /// Paths a model's change may never carry into a pull request.
+    /// Paths a model's change may never carry into a pull request: what runs by itself, on GitHub's machines or on whoever has the project
+    /// open, and what holds a key.
     public static func refuse(_ files: [String]) -> String? {
         for f in files {
-            let n = (f as NSString).lastPathComponent.lowercased()
-            if f.hasPrefix(".github/workflows/") { return "The fix edits a CI workflow (\(f)), so a person should make it." }
-            if f.hasPrefix(".claude/") || f == ".mcp.json" { return "The fix edits agent settings (\(f)), so a person should make it." }
-            if n == ".env" || n.hasPrefix(".env.") && n != ".env.example" || ["p8", "p12", "pem", "key", "mobileprovision"].contains((n as NSString).pathExtension) { return "The fix touches a secret (\(f))." }
+            let n = (f as NSString).lastPathComponent.lowercased(), low = f.lowercased(), folders = Set(low.split(separator: "/").dropLast().map(String.init))
+            func within(_ all: Set<String>) -> Bool { !folders.isDisjoint(with: all) }
+            if low.hasPrefix(".github/workflows/") { return "The fix edits a CI workflow (\(f)), so a person should make it." }
+            // An action runs inside a workflow with its keys. The others are what other CI services read, and what Xcode Cloud runs.
+            if low.hasPrefix(".github/actions/") || low.hasPrefix(".github/scripts/") || low == ".github/codeowners" || low.hasPrefix(".github/dependabot.") || ["action.yml", "action.yaml"].contains(n) || within([".circleci", ".buildkite", "ci_scripts"])
+                || [".gitlab-ci.yml", ".travis.yml", "azure-pipelines.yml", "bitbucket-pipelines.yml", "jenkinsfile", "fastfile", "matchfile"].contains(n) { return "The fix edits what CI runs (\(f)), so a person should make it." }
+            if within([".husky", ".githooks", ".git-hooks", ".vscode", ".devcontainer"]) || [".pre-commit-config.yaml", "lefthook.yml", ".lefthook.yml", ".envrc", ".gitmodules"].contains(n) { return "The fix edits what runs by itself on a developer's computer (\(f)), so a person should make it." }
+            if within([".claude", ".cursor", ".codex", ".gemini"]) || n == ".mcp.json" { return "The fix edits agent settings (\(f)), so a person should make it." }
+            if n == ".env" || n.hasPrefix(".env.") && n != ".env.example" || n == ".dev.vars" || n.hasPrefix(".dev.vars.") && n != ".dev.vars.example" || [".npmrc", ".yarnrc", ".yarnrc.yml", ".pypirc", ".netrc", ".git-credentials", "credentials.json", "secrets.json", "id_rsa", "id_ed25519", "id_ecdsa"].contains(n) || n.hasPrefix("service-account") && n.hasSuffix(".json") || within([".aws", ".ssh", ".gnupg"])
+                || ["p8", "p12", "pem", "key", "mobileprovision", "provisionprofile", "pfx", "jks", "keystore", "ppk"].contains((n as NSString).pathExtension) { return "The fix touches a secret (\(f))." }
         }
         return nil
     }

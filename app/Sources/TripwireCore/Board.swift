@@ -114,7 +114,7 @@ import SwiftUI
     public func record(_ i: Issue) -> Record { records[i.id] ?? Record(fingerprint: i.fingerprint) }
     public func stage(_ i: Issue) -> Stage { records[i.id]?.stage ?? .open }
     public func set(_ i: Issue, _ change: (inout Record) -> Void) {
-        var r = record(i); change(&r)
+        var r = record(i); let was = r.stage; change(&r); r.close(from: was)
         guard records[i.id] != r else { return }   // most news is no news, and a change is drawn and the whole file written
         records[i.id] = r; save()
     }
@@ -145,11 +145,12 @@ import SwiftUI
             if issues != fresh { issues = fresh }
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
-                if let pr = fixes[i.id], records[i.id]?.left != pr { set(i) { $0.stage = .pr; $0.pr = pr; $0.ours = true } }
+                if let pr = fixes[i.id], records[i.id]?.left != pr { set(i) { if $0.pr != pr { $0.unread() }; $0.stage = .pr; $0.pr = pr; $0.ours = true } }
                 else if let o = others[i.id], [.open, .person, .failed].contains(stage(i)) {
                     // Someone else's to correct and merge. Trippy only waits for it, and goes on with the rest of the issue after.
-                    set(i) { $0.stage = .pr; $0.pr = o.pr; $0.partial = o.part; $0.patch = nil; $0.ours = nil; $0.shared = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.note = "" }
+                    set(i) { $0.stage = .pr; $0.pr = o.pr; $0.partial = o.part; $0.patch = nil; $0.ours = nil; $0.shared = nil; $0.unsent = nil; $0.unread(); $0.note = "" }
                 }
+                else if let r = records[i.id], r.stage == .pr, r.undo != nil { continue }   // a fix being taken back: checkPulls sees how that ends
                 else if let r = records[i.id], let shut = r.closed, began.timeIntervalSince(shut) < 900 { continue }   // GitHub's list runs a little behind
                 else if let r = records[i.id], r.stage == .merged, r.patch?.part ?? r.partial == true, (r.rounds ?? 0) < 4 {
                     set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }   // the next part
@@ -241,8 +242,12 @@ import SwiftUI
     public var openPulls: Int { issues.filter { stage($0) == .pr }.count }
     public var openIssues: Int { issues.filter { stage($0) != .merged }.count }
 
-    /// Fixes whose checks passed and only need a person to say yes.
-    public var mergeable: Int { issues.filter { stage($0) == .pr && pulls[$0.id]?.canMerge == true }.count }
+    /// What one press may merge: Trippy's own fixes whose tests passed and that nobody holds. Anything else takes a press of its own.
+    func sure(_ i: Issue) -> Bool { stage(i) == .pr && mine(i) && pulls[i.id]?.tested == true && record(i).held == nil }
+    public var mergeable: Int { issues.filter(sure).count }
+    /// Pull requests that could be merged by hand but that the button leaves alone.
+    public var leftOut: Int { issues.filter { stage($0) == .pr && pulls[$0.id]?.canMerge == true && !sure($0) }.count }
+    public var leftOutWords: String? { leftOut == 0 ? nil : "\(leftOut) left out: held, not tested or not Trippy's" }
 
     public func checkPulls(in repo: String? = nil) async {
         guard let github else { return }
@@ -251,6 +256,7 @@ import SwiftUI
             guard stage(i) == .pr, let pr = record(i).pr, !tended.contains(pr), let s = try? await github.status(pr) else { continue }
             if pulls[i.id] != s { pulls[i.id] = s }
             #if os(macOS)
+            if record(i).undo != nil { tended.insert(pr); await tendUndo(issues.filter { stage($0) == .pr && record($0).pr == pr }, pr, s); continue }
             let all = together(pr)
             if !all.isEmpty, s.state != "CLOSED", let engine = engineNow?() {
                 tended.insert(pr); all.forEach { pulls[$0.id] = s }
@@ -261,15 +267,16 @@ import SwiftUI
             let mine = mine(i)   // anyone else's pull request is left to whoever wrote it
             if s.state == "CLOSED", !mine { pulls[i.id] = nil; set(i) { $0.stage = .open; $0.pr = nil } }
             #if os(macOS)
-            if autoMerge, mine, !s.draft, let engine = engineNow?(), !full(engine) {
+            if autoMerge, mine, !s.draft, !record(i).stays, let engine = engineNow?(), !full(engine) {
                 let no = record(i).held != nil && s.sha != nil && record(i).reviewed == s.sha   // read already, and the answer was no
                 if s.state == "OPEN", s.mergeable == "CONFLICTING" { await redo(i, pr, engine: engine) }
                 else if s.state == "OPEN", s.checks == .failed || no { await mend(i, pr, s, engine: engine) }
-                else if ripe(i.id, s) { await settle(i, pr, engine: engine) }
+                else if ripe(i.id, s) { await settle([i], pr, engine: engine) }
             }
             #endif
         }
         #if os(macOS)
+        await watchLanded()
         if let engine = engineNow?() { await sendKept(in: repo, engine: engine) }
         #endif
     }
@@ -278,6 +285,8 @@ import SwiftUI
     /// The engine picked in Settings, for work nobody pressed a button for.
     public var engineNow: (() -> Engine)?
     private var settling: Set<String> = []
+    var answers: ((String) async throws -> String)?, heard: [String] = []   // stands in for the last reader in tests, and what it was asked
+    var lagging: Set<String> = []   // commits that lack something from the main branch and wait for their turn
     var tending: Set<URL> = [], packing = false   // shared pull requests being looked at, and one being made
 
     // MARK: the plan's limits
@@ -328,20 +337,18 @@ import SwiftUI
         }
     }
 
-    /// Reads a tested fix once more and merges exactly the commit that was read. A no stays on the list with its reason.
-    func settle(_ i: Issue, _ pr: URL, engine: Engine) async {
-        guard let github, !settling.contains(i.id) else { return }
+    /// Merges a tested fix once it has been read and every rule in `judge` holds. A no stays on the list with its reason.
+    func settle(_ all: [Issue], _ pr: URL, engine: Engine) async {
+        guard let i = all.first, !record(i).stays, !settling.contains(i.id) else { return }
         settling.insert(i.id); defer { settling.remove(i.id) }
         do {
-            let (sha, diff, checks, unread, says) = try await github.review(pr)
-            if record(i).reviewed == sha, record(i).held != nil { return }   // read before, and it was a no
-            let part = record(i).patch?.part ?? says
-            var no = unread
-            if no == nil, record(i).reviewed != sha { no = Brief.readReview(try await (engine.proof?.engine ?? engine.top).ask(Brief.review(i, diff: diff, checks: checks, part: part), careful: true)) }
-            set(i) { $0.partial = part; $0.reviewed = sha; $0.held = no; $0.note = no.map { "Held for you: \($0)" } ?? "" }
-            guard no == nil, autoMerge, try await github.status(pr).tested else { return }
-            try await github.merge(pr, sha: sha)
-            set(i) { $0.stage = .merged }; pulls[i.id] = PullStatus(state: "MERGED", checks: .passed)
+            switch try await judge(all, pr, engine: engine) {
+            case .wait: return
+            case .no(let why, let kind): hold(all, why, correctable: kind == .mistake)
+            case .merged:
+                if record(i).undo != nil { tookBack(all); return }
+                for i in all { set(i) { $0.stage = .merged; $0.note = "" }; pulls[i.id] = PullStatus(state: "MERGED", checks: .passed) }
+            }
         } catch { trouble = "\(i.id): \(error.localizedDescription)" }
     }
 
@@ -354,7 +361,7 @@ import SwiftUI
     /// and checks that never got a machine are started again. It then has to pass the checks and the reader like any other.
     func mend(_ i: Issue, _ pr: URL, _ s: PullStatus, engine: Engine, now: Date = Date()) async {
         let r = record(i), tried = r.mended ?? 0
-        guard let github, let me, let sha = s.sha, i.trusted, !i.blocked, live[i.id] == nil, singles.isEmpty, tried < Self.mends,
+        guard let github, let me, let sha = s.sha, i.trusted, !i.blocked, !r.stays, r.undo == nil, live[i.id] == nil, singles.isEmpty, tried < Self.mends,
               now.timeIntervalSince(looked[i.id] ?? .distantPast) > 600 else { return }
         looked[i.id] = now
         // The first go is Sonnet's at least. After that it is Opus's.
@@ -379,10 +386,10 @@ import SwiftUI
             singles[id] = Task {
                 defer { singles[id] = nil; live[id] = nil }
                 do {
-                    let why = try await fixer.mend(pr, branch: head.branch, sha: sha, for: i, failing: log, objection: objection, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } }
+                    let why = try await billed([i]) { try await fixer.mend(pr, branch: head.branch, sha: sha, for: i, failing: log, objection: objection, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } } }
                     set(i) {
-                        if let why { $0.mended = Self.mends; $0.held = $0.held ?? why; $0.reviewed = sha; $0.note = "Held for you: \($0.held ?? why)" }
-                        else { $0.mended = tried + 1; $0.held = nil; $0.reviewed = nil; $0.note = ""; $0.reran = nil }
+                        if let why { $0.mended = Self.mends; $0.held = $0.held ?? why; $0.correctable = nil; $0.reviewed = sha; $0.note = "Held for you: \($0.held ?? why)" }
+                        else { $0.mended = tried + 1; $0.held = nil; $0.correctable = nil; $0.reviewed = nil; $0.note = ""; $0.reran = nil }   // the count stays, whatever the next reading says
                     }
                     if why == nil { pulls[id] = nil; green[id] = nil }
                 } catch {
@@ -406,7 +413,8 @@ import SwiftUI
     /// Off until a person turns it on: merge a fix by itself once its tests pass.
     public var autoMerge: Bool { UserDefaults.standard.bool(forKey: "autoMerge") }
     var green: [String: Date] = [:]   // when the checks were first seen green
-    /// Green on two looks a minute apart, because a slow check may not have signed up yet at the first one.
+    /// Green on two looks a minute apart, because a slow check may not have signed up yet at the first one. That is one pass, seen twice:
+    /// `judge` asks for the second.
     func ripe(_ id: String, _ s: PullStatus, now: Date = Date()) -> Bool {
         guard s.tested else { green[id] = nil; return false }
         guard let first = green[id] else { green[id] = now; return false }
@@ -422,20 +430,22 @@ import SwiftUI
     /// Did Trippy write the pull request on this issue?
     func mine(_ i: Issue) -> Bool { record(i).patch != nil || record(i).ours == true }
 
-    /// Every pull request of Trippy's whose checks passed, one at a time, re-checked before each. Others are merged one by one.
-    public func mergeAll() async {
-        for i in issues where stage(i) == .pr && mine(i) && pulls[i.id]?.canMerge == true { await merge(i) }
+    /// Every one the button counted, one at a time, re-checked before each. What it left out is merged by hand, one by one.
+    public func mergeAll(in repo: String? = nil) async {
+        for i in issues(in: repo) where sure(i) { await merge(i, alone: false) }
     }
 
-    public func merge(_ i: Issue) async {
+    /// `alone` is a person who picked this very one, and then it may also be one without tests.
+    public func merge(_ i: Issue, alone: Bool = true) async {
         if isSample, github == nil { sampleMerge(i); return }
         guard let github, let pr = record(i).pr else { return }
         do {
             let s = try await github.status(pr)  // look again: the checks may have changed since the button was drawn
             pulls[i.id] = s
-            guard s.canMerge else { trouble = "\(i.id): \(s.words)"; return }
-            try await github.merge(pr)
+            guard alone ? s.canMerge : s.tested else { trouble = "\(i.id): \(s.words)"; return }
+            try await github.merge(pr, sha: s.sha)
             #if os(macOS)
+            if record(i).undo != nil { tookBack(issues.filter { record($0).pr == pr }); return }
             landed(together(pr))
             #endif
             set(i) { $0.stage = .merged }
@@ -509,7 +519,7 @@ import SwiftUI
             let watch = follow(i); defer { watch.cancel() }
             set(i) { $0.stage = .working; $0.note = ""; $0.unsent = nil }   // someone is looking at it now, so it is theirs to send
             do {
-                let out = try await Fixer(github: github, token: token, me: me, engine: engine.top).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } }
+                let out = try await billed([i]) { try await Fixer(github: github, token: token, me: me, engine: engine.top).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } } }
                 set(i) {
                     $0.stage = .ready
                     switch out { case .ready(let p): $0.patch = p; case .person(let why), .done(let why): $0.note = "The fix is as it was. \(why)" }
@@ -617,16 +627,18 @@ import SwiftUI
             set(i) { $0.stage = .pr; $0.pr = pr; $0.patch = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }; pulls[i.id] = try? await github.status(pr)
             return (false, nil)
         }
-        logs[i.id] = []
-        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.mended = nil; $0.reran = nil; $0.most = nil; $0.packs = nil; $0.shared = nil }
         let began = Date(), id = i.id
+        logs[i.id] = []
+        set(i) { $0.past = ($0.past ?? []).suffix(19) + [Try(at: began)] }
+        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil; $0.unread(); $0.mended = nil; $0.reran = nil; $0.most = nil; $0.packs = nil; $0.shared = nil }
         live[id] = Live(began: began, steps: Live.Step.allCases.filter { ($0 != .check || engine.proof != nil) && ($0 != .send || openPR) })
         let watch = follow(i)
         defer { watch.cancel(); live[id] = nil; if sweeping != nil { done.insert(id, at: 0) } }
         var engine = engine.at(record(i).level ?? (i.failingRun == nil ? nil : 3), thrifty: thrifty); engine.runner = github
         let fixer = Fixer(github: github, token: token, me: me, engine: engine, facts: facts(i.repo))
         do {
-            let out = try await fixer.work(i, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { line in Task { @MainActor in self.log(id, line) } }
+            defer { set(i) { if let n = $0.past?.indices.last { $0.past![n].seconds = Date().timeIntervalSince(began) } } }
+            let out = try await billed([i]) { try await fixer.work(i, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { line in Task { @MainActor in self.log(id, line) } } }
             switch out {
             case .person(let why):
                 park(i, why, broke: false); set(i) { $0.seconds = Date().timeIntervalSince(began) }

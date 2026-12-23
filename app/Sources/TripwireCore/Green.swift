@@ -221,7 +221,7 @@ extension Board {
     /// Starts tests again that never got a machine, or adds a commit to the branch that makes them pass. Merging stays as it was.
     func correct(_ p: RedPull, engine: Engine) async {
         let its = issues.filter { record($0).pr == p.url }
-        guard let github, let me, p.own, !p.conflicts, its.allSatisfy({ live[$0.id] == nil }), tending.insert(p.url).inserted else { return }
+        guard let github, let me, p.own, !p.conflicts, its.allSatisfy({ live[$0.id] == nil && record($0).undo == nil }), tending.insert(p.url).inserted else { return }
         defer { tending.remove(p.url) }
         let tried = pullTries[p.id] ?? 0
         do {
@@ -247,7 +247,7 @@ extension Board {
                 step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } }
             if let why { pullNotes[id] = why; return }
             redPulls.removeAll { $0.id == id }; goingPulls.insert(id)
-            for x in its { set(x) { $0.held = nil; $0.reviewed = nil; $0.reran = nil; $0.note = "" }; pulls[x.id] = nil; green[x.id] = nil }
+            for x in its { set(x) { if !$0.stays { $0.unread(); $0.note = "" }; $0.reran = nil }; pulls[x.id] = nil; green[x.id] = nil }
         } catch {
             if Task.isCancelled { return }
             if (error as? Trouble)?.stops == true { trouble = error.localizedDescription; pullQueue = []; return }   // the plan or the setup, not this one

@@ -1,0 +1,43 @@
+/* What every page shares: type, buttons, fields. Every colour comes from tokens.css. */
+:root { --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace; --edge: 16px; }
+* { box-sizing: border-box; margin: 0; }
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; color-scheme: light dark; }
+body { font: 15px/1.45 var(--font); color: var(--text); background: var(--bg); -webkit-font-smoothing: antialiased; overflow-wrap: anywhere; }
+h1, h2, h3 { text-wrap: balance; font-weight: 700; letter-spacing: -.015em; line-height: 1.25; }
+ul, ol, dl, dd { padding: 0; list-style: none; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+img, svg { display: block; }
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+fieldset { border: 0; padding: 0; min-width: 0; }
+code, .mono { font-family: var(--mono); font-size: .9em; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-sq); }
+h1:focus, h2:focus, main:focus { outline: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.dim { color: var(--sub); }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 30; padding: 10px 16px; border-radius: var(--r-sq); background: var(--btn); color: #fff; font-weight: 600; }
+.skip:focus { top: 8px; }
+
+.icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.icon .solid { fill: currentColor; stroke: none; }
+
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 0 16px; border: 1px solid transparent; border-radius: var(--r-sq); background: none; font-weight: 600; font-size: 14px; line-height: 1.2; text-align: center; white-space: nowrap; transition: background var(--motion), border-color var(--motion); }
+.btn:hover { text-decoration: none; }
+.btn.go { background: var(--btn); color: #fff; }
+.btn.go:hover { background: color-mix(in srgb, var(--btn) 88%, #000); }
+.btn.quiet { background: var(--raised); color: var(--text); }
+.btn.quiet:hover { background: color-mix(in srgb, var(--raised) 90%, var(--text)); }
+.btn.danger { background: var(--raised); color: var(--bad); }
+.btn.plain { padding: 0 8px; color: var(--accent); }
+.btn.plain:hover { text-decoration: underline; }
+.btn.small { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.btn.big { min-height: 48px; padding: 0 24px; font-size: 17px; }
+.btn[disabled] { opacity: .5; cursor: default; }
+.btn[aria-busy=true] { cursor: progress; }
+
+.spin { flex: none; display: inline-block; width: 14px; height: 14px; border: 2px dotted currentColor; border-radius: 50%; animation: spin 2.4s linear infinite; }
+@keyframes spin { to { transform: rotate(1turn); } }
+
+@media (pointer: coarse) { .btn, .btn.small { min-height: 44px; } .btn.big { min-height: 50px; } }
+@media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }

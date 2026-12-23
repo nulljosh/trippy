@@ -70,7 +70,7 @@ extension XCTestCase {
     /// Puts FakeGitHub in front of the network, with no waiting between retries, until the test ends.
     func fakeGitHub() {
         let was = GitHub.waits; GitHub.waits = [0, 0, 0]
-        URLProtocol.registerClass(FakeGitHub.self); FakeGitHub.asked = []; FakeGitHub.reply = { _, _ in FakeGitHub.Answer() }
+        URLProtocol.registerClass(FakeGitHub.self); FakeGitHub.asked = []; FakeGitHub.reply = { _, _ in FakeGitHub.Answer() }; GitHub.proofs.clear()
         addTeardownBlock { GitHub.waits = was; URLProtocol.unregisterClass(FakeGitHub.self) }
     }
 }

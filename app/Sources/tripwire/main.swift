@@ -83,8 +83,8 @@ Task { @MainActor in
         for i in board.issues(in: repo) where board.stage(i) == .ready { await board.openPR(i, engine: engine); print("\(i.id)  \(board.record(i).pr?.absoluteString ?? board.record(i).note)") }
     case "status", "merge":
         await board.checkPulls(in: repo)
-        for i in board.issues(in: repo) where board.stage(i) == .pr {
-            if command == "merge", board.pulls[i.id]?.canMerge == true { await board.merge(i) }
+        if command == "merge" { let out = board.leftOutWords; await board.mergeAll(in: repo); if let out { print(out) } }
+        for i in board.issues(in: repo) where board.stage(i) == .pr || command == "merge" && board.pulls[i.id]?.state == "MERGED" {
             print("\(i.id)  \(board.pulls[i.id]?.words ?? "?")  \(board.record(i).pr?.absoluteString ?? "")")
         }
         if let t = board.trouble { fail(t) }

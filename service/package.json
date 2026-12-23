@@ -1,0 +1,19 @@
+{
+  "name": "trippy-service",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "test": "node --test 'test/*.test.js'",
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "worker": "node --disable-warning=ExperimentalWarning src/worker.js",
+    "demo": "node --disable-warning=ExperimentalWarning src/demo.js"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
+    "stripe": "^23.4.0"
+  }
+}

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Scoreboard. Trippy</title>
+<meta name="description" content="Every test case Trippy was tried on, with its result. Misses included.">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0d1117" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="stylesheet" href="/tokens.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/site.css">
+<script type="module" src="/score.js"></script>
+</head>
+<body class="site">
+<a class="skip" href="#main">Skip to the page</a>
+<header class="nav">
+  <a class="brand" href="/"><img src="/icon.svg" alt="" width="28" height="28">Trippy</a>
+  <nav aria-label="Main"><a href="/score" aria-current="page">Scoreboard</a><a href="/app">Sign in</a></nav>
+</header>
+<main id="main" class="score">
+  <h1>Scoreboard</h1>
+  <p class="lead">Every bug Trippy was tried on, with how it went.</p>
+  <div id="board" aria-live="polite"><p class="dim">Loading</p><noscript><p>The scoreboard needs JavaScript.</p></noscript></div>
+</main>
+<footer class="foot">
+  <p>Looking for the free Mac app? It is separate, and uses your own Claude or Codex plan. <a href="https://trippy.jaybulb.com">Trippy for Mac</a></p>
+  <nav aria-label="Footer"><a href="/">What Trippy does</a><a href="https://github.com/nulljosh/trippy">Source</a><a href="mailto:info@jaybulb.com?subject=Trippy">Ask a question</a></nav>
+</footer>
+</body>
+</html>
