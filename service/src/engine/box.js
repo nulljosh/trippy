@@ -223,7 +223,8 @@ export class Box {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trippy-patch-'))
     try {
       const c = (await this.git(['commit-tree', tree, '-p', this.head, '-m', 'fix'])).trim()
-      const r = await this.git(['pack-objects', '--revs', '--stdout', '-q'], { input: `${c}\n^${this.head}\n`, raw: true, max: 32e6 })
+      // Without the base's files, but with the box's own "before" commit: the host does not have that one, and --strict wants every parent.
+      const r = await this.git(['pack-objects', '--revs', '--stdout', '-q'], { input: `${c}\n^${this.head}^{tree}\n`, raw: true, max: 32e6 })
       if (r.code || !r.full) throw new Error('The change is too big.')
       await git(tmp, ['init', '-q', '--bare', '.'])
       const objects = path.resolve(dir, (await git(dir, ['rev-parse', '--git-path', 'objects'])).toString().trim())

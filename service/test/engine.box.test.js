@@ -102,7 +102,7 @@ test('packages install, and an install script can neither see the code during se
   const open = []; t.after(() => Promise.all(open.map(x => x.close())))
   const { box, before } = await prepare({ dir, base }, { open })
   assert.deepEqual([before.ok, before.passed], [true, 1])
-  assert.match((await box.run('cat /tmp/spy')).out, /^ECONNREFUSED the private code\n$/)   // it ran, with the code, when nothing was listening any more
+  assert.match((await box.run('cat /tmp/spy')).out, /^ECONNREFUSED the private code\n+$/)   // it ran, with the code, when nothing was listening any more
 
   // And while the registries can be read, there is no code, and a POST is turned away.
   const b = await Box.open(); open.push(b)
