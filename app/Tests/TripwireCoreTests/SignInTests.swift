@@ -1,48 +1,15 @@
 import XCTest
 @testable import TripwireCore
 
-/// Stands in for github.com and api.github.com, so signing in is tested without an account or a network.
-final class FakeGitHub: URLProtocol {
-    struct Answer { var code = 200; var headers: [String: String] = [:]; var body: Any = [String: Any](); var down: URLError.Code? }
-    static var reply: (URLRequest, [String: Any]) -> Answer = { _, _ in Answer() }
-    static var asked: [(path: String, host: String, auth: String?, body: [String: Any])] = []
-    static let lock = NSLock()
-    override class func canInit(with r: URLRequest) -> Bool { ["github.com", "api.github.com"].contains(r.url?.host ?? "") }
-    override class func canonicalRequest(for r: URLRequest) -> URLRequest { r }
-    override func stopLoading() {}
-    override func startLoading() {
-        var d = request.httpBody ?? Data()
-        if let s = request.httpBodyStream { s.open(); var b = [UInt8](repeating: 0, count: 4096); while case let n = s.read(&b, maxLength: 4096), n > 0 { d.append(b, count: n) }; s.close() }
-        let body = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] ?? [:]
-        let a: Answer = Self.lock.withLock {
-            Self.asked.append((request.url!.path, request.url!.host!, request.value(forHTTPHeaderField: "Authorization"), body))
-            return Self.reply(request, body)
-        }
-        if let down = a.down { client?.urlProtocol(self, didFailWithError: URLError(down)); return }
-        client?.urlProtocol(self, didReceive: HTTPURLResponse(url: request.url!, statusCode: a.code, httpVersion: nil, headerFields: a.headers)!, cacheStoragePolicy: .notAllowed)
-        client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: a.body))
-        client?.urlProtocolDidFinishLoading(self)
-    }
-}
-
-final class MemoryStore: TokenStore {
-    var value: String?; var works = true
-    init(_ v: String? = nil) { value = v }
-    func read() -> String? { value }
-    func write(_ v: String) -> Bool { if works { value = v.isEmpty ? nil : v }; return works }
-}
-
 @MainActor final class SignInTests: XCTestCase {
     typealias Answer = FakeGitHub.Answer
     let good = "ghp_" + String(repeating: "a", count: 36), other = "ghp_" + String(repeating: "b", count: 36)
     var store = MemoryStore()
 
     override func setUp() async throws {
-        GitHub.waits = [0, 0, 0]
-        URLProtocol.registerClass(FakeGitHub.self); FakeGitHub.asked = []; store = MemoryStore()
+        fakeGitHub(); store = MemoryStore()
         github()
     }
-    override func tearDown() async throws { URLProtocol.unregisterClass(FakeGitHub.self) }
 
     /// A GitHub that knows one token per account and has no issues.
     func github(scopes: String? = "repo, workflow", knows: [String: Int]? = nil, down: URLError.Code? = nil) {

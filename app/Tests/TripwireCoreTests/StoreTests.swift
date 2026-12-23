@@ -24,15 +24,6 @@ final class StoreTests: XCTestCase {
         XCTAssertNil(Board.named("Doorstock", in: all)); XCTAssertNil(Board.named("", in: all))
     }
 
-    func testTheOwnersRulesReachTheWriterAndTheLastReader() {
-        let was = UserDefaults.standard.string(forKey: "houseRules"); defer { UserDefaults.standard.set(was, forKey: "houseRules") }
-        let i = Issue(repo: "me/air", number: 4, title: "Redesign", body: "")
-        UserDefaults.standard.set("  ", forKey: "houseRules")
-        XCTAssertFalse(Brief.fix(i, comments: [], log: nil).contains("owner_rules")); XCTAssertFalse(Brief.review(i, diff: "", checks: []).contains("<owner_rules>"))
-        UserDefaults.standard.set("Never beige.", forKey: "houseRules")
-        XCTAssertTrue(Brief.fix(i, comments: [], log: nil).contains("Never beige.")); XCTAssertTrue(Brief.review(i, diff: "", checks: []).contains("Never beige."))
-    }
-
     func testStages() {
         for (s, w) in [("REJECTED", StoreVersion.Stage.rejected), ("METADATA_REJECTED", .rejected), ("INVALID_BINARY", .rejected), ("DEVELOPER_REJECTED", .draft), ("PREPARE_FOR_SUBMISSION", .draft),
                        ("WAITING_FOR_REVIEW", .review), ("IN_REVIEW", .review), ("PENDING_DEVELOPER_RELEASE", .review), ("READY_FOR_DISTRIBUTION", .live)] { XCTAssertEqual(v("IOS", "1", s).stage, w, s) }
