@@ -179,6 +179,7 @@ import TripwireStore
         func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: f, picked: picked) }
         film(root(.pulls, "you/harbour#9"), 20) { _ in }
         film(root(.tests), 20) { _ in }
+        film(root(.progress), 24) { _ in }
         film(root(.apps), 24) { _ in }
         let i = Issue(repo: "you/harbour", number: 41, title: t0, body: b.rejections["1"]!.said, author: "you", updated: Date())
         b.issues.insert(i, at: 0)

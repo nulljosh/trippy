@@ -44,9 +44,9 @@
   let into = null, show = 'Issues', at = null, look = null, timer, todo = [], folded = new Set(['Fixed', 'Parked']), touched = false, rest = 0, leg = 0
   const live = el('div', 'tr-live'); home.append(live)
   const said = { Tests: { red: 'Failing', running: 'Running', green: 'Passing' }, 'App Store': { red: 'Rejected', running: 'With Apple', green: 'Live' } }
-  const icons = { Issues: '<circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/>', 'Pull requests': '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M7 3.5h3a2 2 0 0 1 2 2v5.3"/>', Tests: '<circle cx="8" cy="8" r="6.3"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>', 'App Store': '<path d="M3 5.5h10l.7 8.5H2.3zM5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.500"/>' }
+  const icons = { Issues: '<circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/>', 'Pull requests': '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M7 3.5h3a2 2 0 0 1 2 2v5.3"/>', Tests: '<circle cx="8" cy="8" r="6.3"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>', 'App Store': '<path d="M3 5.5h10l.7 8.5H2.3zM5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.500"/>', Progress: '<path d="M2 2v12h12"/><path d="m4.500 10.500 3-3 2.200 1.800L13.500 5"/>' }
   const isTest = r => T.includes(r), rowsOf = k => k === 'Tests' ? T : k === 'App Store' ? A : null
-  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr', Settings: () => false }
+  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr', Settings: () => false, Progress: () => false }
   const pick = i => views[show] ? views[show](i) : i.repo === show
   function draw() {
     const was = app.contains(document.activeElement) && document.activeElement.dataset.k, tops = [list.querySelector('.tr-rows')?.scrollTop, page.scrollTop]
@@ -55,12 +55,12 @@
       const rs = rowsOf(k), b = btn('', null, () => { show = k; look = null; at = rs ? rs[0] : null; draw() }, show === k), all = L.filter(i => i.repo === k); b.dataset.k = k
       const pie = el('i', 'tr-pie' + (all.some(i => i.stage === 'working') ? ' busy' : '')); if (icons[k]) pie.className = 'tr-icon', pie.innerHTML = `<svg viewBox="0 0 16 16">${icons[k]}</svg>`
       else pie.style.setProperty('--done', all.filter(i => i.stage === 'pr' || i.stage === 'merged').length / (all.length || 1) * 360 + 'deg'), all.some(i => i.stage === 'pr' || i.stage === 'merged') || (pie.style.background = 'none')
-      b.append(pie, el('span', '', k), el('small', rs ? 'bad' : '', rs ? rs.filter(r => r.state === 'red').length || '' : open(k).length)); return b
+      b.append(pie, el('span', '', k), el('small', rs ? 'bad' : '', rs ? rs.filter(r => r.state === 'red').length || '' : k === 'Progress' ? '' : open(k).length)); return b
     }
     const dots = el('div', 'tr-dots'); dots.append(el('i'), el('i'), el('i'))
     const hide = btn('tr-hide', '', () => { thin = !thin; draw() }, thin); hide.dataset.k = 'hide'; hide.setAttribute('aria-label', 'Hide the sidebar'); app.classList.toggle('thin', thin)
     const last = nav('Settings'); last.classList.add('tr-last'); last.lastChild.textContent = ''
-    side.replaceChildren(dots, nav('Issues'), nav('Pull requests'), nav('Tests'), nav('App Store'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern', 'cedar', 'anchor'].map(nav), last)
+    side.replaceChildren(dots, nav('Issues'), nav('Pull requests'), nav('Tests'), nav('App Store'), nav('Progress'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern', 'cedar', 'anchor'].map(nav), last)
     const left = L.filter(i => i.stage === 'open').length, green = L.filter(i => i.stage === 'pr').length
     const top = el('div', 'tr-top'), head = el('div'), rows = el('div', 'tr-rows')
     const red = rowsOf(show)?.filter(r => r.state === 'red').length
@@ -68,9 +68,9 @@
     const go = timer ? btn('tr-quiet', 'Stop', stop) : green && !left ? btn('tr-go', `Merge ${green}`, () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); draw() })
       : left ? btn('tr-go', 'Sweep', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; at = null; look = null; app.classList.remove('open'); draw() })
     go.dataset.k = 'go'; if (thin || !side.offsetParent) thin && head.prepend(hide); else dots.append(hide)
-    top.append(head); if (red == null) top.append(go); else if (red > 1 || show === 'Tests' && red) { const all = btn('tr-go', `Fix ${red}`, () => fixAll(rowsOf(show))); all.dataset.k = 'all'; top.append(all) }
+    top.append(head); if (red == null) show === 'Progress' || top.append(go); else if (red > 1 || show === 'Tests' && red) { const all = btn('tr-go', `Fix ${red}`, () => fixAll(rowsOf(show))); all.dataset.k = 'all'; top.append(all) }
     const bar0 = el('div', 'tr-bar'); if (timer && red == null) { const f = el('i'); f.style.width = todo.filter(i => i.stage !== 'open' && i.stage !== 'working').length / (todo.length || 1) * 100 + '%'; bar0.append(f) }
-    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Tests', 'App Store', 'Settings'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
+    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Tests', 'App Store', 'Progress', 'Settings'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
     if (red != null) for (const state of ['red', 'running', 'green']) {
       const pile = rowsOf(show).filter(r => r.state === state); if (!pile.length) continue
       const g = el('div', 'tr-pile', said[show][state] + ' '); g.append(el('small', '', pile.length)); rows.append(g)
@@ -80,6 +80,7 @@
       }
     }
     else if (show === 'Settings') rows.append(settings())
+    else if (show === 'Progress') for (const [k, name, n] of piles()) { const b = btn('tr-row', null, () => { show = k; look = null; at = rowsOf(k)?.[0] || null; draw() }); b.dataset.k = 'pile ' + k; b.append(el('span', '', name), el('b', '', n)); rows.append(b) }
     else for (const [name, stage] of [['Working', 'working'], ['To do', 'open'], ['Pull requests', 'pr'], ['Parked', 'person'], ['Fixed', 'merged']]) {
       const group = L.filter(i => i.stage === stage && pick(i)); if (!group.length) continue
       const shut = folded.has(name), h = btn('tr-group', `${name} `, () => { shut ? folded.delete(name) : folded.add(name); draw() }); h.dataset.k = 'group ' + name; h.setAttribute('aria-expanded', !shut); h.append(el('small', '', group.length)); rows.append(h)
@@ -91,7 +92,7 @@
     if (!rows.children.length) rows.append(el('small', '', 'Nothing here yet. Press Sweep.'))
     list.replaceChildren(top, bar0, tabs, rows)
     app.classList.toggle('home', !at)
-    if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); menu(); into = live; look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
+    if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); menu(); into = live; show === 'Progress' ? progress() : look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
     const back = btn('tr-back', show, () => { app.classList.remove('open'); at = null; draw() }), bar = el('div', 'tr-steps')
     if (!L.includes(at)) { back.textContent = show; page.replaceChildren(back); isTest(at) ? testPage(at) : appPage(at); keep(was, tops); return }
     page.replaceChildren(back, el('small', '', `${at.repo} #${at.n}`), el('h3', '', at.title), el('span', 'tr-pill', words[at.stage]))
@@ -104,6 +105,17 @@
   }
   const face = r => { const f = el('i', 'tr-face ' + r.repo, r.name[0]); f.setAttribute('aria-hidden', 'true'); return f }
   const limits = () => [['5-hour limit', 42, 'resets 5:19 PM'], ['Weekly limit', 30, 'resets Monday']].map(([name, n, when]) => { const l = el('div', 'tr-limit'), b = el('i'), f = el('i'); f.style.width = n + '%'; b.append(f); l.append(el('span', '', name), el('small', '', `${n}%, ${when}`), b); return l })
+  // The Progress page: made-up hours behind it, and the sample's own counts at the end of each line.
+  const piles = () => { const n = f => L.filter(f).length; return [['Issues', 'Issues', n(i => i.stage !== 'merged')], ['Pull requests', 'Pull requests', n(i => i.stage === 'pr')], ['Tests', 'Failing projects', T.filter(r => r.state === 'red').length], ['App Store', 'Apps not live', A.filter(r => r.state !== 'green').length]] }
+  function progress() {
+    const [open, pulls] = piles().map(p => p[2]), W = 600, H = 120, top = 34
+    const chart = (name, keys, body) => { const h = el('div', 'tr-key'); h.append(el('b', '', name), ...keys.map(([k, n]) => el('span', '', `${k} ${n}`))); const c = el('div', 'tr-chart'); c.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${[0, .5, 1].map(y => `<path class="grid" d="M0 ${y * H}H${W}"/>`).join('')}${body}</svg>`; into.append(h, c) }
+    const line = (cls, ys) => `<path class="${cls}" d="M${ys.map((y, i) => `${i * W / (ys.length - 1)} ${H - y / top * H}`).join('L')}"/>`
+    const done = [[2, 1], [1, 1], [2, 2], [1, 1], [3, 2], [2, 1], [2, 2], [3, 1], [2, 2], [3, 2], [2, 2], [3, 3]]
+    into.append(el('h2', '', open ? `About ${open} hour${open === 1 ? '' : 's'} left` : 'Everything is done'), el('p', '', 'At today\u2019s pace, new work included'))
+    chart('Open', [['Issues', open], ['Pull requests', pulls]], line('one', [31, 29, 30, 27, 27, 24, 23, 21, 19, 17, 13, open]) + line('two', [9, 7, 10, 6, 8, 5, 7, 5, 6, 3, 4, pulls]))
+    chart('Finished', [['Issues closed', 26], ['Pull requests merged', 20]], done.map((d, i) => d.map((n, j) => `<rect class="${j ? 'two' : 'one'}" x="${i * 50 + 8 + j * 18}" y="${H - n * 36}" width="16" height="${n * 36}" rx="3"/>`).join('')).join(''))
+  }
   function settings() {
     const box = el('div', 'tr-set'), who = el('div', 'tr-tabs on')
     who.append(...['Claude', 'Codex', 'Samantha'].map(k => { const b = btn('', k, () => { set.by = k; draw() }, set.by === k); b.dataset.k = 'by ' + k; return b }))
@@ -193,6 +205,7 @@
     () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); show = 'Tests'; look = T[0]; return 4 },
     () => { fixAll(T); return 1 },
     () => { T.forEach(r => r.issue && merge(r.issue)); show = 'Tests'; look = T[0]; return 3 },
+    () => { show = 'Progress'; look = null; return 5 },
     () => { show = 'App Store'; tab = 'Overview'; look = A[0]; return 6 },
     () => { file(A[0]); return 1 },
     () => { merge(A[0].issue); A[0].draft = true; show = 'App Store'; look = A[0]; return 5 },
