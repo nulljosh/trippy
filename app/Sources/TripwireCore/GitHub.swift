@@ -128,6 +128,20 @@ public struct GitHub: Sendable {
         return out
     }
 
+    /// Issues that somebody else's open pull request deals with, such as a few fixes put together by hand, and whether it leaves the issue open.
+    func others(_ scope: String) async throws -> [String: (pr: URL, part: Bool)] {
+        let q = scope.contains("/") ? "repo:\(scope)" : "user:\(scope)"
+        var out: [String: (pr: URL, part: Bool)] = [:]
+        for p in try await search(q + " is:pr is:open -head:tripwire/") where Self.ours(p.authorAssociation, p.user?.login) {
+            guard let url = URL(string: p.htmlUrl) else { continue }
+            for m in (p.body ?? "").matches(of: /(Fixes|Part of) #(\d+)/) {
+                let id = "\(p.repo)#\(m.output.2)", part = m.output.1 == "Part of"
+                out[id] = (url, part && out[id]?.part != false)   // one line that settles it is enough
+            }
+        }
+        return out
+    }
+
     static func ours(_ association: String, _ login: String?) -> Bool { ["OWNER", "MEMBER", "COLLABORATOR"].contains(association) || login == "github-actions[bot]" }
 
     /// Notes left on the issue by people who can push to the repo. Anyone else's words never reach the model.
@@ -251,7 +265,7 @@ public struct GitHub: Sendable {
         let parts = Self.repo(of: pr).split(separator: "/")
         let q = """
         query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable isDraft headRefOid \
-        commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{conclusion checkSuite{app{slug}}}}}}}}}}}}
+        commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{name conclusion checkSuite{app{slug}}}}}}}}}}}}
         """
         let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": Self.number(of: pr)]])
         return try Self.parseStatus(d)
@@ -267,7 +281,7 @@ public struct GitHub: Sendable {
             struct C: Decodable { let statusCheckRollup: S? }
             struct S: Decodable { let state: String; let contexts: Xs? }
             struct Xs: Decodable { let nodes: [X] }
-            struct X: Decodable { struct Suite: Decodable { struct App: Decodable { let slug: String }; let app: App? }; let conclusion: String?; let checkSuite: Suite? }
+            struct X: Decodable { struct Suite: Decodable { struct App: Decodable { let slug: String }; let app: App? }; let name: String?; let conclusion: String?; let checkSuite: Suite? }
             let data: D?
         }
         guard let p = try JSONDecoder().decode(R.self, from: d).data?.repository?.pullRequest else { throw Trouble("GitHub could not find that pull request.") }
@@ -275,8 +289,9 @@ public struct GitHub: Sendable {
         let roll = p.commits.nodes.first?.commit.statusCheckRollup
         switch roll?.state {
         case nil: checks = .none
-        // GitHub calls it a success when nothing failed, even if all there was is a review bot that skipped it. That is not a test.
-        case "SUCCESS": checks = roll?.contexts?.nodes.contains { $0.conclusion == "SUCCESS" && $0.checkSuite?.app?.slug == "github-actions" } == true ? .passed : .none
+        // GitHub calls it a success when nothing failed, even if all there was is a review bot that skipped it. That is not a test,
+        // and neither is the "changes" job, which only looks at which files changed.
+        case "SUCCESS": checks = roll?.contexts?.nodes.contains { $0.conclusion == "SUCCESS" && $0.name != "changes" && $0.checkSuite?.app?.slug == "github-actions" } == true ? .passed : .none
         case "PENDING", "EXPECTED": checks = .running
         default: checks = .failed
         }

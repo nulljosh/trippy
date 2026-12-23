@@ -22,6 +22,7 @@ final class MergeTests: XCTestCase {
         }
         func ran(_ end: String, _ app: String) -> String { "{\"state\":\"SUCCESS\",\"contexts\":{\"nodes\":[{},{\"conclusion\":\"\(end)\",\"checkSuite\":{\"app\":{\"slug\":\"\(app)\"}}}]}}" }
         XCTAssertTrue(try s(ran("SUCCESS", "github-actions")).tested)
+        XCTAssertFalse(try s("{\"state\":\"SUCCESS\",\"contexts\":{\"nodes\":[{\"name\":\"changes\",\"conclusion\":\"SUCCESS\",\"checkSuite\":{\"app\":{\"slug\":\"github-actions\"}}}]}}").tested, "looking at the files is not a test")
         for roll in [ran("SKIPPED", "github-actions"), ran("SKIPPED", "coderabbitai"), ran("SUCCESS", "coderabbitai"), "{\"state\":\"SUCCESS\"}"] {
             XCTAssertFalse(try s(roll).tested, "nothing was tested"); XCTAssertTrue(try s(roll).canMerge, "a person still can")
         }

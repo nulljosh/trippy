@@ -58,6 +58,7 @@ import SwiftUI
     public init(store: URL? = Board.defaultStore) {
         file = store
         paused = store != nil && UserDefaults.standard.bool(forKey: "paused")
+        if store != nil { noMac = Set(UserDefaults.standard.stringArray(forKey: "noMac") ?? []) }
         #if os(macOS)
         if store != nil {
             usage = UserDefaults.standard.data(forKey: "usage").flatMap { try? JSONDecoder().decode(Usage.self, from: $0) }
@@ -117,13 +118,18 @@ import SwiftUI
             }
             async let a = list()
             async let b = github.openFixes(s)
-            let (fresh, fixes) = try await (a, b)
+            async let c = github.others(s)
+            let (fresh, fixes, others) = try await (a, b, c)
             guard self.me?.id == me.id else { return }  // signed out while it was reading
             // An issue that was fixed this session stays visible, so a merge does not just vanish.
             if issues != fresh { issues = fresh }
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
                 if let pr = fixes[i.id], records[i.id]?.left != pr { set(i) { $0.stage = .pr; $0.pr = pr; $0.ours = true } }
+                else if let o = others[i.id], [.open, .person, .failed].contains(stage(i)) {
+                    // Someone else's to correct and merge. Trippy only waits for it, and goes on with the rest of the issue after.
+                    set(i) { $0.stage = .pr; $0.pr = o.pr; $0.partial = o.part; $0.patch = nil; $0.ours = nil; $0.shared = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.note = "" }
+                }
                 else if let r = records[i.id], let shut = r.closed, began.timeIntervalSince(shut) < 900 { continue }   // GitHub's list runs a little behind
                 else if let r = records[i.id], r.stage == .merged, r.patch?.part ?? r.partial == true, (r.rounds ?? 0) < 4 {
                     set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }   // the next part
@@ -183,6 +189,8 @@ import SwiftUI
     /// and goes stale in it, so the project's other issues wait for one to land. Red tests and rejections go ahead.
     /// The machines are shared by every project, so there is a limit on the whole line too.
     nonisolated static let mostWaiting = 3, mostInLine = 20
+    /// Projects whose pull requests are tested without a Mac, as far as seen. Their fixes are through in minutes, so they are written first.
+    var noMac: Set<String> = [] { didSet { if file != nil, noMac != oldValue { UserDefaults.standard.set(noMac.sorted(), forKey: "noMac") } } }
     func inLine() -> [String: Int] {
         Dictionary(grouping: issues.filter { stage($0) == .pr && pulls[$0.id]?.checks == .running && record($0).pr != nil }, by: \.repo).mapValues { Set($0.compactMap { record($0).pr }).count }
     }
@@ -191,8 +199,8 @@ import SwiftUI
         #if os(macOS)
         if autoMerge {
             // Finished fixes go out together, so the machines no longer decide what may be written. What lies waiting does: it goes stale.
-            let kept = Dictionary(grouping: unsent(in: nil), by: \.repo).mapValues(\.count), all = kept.values.reduce(0, +)
-            return { !Self.urgent($0) && (all >= Self.mostKeptInAll || kept[$0.repo, default: 0] >= Self.mostKept) }
+            let kept = Dictionary(grouping: unsent(in: nil), by: \.repo).mapValues(\.count), quick = noMac, all = kept.filter { !quick.contains($0.key) }.values.reduce(0, +)
+            return { !Self.urgent($0) && (all >= Self.mostKeptInAll && !quick.contains($0.repo) || kept[$0.repo, default: 0] >= Self.mostKept) }
         }
         #endif
         let line = inLine(), full = line.values.reduce(0, +) >= Self.mostInLine
@@ -202,7 +210,8 @@ import SwiftUI
 
     public func waiting(in repo: String?) -> [Issue] {
         let all = issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked }
-        return all.filter { !hard($0) } + all.filter(hard)
+        func quickFirst(_ l: [Issue]) -> [Issue] { l.filter { noMac.contains($0.repo) } + l.filter { !noMac.contains($0.repo) } }
+        return quickFirst(all.filter { !hard($0) }) + quickFirst(all.filter(hard))
     }
     func unsent(in repo: String?) -> [Issue] {
         issues(in: repo).filter { stage($0) == .ready && record($0).unsent == true && record($0).patch?.tree != nil && $0.trusted && !$0.blocked }

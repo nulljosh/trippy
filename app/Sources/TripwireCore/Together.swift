@@ -34,11 +34,15 @@ extension Board {
         packing = true; defer { packing = false }
         // A checkout that was cleaned away can't be sent, so that one is written again.
         for i in unsent(in: repo) where !FileManager.default.fileExists(atPath: record(i).patch?.dir ?? "") { set(i) { $0.stage = .open; $0.patch = nil; $0.unsent = nil } }
+        for (name, all) in Dictionary(grouping: unsent(in: repo), by: \.repo) {
+            guard let dir = record(all[0]).patch?.dir else { continue }
+            if Self.needsMac(dir) { noMac.remove(name) } else { noMac.insert(name) }
+        }
         for name in Self.fullestFirst(unsent(in: repo).map(\.repo)) {
             let line = inLine(), next = nextTogether(name)
             guard !next.isEmpty, !Task.isCancelled else { continue }
             // The long wait is for a Mac. A project whose checks run without one never waits behind those that need it.
-            guard line.values.reduce(0, +) < Self.mostInLine || !Self.needsMac(record(next[0]).patch?.dir ?? "") else { continue }
+            guard line.values.reduce(0, +) < Self.mostInLine || noMac.contains(name) else { continue }
             // Without tests a person has to look at it, so there is only ever one of those at a time.
             guard !issues.contains(where: { $0.repo == name && stage($0) == .pr && pulls[$0.id]?.state == "OPEN" && pulls[$0.id]?.checks == PullStatus.Checks.none }) else { continue }
             let alone = record(next[0]).most == 1
@@ -79,13 +83,17 @@ extension Board {
         Dictionary(grouping: repos) { $0 }.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.key)
     }
 
-    /// Whether any of a project's checks runs on a Mac, read from the checkout. When that can't be seen, the answer is yes.
+    /// Whether anything a pull request starts runs on a Mac, read from the checkout. Releases and runs by hand do not count.
+    /// When it can't be seen, the answer is yes.
     nonisolated static func needsMac(_ dir: String) -> Bool {
         let at = dir + "/.github/workflows"
         guard FileManager.default.fileExists(atPath: dir) else { return true }
         return ((try? FileManager.default.contentsOfDirectory(atPath: at)) ?? []).contains {
             guard let t = try? String(contentsOfFile: at + "/" + $0, encoding: .utf8) else { return true }
-            return t.contains("macos") || t.contains("self-hosted") || t.contains(/runs-on:\s*\$/)
+            let code = "\n" + t.split(separator: "\n").filter { !$0.drop(while: { $0 == " " }).hasPrefix("#") }.joined(separator: "\n")
+            // What starts it stands above the jobs. In a file laid out another way, a mention anywhere counts.
+            let top = code.range(of: "\njobs:").map { code[..<$0.lowerBound] } ?? code[...], starts = top.contains(/\n["']?on["']?:/) ? top : code[...]
+            return starts.contains("pull_request") && code.contains(/macos|self-hosted|uses:\s*\.\/\.github\/workflows/)
         }
     }
 

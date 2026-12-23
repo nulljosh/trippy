@@ -78,8 +78,49 @@ import XCTest
         let d = try temporaryFolder(); XCTAssertFalse(Board.needsMac(d)); XCTAssertTrue(Board.needsMac(d + "/gone"))
         try FileManager.default.createDirectory(atPath: d + "/.github/workflows", withIntermediateDirectories: true)
         func says(_ s: String) throws -> Bool { try s.write(toFile: d + "/.github/workflows/t.yml", atomically: true, encoding: .utf8); return Board.needsMac(d) }
-        XCTAssertFalse(try says("runs-on: ubuntu-latest")); XCTAssertTrue(try says("runs-on: macos-15")); XCTAssertTrue(try says("runs-on: ${{ matrix.os }}"))
+        let pull = "on:\n  pull_request:\njobs:\n  a:\n    "
+        XCTAssertFalse(try says(pull + "runs-on: ubuntu-latest")); XCTAssertTrue(try says(pull + "runs-on: macos-15"))
+        XCTAssertTrue(try says(pull + "strategy: { matrix: { os: [ubuntu-latest, macos-latest] } }\n    runs-on: ${{ matrix.os }}"))
+        XCTAssertTrue(try says(pull + "uses: ./.github/workflows/mac.yml")); XCTAssertFalse(try says(pull + "# macos is not needed\n    runs-on: ubuntu-latest"))
+        XCTAssertFalse(try says("on:\n  workflow_dispatch:\njobs:\n  a:\n    if: github.event_name != 'pull_request'\n    runs-on: macos-15"), "started by hand")
+        XCTAssertTrue(try says("jobs:\n  a:\n    runs-on: macos-15\non: [pull_request]"), "laid out another way")
         XCTAssertEqual(Board.fullestFirst(["b", "c", "a", "c"]), ["c", "a", "b"])
+    }
+
+    func testProjectsWithoutAMacGoFirstAndDoNotFillTheLine() throws {
+        let b = try board(1); b.set(b.issues[0]) { $0.stage = .open; $0.unsent = nil }
+        let quick = Issue(repo: "a/quick", number: 1, title: "T", body: "", association: "OWNER"); b.issues.append(quick)
+        for n in 0..<Board.mostKeptInAll {
+            let i = Issue(repo: "a/r\(n)", number: 1, title: "T", body: "", association: "OWNER"); b.issues.append(i)
+            b.set(i) { $0.stage = .ready; $0.unsent = true; $0.patch = Patch(dir: "", files: [], diff: "", summary: "", base: "b", tree: "t") }
+        }
+        XCTAssertTrue(b.jammed(b.issues[0])); XCTAssertTrue(b.jammed(quick))
+        b.noMac = ["a/quick"]; XCTAssertTrue(b.jammed(b.issues[0])); XCTAssertFalse(b.jammed(quick)); XCTAssertEqual(b.waiting(in: nil).first, quick)
+        b.noMac.insert("a/r1"); XCTAssertFalse(b.jammed(b.issues[0]), "what waits for nothing does not count")
+    }
+
+    func testABundleMadeByHandIsWaitedForAndThenTheRestGoesOn() async throws {
+        func found(_ n: Int, _ body: String, _ page: String) -> [String: Any] {
+            ["repository_url": "https://api.github.com/repos/a/b", "number": n, "title": "T", "body": body, "labels": [], "user": ["login": "you", "id": 1], "author_association": "OWNER", "updated_at": "2026-12-22T00:00:00Z", "html_url": "https://github.com/a/b/\(page)/\(n)", "state": "open"]
+        }
+        FakeGitHub.reply = { r, _ in
+            let q = r.url!.query?.removingPercentEncoding ?? ""
+            let items = q.contains("is:issue") ? [found(1, "", "issues"), found(2, "", "issues"), found(3, "", "issues")]
+                : q.contains("-head:tripwire/") ? [found(9, "- Fixes #1 (from #4)\n- Part of #2 (from #5)", "pull")] : []
+            return .init(body: ["total_count": items.count, "items": items])
+        }
+        let b = Board(store: nil); b.github = GitHub(token: "x"); b.me = me; b.session = .signedIn
+        b.set(issue(2)) { $0.stage = .person; $0.note = "Its pull request is closed and the issue is still open."; $0.patch = Patch(dir: "", files: [], diff: "", summary: "") }
+        await b.load(all: true)
+        XCTAssertNil(b.trouble)
+        let one = try XCTUnwrap(b.issues.first { $0.number == 1 }), two = try XCTUnwrap(b.issues.first { $0.number == 2 }), three = try XCTUnwrap(b.issues.first { $0.number == 3 })
+        XCTAssertEqual([one, two, three].map { b.stage($0) }, [.pr, .pr, .open]); XCTAssertEqual(b.record(two).partial, true); XCTAssertEqual(b.record(one).partial, false)
+        XCTAssertFalse(b.mine(one)); XCTAssertFalse(b.mine(two), "somebody else merges it")
+        FakeGitHub.reply = { r, _ in
+            let items = (r.url!.query?.removingPercentEncoding ?? "").contains("is:issue") ? [found(2, "", "issues")] : []
+            return .init(body: ["total_count": items.count, "items": items])
+        }
+        b.set(two) { $0.stage = .merged }; await b.load(all: true); XCTAssertEqual(b.stage(two), .open, "it was only a part")
     }
 
     func testHowManyGoTogether() throws {
