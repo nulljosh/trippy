@@ -153,6 +153,8 @@ dialog { width: min(400px, calc(100vw - 32px)); margin: auto; padding: 24px; bor
   .page { padding: 24px var(--edge) calc(40px + var(--tabs)); } .work-list { padding: 24px 6px calc(40px + var(--tabs)); }
   .head .title { font-size: 30px; line-height: 36px; } .phone-only { display: block; }
   .row { padding-block: 11px; } .row-title { font-size: 16px; line-height: 21px; }
+  /* a title that is a link takes taps over the whole row, not only its own line */
+  .row-main { position: relative; } a.row-title::after { content: ""; position: absolute; inset: -11px 0; }
   .work-pane { padding: 4px var(--edge) 0; } .bar { flex-direction: column; align-items: stretch; gap: 10px; margin-inline: calc(var(--edge) * -1); width: auto; padding: 12px var(--edge) calc(12px + env(safe-area-inset-bottom)); } .bar p { font-size: 13px; text-align: center; } .bar .ends > * { flex: 1; } .bar .ends .go { flex: 2; }
   .on-fix .toasts { bottom: 128px; }
   input:not([type=checkbox], [type=radio]), select, textarea { min-height: 44px; font-size: 16px; }
