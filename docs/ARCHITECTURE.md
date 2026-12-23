@@ -9,6 +9,7 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `app/Sources/TripwireCore` | Shared by every app |
 | `Board` | Everything on screen, the sweep, and merging |
 | `Fixer` | Gets the code, has the fix written, opens the pull request |
+| `Gate`, `Judge` | What has to hold before anything merges by itself (`Board.judge`), and taking a merge back |
 | `Shelf` | One shared copy of each project's code, so a fix only downloads what changed |
 | `Builds` | The newest verdict of every workflow on every main branch. A red one is filed as an issue and fixed like any other |
 | `Tally` | How much was open over time, and how long the rest takes. The Progress page draws it with Swift Charts |
@@ -22,7 +23,18 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `app/Phone` | The iPhone and iPad app. It has no git, so it hands issues to `fix.yml` |
 | `app/Sources/tripwire` | The command line tool |
 
-A sweep sorts the issues first: easy ones go first, and each gets a level that picks its model. `Usage` reads the plan's limits from Claude Code's own output, and `Board.allowed` slows or rests the sweep. `Load` does the same for the Mac: it measures the app, its helpers and everything else every 15 seconds, and fewer fixes start when the Mac is busy, hot or short of memory. Helpers run at low priority. Each fix starts from a fresh clone. The model gets no shell and no token, and `Fixer.refuse` turns down changes to CI and keys. A pull request closes its issue when it is merged, by you or, if you turned that on, by the app once every test has passed.
+A sweep sorts the issues first: easy ones go first, and each gets a level that picks its model. `Usage` reads the plan's limits from Claude Code's own output, and `Board.allowed` slows or rests the sweep. `Load` does the same for the Mac: it measures the app, its helpers and everything else every 15 seconds, and fewer fixes start when the Mac is busy, hot or short of memory. Helpers run at low priority. Each fix starts from a fresh clone. The model gets no shell and no token, and `Fixer.refuse` turns down changes to CI and keys. A pull request closes its issue when it is merged, by you or, if you turned that on, by the app.
+
+## Merging by itself
+
+`Board.judge` is the only way there, for one fix, for several sent together and for one that takes a fix back. All of this has to hold for the commit that is merged:
+
+1. It touches nothing in `GitHub.refuse` and takes nothing away from the tests (`Gate.weaker`).
+2. It has everything the main branch has. If not, the main branch is brought in and the tests start over, five times at most.
+3. The last reader says MERGE. It has the checkout open, with no shell and no way to write. A FIX is corrected, three times at most; a HOLD stays for a person.
+4. The project's own tests passed twice on it, in two separate runs. A test is a step whose command runs tests (`Gate.steps`), not a job with a green tick. After one pass the run is started again. A project where that can't be done is left for a person.
+
+After that the main branch's own tests are followed for a day. When one that passed right before fails right after, Trippy opens a pull request that takes the merge back and opens the issue again.
 
 ## The watcher
 

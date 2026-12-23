@@ -56,7 +56,7 @@ Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned do
 7. When every issue is done: tell Joshua, refresh the landing page, retire Cyllene (ask first), quit Trippy, run `/save`.
 
 ## How the loop goes
-- Trippy sweeps every project with auto-merge on: tests pass on two looks a minute apart, Claude reads the diff, then it merges that exact commit. A no shows as "Held for you". It corrects a red or held one three times.
+- Trippy sweeps every project with auto-merge on: Claude reads the change in its checkout, the tests have to pass in two separate runs on the newest main branch, then it merges that exact commit (`docs/ARCHITECTURE.md`, Merging by itself). A no shows as "Held for you". It corrects a red one, or one with a mistake in it, three times. What only Joshua can settle stays held.
 - GitHub's Macs are the bottleneck (about 70 jobs in line at noon). Several small fixes to one project go in one pull request, branch `trippy-batch-apps`; the originals become drafts that point to it. Close them when it merges, mark them ready again if it is dropped.
 - Merging is not deploying. Most sites still need their deploy command after a merge.
 - "Unable to find a device matching" on a GitHub Mac is a cold start: run it again.
