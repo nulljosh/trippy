@@ -8,6 +8,7 @@ Fixes the open issues, red tests and App Store rejections of one account (Mac an
 - Release: bump `MARKETING_VERSION` in `app/project.yml` and the README badge, run `app/release.sh`, then put `Trippy.dmg` on a GitHub release
 - Pictures: `release.sh` first runs `app/pictures.sh`, which redraws the site's screenshots and the README GIF and commits them. A new page also gets a `film` step in `Shots.tour` and a section in `web/index.html`.
 - Site and watcher: `npm test`, then `npx wrangler deploy`
+- Web version (not open): `service/`, design in `service/DESIGN.md`, checklist in `docs/WEB.md`. `cd service && npm ci && npm test` (box tests need Docker and run in CI); `npm run demo` for pretend GitHub, Stripe and mail. Email accounts are in `src/accounts.js`; mail goes through authmail. One product: its sales copy lives on the front page (`web/index.html`), not a page of its own
 - The Mac app and the command line tool share `~/Library/Application Support/Tripwire`. Never sweep in both at once
 
 Safety that must stay: `claude --restricted` with no Bash, the token only in git's credential helper, `Fixer.refuse` paths, strangers' issues never swept, no answer to Apple and no change to App Store Connect without a click, and nothing merges without a person unless auto-merge is on and real tests passed twice.
