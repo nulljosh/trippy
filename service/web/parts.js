@@ -1,7 +1,7 @@
 // The pieces that show a fix: its state, its steps, its tests, its code. The front page draws its sample with the same ones.
-import { h, icon, memo, clean, HIDDEN_ONE, spell } from './dom.js'
+import { h, icon, memo, clean, safeUrl, HIDDEN_ONE, spell } from './dom.js'
 import { parseDiff, shade } from './diff.js'
-import { STEPS, stepAt, stateOf, ago, clock, since, plural, num, price, testWords, shortRepo, issueUrl } from './words.js'
+import { STEPS, stepAt, stateOf, began, ago, clock, since, plural, num, price, testWords, shortRepo, issueUrl } from './words.js'
 
 /** Text from outside, on its own so it cannot turn the words around it. */
 export const say = (text, cls = '') => h('bdi', cls, clean(text))
@@ -15,20 +15,20 @@ export function when(iso) {
   return short && h('time', { class: 'when', datetime: iso, title: new Date(iso).toLocaleString('en-US') }, h('span', { 'aria-hidden': 'true' }, short), hidden(spoken))
 }
 /** A clock that app.js keeps running. */
-export const ticking = job => { const s = since(job); return s != null && h('span', { class: 'clock', 'data-since': job.started, 'aria-hidden': 'true' }, clock(s)) }
+export const ticking = job => { const s = since(job); return s != null && h('span', { class: 'clock', 'data-since': began(job), 'aria-hidden': 'true' }, clock(s)) }
 export const pill = job => { const [words, name, tone] = stateOf(job); return h('span', `pill ${tone}`, icon(name), words) }
 
 export function steps(job) {
-  const at = job.state === 'queued' ? -1 : Math.max(0, stepAt(job.step))
+  const at = job.state === 'queued' ? -1 : stepAt(job.step)
   return h('ol', { class: 'steps', 'aria-label': 'Steps' }, STEPS.map(([, words], i) => {
     const how = i < at ? 'past' : i === at ? 'now' : 'next'
     return h('li', { class: how, 'aria-current': how === 'now' ? 'step' : null }, words, hidden(how === 'past' ? ', done' : how === 'now' ? ', now' : ', not yet'))
   }))
 }
 export const doing = job => {
-  if (job.state === 'queued') return 'Waiting for its turn'
+  if (job.state === 'queued') return job.why ? clean(job.why) : 'Waiting for its turn'
   const last = job.events?.at(-1)?.text
-  return last ? clean(last) : STEPS[Math.max(0, stepAt(job.step))][2]
+  return last ? clean(last) : STEPS[stepAt(job.step)]?.[2] ?? 'Opening the pull request'
 }
 
 /** What has happened, oldest first, the last one still going. */
@@ -46,7 +46,7 @@ export function tests(job) {
   const cell = (name, [ok, words], more) => h('div', `cell ${ok === true ? 'good' : ok === false ? 'poor' : ''}`, h('dt', '', name), h('dd', '', ok != null && icon(ok ? 'check' : 'cross'), h('span', '', words), more && h('small', '', more)))
   return [
     h('dl', 'pair', cell('Before', t.before), cell('After', t.after, t.runs > 1 && t.after[0] ? `${t.runs} runs, same result` : '')),
-    h('p', 'under', t.command && [h('code', '', clean(t.command)), ' '], t.proof ? 'A new test fails on the old code and passes on the new.' : 'No new test proves this fix.')
+    h('p', 'under', t.command && [h('code', '', clean(t.command)), ' '], t.proof ? 'A new test fails on the old code and passes on the new.' : t.after[0] ? 'No new test proves this fix.' : '')
   ]
 }
 
@@ -92,9 +92,9 @@ export const diffSize = text => { const f = read(text); return f.length ? plural
 /** One line in a list. It opens `more.href`, or calls `more.open` in the sample. */
 export function row(job, more) {
   const [words, name, tone] = stateOf(job), live = job.state === 'working', t = testWords(job.tests), small = text => ', ' + text.slice(0, 1).toLowerCase() + text.slice(1)
-  const tail = job.state === 'open' ? small(job.review?.verdict === 'hold' ? 'look closely' : t?.after[0] ? 'tests pass' : t ? 'tests do not pass' : 'no tests')
+  const tail = job.state === 'queued' && job.why ? '. ' + clean(job.why) : job.state === 'open' ? small(job.review?.verdict === 'hold' ? 'look closely' : t?.after[0] ? 'tests pass' : t ? 'tests do not pass' : 'no tests')
     : live || job.state === 'queued' ? small(doing(job)) : job.state === 'merged' ? '. ' + price(job, more.price) : job.why ? '. ' + clean(job.why) : small(words)
-  const now = Math.max(0, stepAt(job.step)), here = more.here ? 'true' : null
+  const now = stepAt(job.step), here = more.here ? 'true' : null
   return h(more.open ? 'button' : 'a', { class: `row ${tone}`, 'aria-current': here, ...(more.open ? { type: 'button', on: { click: more.open } } : { href: more.href }) },
     icon(name), h('span', 'row-main', h('span', 'row-title', hidden(words + ': '), say(job.title)), h('span', { class: 'row-sub', translate: live ? 'no' : null }, where(job), say(tail)),
       live && h('span', { class: 'bars', 'aria-hidden': 'true' }, STEPS.map((_, i) => h('i', i < now ? 'past' : i === now ? 'now' : '')))),
@@ -103,14 +103,15 @@ export function row(job, more) {
 
 /** One fix, top to bottom. `more` holds what only the app knows. */
 export function fix(job, more = {}) {
-  const live = job.state === 'queued' || job.state === 'working', issue = issueUrl(job.repo, job.number), body = clean(job.body).trim()
+  const live = job.state === 'queued' || job.state === 'working', issue = safeUrl(job.issueUrl) ?? issueUrl(job.repo, job.number), body = clean(job.body).trim()
   const s = live ? since(job) : job.seconds
   return [
     h('header', 'fix-head',
       issue ? link(issue, 'at', where(job)) : h('span', 'at', where(job)),
       h(more.heading ?? 'h1', { id: more.id, class: 'title', tabindex: '-1' }, say(job.title)),
-      h('p', 'meta', pill(job), live ? ticking(job) : job.state === 'open' && s ? h('span', 'dim', `Took ${s < 60 ? 'under a minute' : plural(Math.round(s / 60), 'minute')}`) : when(job.merged ?? job.created), job.prUrl && link(job.prUrl, 'on', 'Pull request'))),
-    live && [steps(job), job.events?.length ? h('div', 'card', log(job.events, job.state === 'working')) : h('p', 'dim', doing(job))],
+      h('p', 'meta', pill(job), live ? ticking(job) : job.state === 'open' && s ? h('span', 'dim', `Took ${s < 60 ? 'under a minute' : plural(Math.round(s / 60), 'minute')}`) : when(job.merged ?? job.created), job.prUrl && link(job.prUrl, 'on', 'Pull request')),
+      job.part && h('p', 'dim part', 'This fixes a part of the issue, not all of it.')),
+    live && [steps(job), job.state === 'working' && job.events?.length ? h('div', 'card', log(job.events, true)) : h('p', 'dim', say(doing(job)))],
     job.why && !live && h('div', `verdict ${job.state === 'failed' ? 'poor' : 'doubt'}`, icon(job.state === 'done' ? 'check' : 'warn'), h('p', '', say(job.why))),
     body && !live && h('section', '', h('h2', '', 'What was wrong'), h('p', 'said', say(body.length > 700 ? body.slice(0, 700) + ' \u2026' : body)), body.length > 700 && issue && h('p', '', link(issue, 'on', 'Read the rest on GitHub'))),
     job.summary && h('section', '', h('h2', '', 'What changed'), h('p', 'said', say(job.summary))),

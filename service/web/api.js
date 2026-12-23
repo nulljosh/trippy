@@ -57,7 +57,7 @@ export function put(job) {
 
 /** Live news. While the stream is down, `on.poll` runs every few seconds instead. */
 export function stream(on) {
-  let es, poll, again, wait = 1000
+  let es, poll, again, wait = 1000, started = false
   const seen = () => document.visibilityState === 'visible'
   const slow = () => { poll ??= setInterval(() => { if (seen() && !store.ended) on.poll() }, 5000) }
   const start = () => {
@@ -65,8 +65,8 @@ export function stream(on) {
     if (store.ended || typeof EventSource === 'undefined') return slow()
     es = new EventSource('/api/stream')
     const late = setTimeout(slow, 4000)   // a proxy that holds the stream back
-    es.onopen = () => { clearTimeout(late); clearInterval(poll); poll = undefined; wait = 1000; on.poll() }
-    es.onerror = () => { clearTimeout(late); slow(); if (es.readyState === 2) { again = setTimeout(start, wait); wait = Math.min(wait * 2, 60000) } }
+    es.onopen = () => { clearTimeout(late); clearInterval(poll); poll = undefined; wait = 1000; if (started) on.open(); started = true }   // what was missed while it was down
+    es.onerror = () => { clearTimeout(late); started = true; slow(); if (es.readyState === 2) { again = setTimeout(start, wait); wait = Math.min(wait * 2, 60000) } }
     const read = fn => e => { try { fn(JSON.parse(e.data)) } catch { /* a line that is not JSON changes nothing */ } }
     es.addEventListener('job', read(on.job)); es.addEventListener('me', () => on.me())
   }

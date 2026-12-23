@@ -42,8 +42,8 @@ import { fix } from './engine/index.js'
 const result = await fix(task, opts)
 ```
 
-- `task = { repo, dir, base, issue: { number, title, body, comments: [{ author, text }] }, log?, rules? }`. `dir` is a checkout with no token in it; `base` is its commit.
-- `opts = { driver: 'api' | 'claude', model, effort, maxUsd, maxMinutes, signal, onStep(step, text) }`. Steps: `setup`, `write`, `test`, `review`.
+- `task = { repo, dir, base, issue: { number, title, body, comments: [{ author, text }] }, log?, rules?, setup?, test? }`. `dir` is a checkout with no token in it; `base` is its commit, and only what is committed there is used. `setup` is a command run after the packages are installed (it has the code, but no network); `test` replaces the test command that was found.
+- `opts = { driver: 'api' | 'claude', model, effort, maxUsd, maxMinutes, testMinutes, signal, onStep(step, text) }` (5 dollars, 45 minutes and 10 minutes for one test run unless said otherwise; the first two are hard limits). Steps: `setup`, `write`, `test`, `review`.
 - `api` uses `@anthropic-ai/sdk` with `ANTHROPIC_API_KEY` and is what the service runs. `claude` runs the installed Claude Code (`--restricted`, no built-in tools, the same box tools over MCP) for the owner's own use and for measuring. Same prompt and tools in both.
 - Result:
 
@@ -57,6 +57,13 @@ const result = await fix(task, opts)
   cost: { usd, calls: [{ step, model, input, cacheRead, cacheWrite, output, usd, ms }] },
   seconds }
 ```
+
+- `ready` and `part` have a `diff`; the others have none, so it cannot be sent by mistake. `ready` with `review.verdict: 'hold'` may be opened, but a person has to read it and it never merges by itself: the last reader was not happy, or tests were removed, skipped or loosened. `review` and `tests.before` can be null.
+- `stuck`: nothing in the project can move it along, it needs a refused path, its packages are not public, or the language is not supported. `failed`: a limit, a stop, a crash, a model that declined, or tests that broke and stayed broken. `fix` never throws.
+- `late: true` on a test run means it did not finish in time. Failures that were there before are not held against the fix.
+- Code and network are never in the box together. The registries are read through a pipe to a GET-only mirror on our side while the box holds only manifests and lockfiles; then the way out is shut, the code goes in, and install scripts and builds run. The box has no network interface at any time.
+- `BOX_*`: `BOX_RUNTIME`, `BOX_IMAGE` (built from `box/` when unset), `BOX_MEMORY` 6g, `BOX_DISK` 4g (memory too), `BOX_CPUS`, `BOX_PIDS`, `BOX_PROXY` and `BOX_CA` for a company proxy in front of the mirror (they default to `HTTPS_PROXY` and `NODE_EXTRA_CA_CERTS`).
+- By hand: `node src/engine/cli.js --dir <checkout> --issue <file.md> --driver claude`.
 
 ## Data
 
@@ -107,7 +114,7 @@ JSON in and out. Session is an `HttpOnly; Secure; SameSite=Lax` cookie. Every wr
 | `POST /api/money/card` | `{ url }` to Stripe's page, owners only |
 | `GET /api/team`, `POST /api/team/invite {role}`, `POST /api/team/remove {login}`, `GET /join/:token` | team: `{ id, name, role, members: [{ login, name, avatar, role }], invites: [{ role, created }] }`. Invite gives `{ url }`, works once and for 7 days. The join page asks first: a plain form that posts to the same address |
 | `GET /api/stream` | server-sent events: `job` with the changed job, `me` when money changes |
-| `GET /api/score` | public, no sign-in: the scoreboard from `bench/results` |
+| `GET /api/score` | public, no sign-in: the scoreboard, `bench/results/score.json` as it is (`{ runs: [] }` until there is one) |
 | `POST /hooks/github`, `POST /hooks/stripe` | signed webhooks |
 | `GET /health` | |
 

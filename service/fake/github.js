@@ -62,7 +62,7 @@ export class FakeGitHub {
     if (web) Object.assign(env, { GIT_COMMITTER_NAME: 'GitHub', GIT_COMMITTER_EMAIL: 'noreply@github.com' })
     if (parent) this.git(r, ['read-tree', parent], undefined, env)
     for (const [path, text] of Object.entries(files)) {
-      if (text === null) this.git(r, ['update-index', '--force-remove', path], undefined, env)
+      if (text === null) this.git(r, ['update-index', '--index-info'], `0 ${'0'.repeat(40)}\t${path}\n`, env)
       else this.git(r, ['update-index', '--add', '--cacheinfo', `100644,${this.git(r, ['hash-object', '-w', '--stdin'], text)},${path}`], undefined, env)
     }
     const c = this.git(r, ['commit-tree', this.git(r, ['write-tree'], undefined, env), ...(parent ? ['-p', parent] : []), '-F', '-'], message, env)
@@ -180,7 +180,7 @@ export class FakeGitHub {
     if (parts) return this.gitHttp(req, res, parts[1], parts[2], url.search.slice(1))
     this.answer(req, url, path).then(out => {
       if (out?.go) { res.writeHead(303, { location: out.go, ...(out.cookie && { 'set-cookie': `pretend_github=${out.cookie}; Path=/; HttpOnly; SameSite=Lax` }) }); return res.end() }
-      const type = out?.text === undefined ? 'application/json' : out.type, b = out?.text === undefined ? (out === null ? '' : JSON.stringify(out)) : out.text
+      const type = out?.mime ?? 'application/json', b = out?.mime ? out.text : out === null ? '' : JSON.stringify(out)
       res.writeHead(out === null ? 204 : out?.status ?? 200, { 'content-type': type }); res.end(b)
     }).catch(e => {
       if (!e.status) console.error('pretend GitHub', e)
@@ -206,10 +206,10 @@ export class FakeGitHub {
     const raw = []; for await (const d of req) raw.push(d)
     const text = Buffer.concat(raw).toString(), form = req.headers['content-type']?.includes('urlencoded') ? new URLSearchParams(text) : null, body = !form && text ? JSON.parse(text) : {}
     const q = url.searchParams, method = req.method, me = this.who((req.headers.cookie ?? '').match(/pretend_github=([\w-]+)/)?.[1])
-    const page = (title, html) => ({ type: 'text/html; charset=utf-8', text: `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>${esc(title)}</title><style>body{font:16px/1.5 system-ui;max-width:52rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;border:1px solid #888;border-radius:6px;cursor:pointer;background:#f6f8fa;color:inherit}pre{background:#f6f8fa;padding:1rem;overflow:auto;font-size:13px}.t{color:#59636e;font-size:14px}</style><p class=t>Pretend GitHub, only on this computer</p><h1>${esc(title)}</h1>${html}` })
+    const page = (title, html) => ({ mime: 'text/html; charset=utf-8', text: `<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><title>${esc(title)}</title><style>body{font:16px/1.5 system-ui;max-width:52rem;margin:3rem auto;padding:0 1rem;color:#1f2328;background:#fff}button{font:inherit;padding:.5rem 1rem;margin:.25rem .25rem .25rem 0;border:1px solid #888;border-radius:6px;cursor:pointer;background:#f6f8fa;color:inherit}pre{background:#f6f8fa;padding:1rem;overflow:auto;font-size:13px}.t{color:#59636e;font-size:14px}</style><p class=t>Pretend GitHub, only on this computer</p><h1>${esc(title)}</h1>${html}` })
 
     // ---- pages a person sees ----
-    if (path.startsWith('/avatar/')) { const n = path.slice(8, -4), hue = createHash('md5').update(n).digest()[0] * 1.4; return { type: 'image/svg+xml', text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="hsl(${hue} 45% 45%)"/><text x="20" y="27" font-family="sans-serif" font-size="19" fill="#fff" text-anchor="middle">${esc(n[0]?.toUpperCase())}</text></svg>` } }
+    if (path.startsWith('/avatar/')) { const n = path.slice(8, -4), hue = createHash('md5').update(n).digest()[0] * 1.4; return { mime: 'image/svg+xml', text: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="hsl(${hue} 45% 45%)"/><text x="20" y="27" font-family="sans-serif" font-size="19" fill="#fff" text-anchor="middle">${esc(n[0]?.toUpperCase())}</text></svg>` } }
     if (path === '/login/oauth/authorize') {
       if (q.get('client_id') !== this.app.clientId || q.get('redirect_uri') !== `${this.site}/auth/github/callback` || q.get('code_challenge_method') !== 'S256') throw new No(400, 'The redirect_uri is not associated with this application.')
       const u = this.who(q.get('as'))
@@ -318,7 +318,7 @@ export class FakeGitHub {
       if (m[2] === '/check-runs') { can('checks'); return { check_runs: cut(r.checks.get(s) ?? []) } }
       if (m[2] === '/status') { can('statuses'); return { statuses: [] } }
       can('contents')
-      return req.headers.accept?.includes('diff') ? { type: 'text/plain', text: this.git(r, ['show', '--format=', '--first-parent', '-m', s]) + '\n' } : this.commitOut(r, s)
+      return req.headers.accept?.includes('diff') ? { mime: 'text/plain', text: this.git(r, ['show', '--format=', '--first-parent', '-m', s]) + '\n' } : this.commitOut(r, s)
     }
     if (rest === '/actions/runs') { can('actions'); return { workflow_runs: cut(r.runs.filter(x => x.sha === q.get('head_sha')).map(x => this.runOut(x))) } }
     if ((m = rest.match(/^\/actions\/runs\/(\d+)\/(?:attempts\/(\d+)|rerun)$/))) {

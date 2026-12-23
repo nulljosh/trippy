@@ -35,7 +35,8 @@ export function ask({ title, text, yes, bad, go }) {
   box.showModal()
 }
 
-export const head = (title, sub, ...kids) => h('header', 'head', h('div', '', h('h1', { id: 'top', class: 'title', tabindex: '-1' }, title), sub && h('p', 'dim', sub)), kids.length > 0 && h('div', 'head-end', kids))
+// Beside a fix the list is not the subject of the page, so its title steps back.
+export const head = (title, sub, ...kids) => h('header', 'head', h('div', '', h(/^\/app\/fix\//.test(ui.path) ? 'h2' : 'h1', { id: 'top', class: 'title', tabindex: '-1' }, title), sub && h('p', 'dim', sub)), kids.length > 0 && h('div', 'head-end', kids))
 export const loading = (rows = 5) => h('div', { class: 'loading', role: 'status' }, h('span', 'sr', 'Loading'), Array.from({ length: rows }, () => h('div', { class: 'bone', 'aria-hidden': 'true' }, h('i'), h('i'))))
 export const failed = (what, wrong, again) => h('div', { class: 'blank', role: 'alert' }, icon('warn'), h('h2', '', `Could not load ${what}`), h('p', 'dim', say(wrong.message)), button('Try again', 'quiet', again))
 export const blank = (name, title, words, ...kids) => h('div', 'blank', icon(name), h('h2', '', title), words && h('p', 'dim', words), kids)

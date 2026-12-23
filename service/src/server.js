@@ -70,7 +70,8 @@ export function createService(ctx) {
 
   async function handle(req, res) {
     for (const [k, v] of Object.entries(HEAD)) res.setHeader(k, v)
-    const url = new URL(req.url, 'http://x'), path = url.pathname, method = req.method === 'HEAD' ? 'GET' : req.method
+    if (!req.url.startsWith('/') || !URL.canParse('http://x' + req.url)) throw new Plain(400, 'That is not an address here.')
+    const url = new URL('http://x' + req.url), path = url.pathname, method = req.method === 'HEAD' ? 'GET' : req.method
     const q = { query: url.searchParams, cookies: Object.fromEntries((req.headers.cookie ?? '').split(/;\s*/).map(c => [c.slice(0, c.indexOf('=')), c.slice(c.indexOf('=') + 1)])), body: {} }
     const reply = out => {
       const { cookies, ...rest } = out, more = cookies ? { 'set-cookie': cookies } : {}
@@ -161,8 +162,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   try {
     const ctx = createContext(), service = createService(ctx), server = await listen(service.listener, ctx.config.port, ctx.config.host)
     service.startClock()
+    for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { service.close(); server.close(() => process.exit(0)); server.closeAllConnections(); })
     log(`Trippy is at ${ctx.config.publicUrl} (listening on ${ctx.config.host}:${ctx.config.port})`)
     if (!ctx.stripe) log('No Stripe key, so cards and bills are off')
-    for (const s of ['SIGTERM', 'SIGINT']) process.once(s, () => { service.close(); server.close(() => process.exit(0)); server.closeAllConnections(); })
   } catch (e) { console.error(clean(e.message)); process.exit(1) }
 }

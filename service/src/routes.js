@@ -1,5 +1,5 @@
 // What the web app can ask for. Every row is looked up through the person's team and through what GitHub says that person can push to.
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clean, log, Plain, random, same, seal, sha256, unseal } from './config.js'
 import { newId } from './db.js'
@@ -12,7 +12,7 @@ const JOBS = `select j.*, p.repo, i.number, i.title, i.url issue_url, c.cents c_
   from jobs j join projects p on p.id = j.project join issues i on i.id = j.issue left join charges c on c.job = j.id where j.team = ? and ${SEEN}`
 const parse = t => t ? JSON.parse(t) : null
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
-export const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/site.css"><main class="plain"><h1>${esc(title)}</h1>${body}</main></html>`
+export const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/app.css"><body class="gated"><main id="main"><div class="gate"><img src="/icon.svg" alt="" width="56" height="56"><h1 class="title">${esc(title)}</h1>${body}</div></main></html>`
 
 export function createRoutes(ctx) {
   const { db, config, github, hooks } = ctx, iso = (ms = 0) => new Date(+ctx.now() + ms).toISOString()
@@ -189,12 +189,8 @@ export function createRoutes(ctx) {
     res.on('close', () => { clearInterval(alive); listeners.delete(l); if (!listeners.size) { clearInterval(poll); poll = null } })
   }
 
-  function score() {
-    if (!existsSync(config.scoreDir)) return { results: [] }
-    const read = f => { try { return JSON.parse(readFileSync(join(config.scoreDir, f), 'utf8')) } catch { return null } }
-    const files = readdirSync(config.scoreDir).filter(f => f.endsWith('.json')).sort()
-    return files.includes('score.json') ? read('score.json') ?? { results: [] } : { results: files.map(read).filter(Boolean) }
-  }
+  /** The bench writes one file that is ready to show. Until it has, there is honestly nothing. */
+  const score = () => { const f = join(config.scoreDir, 'score.json'); return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : { runs: [] } }
 
   const safeNext = n => typeof n === 'string' && /^\/(app|join)(\/[\w/-]*)?(\?[\w=&%-]*)?$/.test(n) ? n : '/app'
   const text = (v, most, what) => { if (typeof v !== 'string' || v.length > most) throw new Plain(400, `${what} is too long.`); return v.trim() }
@@ -239,7 +235,7 @@ export function createRoutes(ctx) {
     ['GET', '/join/:id', (q, s, id) => {
       const i = invite(id)
       if (!s) return { go: `/auth/github?next=/join/${id}` }
-      return { html: page(`Join ${i.name}`, `<p>You are signed in as ${esc(s.user.login)}. You will see the projects of this team that you can push to on GitHub.</p><form method="post"><input type="hidden" name="csrf" value="${esc(s.csrf)}"><button>Join</button></form><p><a href="/app">Not now</a></p>`) }
+      return { html: page(`Join the team ${i.name}`, `<p>You are signed in as ${esc(s.user.login)}. You will see the projects of this team that you can push to on GitHub.</p><form method="post"><input type="hidden" name="csrf" value="${esc(s.csrf)}"><button class="btn go">Join</button></form><p><a href="/app">Not now</a></p>`) }
     }, { maybe: true, slow: true }],
     ['POST', '/join/:id', async (q, s, id) => {
       const form = new URLSearchParams(q.raw.toString())

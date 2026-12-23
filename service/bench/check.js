@@ -2,7 +2,7 @@
 // `node bench/check.js [id...]` writes the lists every answer is judged by to BENCH_DATA/checks.
 import fs from 'node:fs'
 import path from 'node:path'
-import { args, readTasks, heldDir, checkFile, writeJson, runTests, lists, pool, passing } from './lib.js'
+import { DATA, args, readTasks, heldDir, checkFile, writeJson, runTests, lists, pool, passing } from './lib.js'
 import { prepare } from './fetch.js'
 
 export async function check(t, { times = 3, url } = {}) {
@@ -23,6 +23,7 @@ export async function check(t, { times = 3, url } = {}) {
     log: { before: before.log, without: without[0].log, withFix: withFix[0].log }
   }
   writeJson(checkFile(t), out)
+  writeJson(path.join(DATA, 'raw', `${t.id}.json`), all.map(r => ({ state: r.state, seconds: r.seconds, tests: Object.fromEntries(Object.entries(r.tests).map(([k, v]) => [k, v.s])) })))
   return out
 }
 

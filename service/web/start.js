@@ -2,8 +2,8 @@
 import { h, icon } from './dom.js'
 import { store, call, refresh } from './api.js'
 import { ui, act, send, head, loading, blank } from './ui.js'
-import { issueRows } from './work.js'
-import { TERMS, say } from './parts.js'
+import { issueRows, STRANGERS } from './work.js'
+import { TERMS, say, button } from './parts.js'
 import { piles, isOwner, money, plural, cents, blocked } from './words.js'
 import { projectSwitch } from './projects.js'
 
@@ -29,14 +29,15 @@ export function limitForm(words, after) {
 export function start() {
   const { me, projects, issues } = store, own = isOwner(me)
   if (!me || !store.jobs) return loading(3)
-  const picked = me.installed && projects?.some(p => p.on), limited = me.limit >= me.price
-  const step = !picked ? 1 : !limited ? 2 : 3, p = piles(issues ?? [], []), easy = [...p.waiting, ...p.strangers].slice(0, 6), stop = blocked(me)
+  if (me.installed && projects && !projects.some(p => p.on)) ui.picking = true   // stay until they say so, or the second switch could not be reached
+  const picked = me.installed && projects?.some(p => p.on) && !ui.picking, some = projects?.some(p => p.on), limited = me.limit >= me.price
+  const step = !picked ? 1 : !limited ? 2 : 3, p = piles(issues ?? [], []), ours = p.waiting.length > 0, easy = (ours ? p.waiting : p.strangers).slice(0, 6), stop = blocked(me)
   const part = (n, title, done, ...kids) => h('li', { key: 'step' + n, class: n < step ? 'past' : n === step ? 'now' : 'next', 'aria-current': n === step ? 'step' : null },
     h('span', { class: 'dot', 'aria-hidden': 'true' }, n < step ? icon('check') : n), h('div', '', h('h2', '', title, n < step && h('span', 'sr', ', done')), n < step ? done && h('p', 'dim', done) : n === step && kids))
   return h('div', 'page start', head('Your first fix', 'Three short steps.'), h('ol', 'three',
-    part(1, 'Pick your projects', projects && `${plural(projects.filter(x => x.on).length, 'project')} on`,
+    part(1, 'Pick your projects', projects && [`${plural(projects.filter(x => x.on).length, 'project')} on. `, h('a', { href: '/app/projects' }, 'Change')],
       !me.installed ? [h('p', '', 'GitHub asks which projects Trippy may see. It sees only those.'), h('p', 'dim', TERMS.code), h('a', { class: 'btn go', href: '/install' }, 'Pick projects on GitHub')]
-        : !projects ? loading(2) : projects.length ? [h('p', '', 'Turn on the ones Trippy may fix.'), h('div', 'switches', projects.map(projectSwitch))] : [h('p', '', 'No projects yet.'), h('a', { class: 'btn go', href: '/install' }, 'Pick projects on GitHub')]),
-    part(2, 'Set a monthly limit', me.limit > 0 && money(me.limit), own ? [h('p', '', `A fix is ${money(me.price)} once you merge it, and nothing if you do not. ${TERMS.price}`), limitForm('Set limit')] : h('p', '', 'An owner of the team sets the limit. Ask one, then come back.')),
-    part(3, 'Pick an issue', '', !issues ? loading(3) : stop ? h('p', '', say(stop.why)) : easy.length ? [h('p', '', 'A small, clear one is best for the first time.'), issueRows(easy, true)] : blank('issue', 'No open issues', 'Write one on GitHub. It shows up here.'))))
+        : !projects ? loading(2) : projects.length ? [h('p', '', 'Turn on the ones Trippy may fix.'), h('div', 'switches', projects.map(projectSwitch)), button('Next', some ? 'go' : 'quiet', () => { ui.picking = false; ui.redraw() }, { disabled: !some })] : [h('p', '', 'No projects yet.'), h('a', { class: 'btn go', href: '/install' }, 'Pick projects on GitHub')]),
+    part(2, 'Set a monthly limit', me.limit > 0 && [`${money(me.limit)}. `, h('a', { href: '/app/money' }, 'Change')], own ? [h('p', '', `A fix is ${money(me.price)} once you merge it, and nothing if you do not. ${TERMS.price}`), limitForm('Set limit')] : h('p', '', 'An owner of the team sets the limit. Ask one, then come back.')),
+    part(3, 'Pick an issue', '', !issues ? loading(3) : stop ? h('p', '', say(stop.why)) : easy.length ? [h('p', '', ours ? 'A small, clear one is best for the first time.' : STRANGERS), issueRows(easy, true)] : blank('issue', 'No open issues', 'Write one on GitHub. It shows up here.'))))
 }

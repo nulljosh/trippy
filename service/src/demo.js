@@ -175,10 +175,10 @@ export async function startDemo({ port = 0, dir = mkdtempSync(join(tmpdir(), 'tr
   const sam = github.user('sam', 'Sam Okafor'), harbour = github.user('harbour', 'Harbour Office', 'Organization')
   for (const n of ['maya', 'tomasz', 'ines']) github.user(n).hidden = true
   const ci = r => async sha => { await new Promise(x => setTimeout(x, ciMs)); const d = github.export(r, sha); try { return (await tests(d)).ok ? 'success' : 'failure' } finally { rmSync(d, { recursive: true, force: true }) } }
-  const tides = github.repo('harbour/tide-table', { files: FILES, people: { owner: 'maya', sam: 'admin', maya: 'admin', tomasz: 'push', ines: 'push', ...people } }), notes = github.repo('sam/notes', { files: { 'README.md': '# Notes\n' }, people: { sam: 'admin' }, private: true })
+  const tides = github.repo('harbour/tide-table', { files: FILES, people: { owner: 'maya', sam: 'admin', maya: 'admin', tomasz: 'push', ines: 'push', ...people } }), notes = github.repo('harbour/notes', { files: { 'README.md': '# Notes\n' }, people: { sam: 'admin' }, private: true })
   tides.ci = ci(tides)
   for (const i of ISSUES) github.issue(tides, i)
-  const hand = worker && createWorker(ctx, { engine: engine ?? scripted(pace), poll: 300 }).start()
+  const hand = worker ? createWorker(ctx, { engine: engine ?? scripted(pace), poll: 300 }).start() : null
   return { site, dir, config, ctx, service, server, github, stripe, worker: hand, repos: { tides, notes }, users: { sam, harbour }, async close() { await hand?.stop(); service.close(); server.closeAllConnections(); await new Promise(r => server.close(r)); ctx.db.close(); rmSync(dir, { recursive: true, force: true }) } }
 }
 

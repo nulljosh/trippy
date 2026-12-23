@@ -22,7 +22,7 @@ export function take(ctx, me) {
     const now = ctx.now(), iso = now.toISOString(), seen = new Map(), tooOld = []
     const rows = db.all(`select j.* from jobs j join projects p on p.id = j.project where (j.state = 'queued' or (j.state = 'working' and j.lease < ?)) and p.gone is null
       and (select count(*) from jobs k where k.project = j.project and k.id <> j.id and k.state = 'working' and k.lease >= ?) < ?
-      order by (select count(*) from jobs w where w.team = j.team and w.state = 'working' and w.lease >= ?), j.created`, iso, iso, config.jobsPerProject, iso)
+      order by (select count(*) from jobs w where w.team = j.team and w.state = 'working' and w.lease >= ?), j.created, j.rowid`, iso, iso, config.jobsPerProject, iso)
     for (const j of rows) {
       if (j.tries >= TRIES) { tooOld.push(j); continue }
       const key = j.state === 'working' ? j.id : j.team
@@ -301,10 +301,10 @@ function letter({ config }, issue, j) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  try {
-    const { createContext } = await import('./server.js')
+  // Not awaited here: server.js needs this very file, which is only finished once this line has been passed.
+  import('./server.js').then(({ createContext }) => {
     const w = createWorker(createContext()).start()
-    log('worker', w.id, 'is waiting for jobs')
     for (const s of ['SIGTERM', 'SIGINT']) process.once(s, async () => { await w.stop(); process.exit(0) })
-  } catch (e) { console.error(clean(e.message)); process.exit(1) }
+    log('worker', w.id, 'is waiting for jobs')
+  }).catch(e => { console.error(clean(e.message)); process.exit(1) })
 }

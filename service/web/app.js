@@ -13,6 +13,7 @@ import { team, face, teamPick, signOut } from './team.js'
 const PAGES = [['/app', 'Work', 'issue'], ['/app/projects', 'Projects', 'folder'], ['/app/money', 'Money', 'money'], ['/app/team', 'Team', 'team']]
 const NEEDS = { '/app': ['issues', 'jobs', 'projects'], '/app/projects': ['projects'], '/app/money': ['money', 'jobs'], '/app/team': ['team'] }
 const fixId = () => { const m = /^\/app\/fix\/([^/]+)$/.exec(ui.path); try { return m && decodeURIComponent(m[1]) } catch { return null } }
+const top = () => document.getElementById(fixId() ? 'fix-top' : 'top')
 const page = () => fixId() ? '/app' : PAGES.some(p => p[0] === ui.path) ? ui.path : null
 
 /** Opens a page of the app. With no address it only draws again. */
@@ -23,7 +24,7 @@ export function go(to, back = false) {
   for (const n of NEEDS[page()] ?? []) if (!store[n] || n === 'money' || n === 'team') load(n).catch(() => {})
   if (fixId()) loadJob(fixId()).catch(() => {})
   draw()
-  if (before !== ui.path) { if (!back) { scrollTo(0, 0); document.querySelector('.work-pane')?.scrollTo(0, 0) } document.getElementById('top')?.focus({ preventScroll: true }) }
+  if (before !== ui.path) { if (!back) { scrollTo(0, 0); document.querySelector('.work-pane')?.scrollTo(0, 0) } top()?.focus({ preventScroll: true }) }
 }
 function read() { ui.path = location.pathname.replace(/\/$/, '') || '/app'; if (!fixId()) ui.project = new URLSearchParams(location.search).get('project') }
 
@@ -36,10 +37,12 @@ function side() {
     me && h('div', 'who', me.demo && h('p', 'demo', 'Demo. Nothing here is real.'), teamPick('team-side'), h('div', 'who-me', face(me.user), h('span', '', say(me.user.login)), h('button', { type: 'button', class: 'btn plain small', on: { click: signOut } }, 'Sign out')))]
 }
 
-const signIn = title => h('div', 'gate', h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', { id: 'top', class: 'title', tabindex: '-1' }, title), h('p', 'dim', TERMS.code), h('a', { class: 'btn go', href: '/auth/github' }, 'Connect GitHub'), h('a', { class: 'on', href: '/' }, 'What Trippy does'))
+// After signing in, GitHub sends people back to the page they were on.
+const door = () => `/auth/github?next=${encodeURIComponent(location.pathname)}`
+const signIn = title => h('div', 'gate', h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', { id: 'top', class: 'title', tabindex: '-1' }, title), h('p', 'dim', TERMS.code), h('a', { class: 'btn go', href: door() }, 'Connect GitHub'), h('a', { class: 'on', href: '/' }, 'What Trippy does'))
 
 function body() {
-  if (!store.me) return store.ended ? signIn('Sign in to see your work') : store.wrong.me ? failed('Trippy', store.wrong.me, first) : h('div', 'page', loading(6))
+  if (!store.me) return store.ended ? signIn('Sign in to see your work') : store.wrong.me ? failed('Trippy', store.wrong.me, () => first().then(listenIn)) : h('div', 'page', loading(6))
   switch (page()) {
     case '/app': return starting() && !fixId() ? start() : work(fixId())
     case '/app/projects': return projects()
@@ -49,7 +52,7 @@ function body() {
   }
 }
 function strip() {
-  if (store.ended && store.me) return h('div', 'strip', h('span', '', 'You are signed out. What you see may be old.'), h('a', { href: '/auth/github' }, 'Sign in'))
+  if (store.ended && store.me) return h('div', 'strip', h('span', '', 'You are signed out. What you see may be old.'), h('a', { href: door() }, 'Sign in'))
   if (store.offline) return h('div', 'strip', h('span', '', store.at ? `No connection. This is how it was at ${new Date(store.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.` : 'No connection.'), h('button', { type: 'button', on: { click: () => catchUp() } }, 'Try again'))
 }
 
@@ -86,9 +89,11 @@ addEventListener('popstate', () => go(location.pathname + location.search, true)
 setInterval(() => { for (const el of document.querySelectorAll('[data-since]')) el.textContent = clock((Date.now() - Date.parse(el.dataset.since)) / 1000) }, 1000)
 setInterval(() => { if (store.me && !store.ended && document.visibilityState === 'visible') refresh('issues') }, 60000)
 
-first().then(() => {
-  if (!store.me) return
-  let fresh = true
+// Skipping the menu on the page of a fix also skips the list beside it.
+document.querySelector('.skip').addEventListener('click', e => { if (fixId() && top()) { e.preventDefault(); top().focus() } })
+
+let live = false
+const listenIn = () => { if (live || !store.me) return; live = true
   stream({
     job(job) {
       const old = store.jobs?.find(j => j.id === job.id); put(job)
@@ -97,6 +102,11 @@ first().then(() => {
       tell()
     },
     me() { refresh('me', ...(page() === '/app/money' ? ['money'] : [])) },
-    poll() { if (fresh) { fresh = false; return } catchUp() }   // the first page was read a moment ago
+    open: catchUp, poll: catchUp
   })
+}
+first().then(() => {
+  // GitHub brings a new team back to Projects. Until its first fix, the three steps are the better place.
+  if (starting() && ui.path === '/app/projects') { history.replaceState(null, '', '/app'); read(); draw() }
+  listenIn()
 })

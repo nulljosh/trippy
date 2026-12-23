@@ -21,6 +21,7 @@ const invite = role => act('invite', async () => {
 })
 const copy = async () => { try { await navigator.clipboard.writeText(ui.invite); toast('Copied.') } catch { const i = document.getElementById('link'); i.focus(); i.select(); toast('Press copy on your keyboard. The link is selected.', true) } }
 const remove = m => ask({ title: `Remove ${clean(m.login)}?`, text: 'They lose access to this team at once.', yes: 'Remove', bad: true, go: () => act('remove ' + m.login, async () => { await call('/api/team/remove', { login: m.login }); await refresh('team') }, 'Removed.') })
+const leave = m => ask({ title: 'Leave this team?', text: 'You lose access to its projects. An owner can invite you again.', yes: 'Leave', bad: true, go: () => act('leave', async () => { await call('/api/team/remove', { login: m.login }); location.assign('/app') }) })
 export const signOut = () => act('out', async () => { await call('/api/signout', {}); location.assign('/') })
 export const switchTeam = id => act('team', async () => { await call('/api/team/switch', { id }); location.assign('/app') })
 
@@ -33,10 +34,12 @@ export function team() {
   const kind = (value, name, why) => h('label', 'choice', h('input', { type: 'radio', name: 'role', checked: role === value, on: { change: () => { ui.draft.role = value; delete ui.invite; ui.redraw() } } }), h('span', '', h('b', '', name), h('small', '', why)))
   return h('div', 'page', head(say(me.team.name), plural(list.length, 'person', 'people'), h('div', 'phone-only', teamPick('team-page'))),
     h('ul', 'members', list.map(m => h('li', { key: m.login }, face(m), h('div', 'row-main', h('span', 'row-title', say(m.name || m.login)), h('span', 'row-sub', say(m.login), m.login === me.user.login && ', you')), h('span', 'tone quiet', m.role === 'owner' ? 'Owner' : 'Member'),
-      own && m.login !== me.user.login && send('remove ' + m.login, 'Remove', 'quiet small', () => remove(m), { 'aria-label': `Remove ${clean(m.login)}` })))),
+      own && m.login !== me.user.login && send('remove ' + m.login, 'Remove', 'quiet small', () => remove(m), { 'aria-label': `Remove ${clean(m.login)}` }),
+      m.login === me.user.login && list.length > 1 && (m.role !== 'owner' || list.filter(x => x.role === 'owner').length > 1) && send('leave', 'Leave', 'quiet small', () => leave(m))))),
     h('section', { 'aria-labelledby': 't-add' }, h('h2', { id: 't-add' }, 'Add somebody'), own ? [
       h('fieldset', 'choices', h('legend', 'sr', 'What they may do'), kind('member', 'Member', 'Starts, merges and closes fixes.'), kind('owner', 'Owner', 'Also changes the limit, the card and the team.')),
-      ui.invite ? h('div', 'invite', h('label', { for: 'link' }, 'Send them this link. It works once.'), h('div', 'field-row', h('input', { id: 'link', class: 'mono', readonly: true, value: ui.invite, on: { focus: e => e.currentTarget.select() } }), send('copy', 'Copy', 'go', copy))) : send('invite', 'Make a link', 'go', () => invite(role))
+      ui.invite ? h('div', 'invite', h('label', { for: 'link' }, 'Send them this link. It works once.'), h('div', 'field-row', h('input', { id: 'link', class: 'mono', readonly: true, value: ui.invite, on: { focus: e => e.currentTarget.select() } }), send('copy', 'Copy', 'go', copy))) : send('invite', 'Make a link', 'go', () => invite(role)),
+      t.invites?.length > 0 && !ui.invite && h('p', 'dim small-note', `${plural(t.invites.length, 'link')} not used yet. Each one ends after a week.`)
     ] : h('p', 'dim', 'Only an owner of the team can add or remove people.')),
     h('section', 'line out', h('p', 'dim', 'Signed in as ', say(me.user.login)), send('out', 'Sign out', 'quiet', signOut)))
 }

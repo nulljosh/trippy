@@ -121,6 +121,7 @@ export class Box {
       signal?.throwIfAborted()
       b.stop = () => { b.close() }
       signal?.addEventListener('abort', b.stop, { once: true })
+      await b.raw(['mkdir', '-p', REPO])
       return b
     } catch (e) { await b.close(); throw e }
   }
@@ -148,14 +149,16 @@ export class Box {
       const r = await this.raw(['bash', '-c', `cd "$4" || exit 9; [ "$(du -sm /out | cut -f1)" -gt 32 ] && rm -f /out/*; s=$(date +%s%N); timeout -k 3 "$1" bash -c "$2" >"$3" 2>&1 </dev/null; c=$?; e=$(date +%s%N); [ "$5" ] && kill -9 -1 2>/dev/null; echo "$c $(( (e-s)/1000000 ))"; cat "$3"`,
         '_', String(seconds), command, file, cwd, this.mode === OFFLINE ? 'clear' : ''], { seconds, env })
       const s = r.out.toString('utf8'), nl = s.indexOf('\n'), [code, ms] = s.slice(0, nl).split(' ').map(Number)
-      if (r.late || nl < 0 || Number.isNaN(code)) throw new Error(`The box stopped answering: ${r.err.trim().slice(-200) || 'out of memory or time'}`)
+      // Plain Docker stops the one greedy process. gVisor is a single process itself, so running out of memory ends the whole box.
+      if (r.late || nl < 0 || Number.isNaN(code)) throw new Error(/EOF|not running|No such container/i.test(r.err) ? `The box was stopped, most likely because "${command.slice(0, 80)}" needed more than ${this.cfg.memory} of memory.` : `The box stopped answering: ${r.err.trim().slice(-200)}`)
       return { code, seconds: ms / 1000, late: code === 124 || (code === 137 && ms >= seconds * 1000), out: clean(s.slice(nl + 1)), file }
     })
   }
-  /** Runs a git command in the box's own copy. */
-  async git(args, opt = {}) {
-    const r = await this.turn(() => this.raw(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=box', '-c', 'user.email=box@localhost', '-C', REPO, ...args], { seconds: 180, ...opt }))
-    if (r.code !== 0 && !opt.any) throw new Error(`git ${args[0]} in the box: ${r.err.trim().slice(-300)}`)
+  /** Runs git in the box's own copy. A list is one command; a string is a small script, because every trip into the box takes time. */
+  async git(what, opt = {}) {
+    const g = ['git', '-c', 'core.hooksPath=/dev/null', '-c', 'user.name=box', '-c', 'user.email=box@localhost', '-C', REPO]
+    const r = await this.turn(() => this.raw(Array.isArray(what) ? [...g, ...what] : ['bash', '-ec', `git() { command ${g.join(' ')} "$@"; }\n${what}`], { seconds: 180, ...opt }))
+    if (r.code !== 0) throw new Error(`git in the box: ${r.err.trim().slice(-300)}`)
     return opt.raw ? r : r.out.toString('utf8')
   }
   /** One of the file tools in box/tools.mjs. */
@@ -191,40 +194,27 @@ export class Box {
     const names = (await git(dir, ['rev-list', '--objects', tree], { max: 1 << 28 })).toString().split('\n').map(l => l.slice(0, 40)).join('\n')
     const pack = await git(dir, ['pack-objects', '--stdout', '-q'], { input: names, max: 2 ** 31 })
     this.loaded = true
-    await this.turn(() => this.raw(['mkdir', '-p', REPO]))
-    await this.git(['init', '-q', '-b', 'main'])
-    await this.git(['index-pack', '--stdin'], { input: pack, seconds: 600 })
-    this.head = (await this.git(['commit-tree', tree, '-m', 'The project before the fix'])).trim()
-    await this.git(['update-ref', 'HEAD', this.head])
-    await this.git(['reset', '-q', '--hard'], { seconds: 600 })
-    await this.git(['config', 'core.fileMode', 'true'])
+    this.head = (await this.git(`git init -q -b main; git index-pack --stdin >/dev/null; c=$(git commit-tree ${tree} -m "The project before the fix"); git update-ref HEAD $c; git reset -q --hard; echo $c`, { input: pack, seconds: 900 })).trim()
   }
 
   /** Whatever setup or a test run left behind is not part of the fix: tracked files go back, new ones are ignored from here on. */
   async settle() {
-    await this.git(['checkout', '-q', '-f', 'HEAD', '--', '.'], { any: true })
-    const left = (await this.git(['ls-files', '-o', '--exclude-standard', '--directory', '-z'])).split('\0').filter(Boolean)
-    if (left.length) await this.turn(() => this.raw(['bash', '-c', `cat >> ${REPO}/.git/info/exclude`], { input: left.slice(0, 5000).map(f => '/' + f.replace(/[\\*?[\]!# ]/g, '\\$&')).join('\n') + '\n' }))
+    const left = (await this.git('git checkout -q -f HEAD -- . || true; git ls-files -o --exclude-standard --directory -z')).split('\0').filter(Boolean)
+    if (left.length) await this.git(`cat >> ${REPO}/.git/info/exclude`, { input: left.slice(0, 5000).map(f => '/' + f.replace(/[\\*?[\]!# ]/g, '\\$&')).join('\n') + '\n' })
   }
 
   /** The project as it stands now, as a git tree. */
-  async tree() {
-    await this.git(['add', '-A'])
-    const t = (await this.git(['write-tree'])).trim()
-    await this.git(['reset', '-q'])
-    return t
-  }
+  async tree() { return (await this.git('git add -A; git write-tree; git reset -q')).trim() }
   /** Makes the project's files exactly those of `tree`. Ignored files (installed packages, builds) stay. */
-  async restore(tree) { await this.git(['add', '-A']); await this.git(['read-tree', '--reset', '-u', tree]); await this.git(['reset', '-q']) }
+  async restore(tree) { await this.git(`git add -A; git read-tree --reset -u ${tree}; git reset -q`) }
 
   /** The change from `base` to `tree`, worked out on the host from the git objects alone. Nothing the box says about it is trusted. */
   async patch(dir, base, tree) {
     if (!/^[0-9a-f]{40}$/.test(tree)) throw new Error('The box gave no tree.')
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'trippy-patch-'))
     try {
-      const c = (await this.git(['commit-tree', tree, '-p', this.head, '-m', 'fix'])).trim()
-      const r = await this.git(['pack-objects', '--revs', '--stdout', '-q'], { input: `${c}\n^${this.head}\n`, raw: true, max: 32e6 })
-      if (r.code || !r.full) throw new Error('The change is too big.')
+      const r = await this.git(`git rev-list --objects ${tree} ^${this.head} | cut -c1-40 | git pack-objects --stdout -q`, { raw: true, max: 32e6 })
+      if (!r.full) throw new Error('The change is too big.')
       await git(tmp, ['init', '-q', '--bare', '.'])
       const objects = path.resolve(dir, (await git(dir, ['rev-parse', '--git-path', 'objects'])).toString().trim())
       fs.writeFileSync(path.join(tmp, 'objects/info/alternates'), objects + '\n')

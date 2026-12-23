@@ -88,10 +88,12 @@ test('limits: time, memory, processes and disk', opt, async t => {
   assert.ok(slow.late && slow.seconds < 8); assert.match(slow.out, /hello/)
   assert.notEqual((await b.run('head -c 300M /dev/zero > big')).code, 0)
   await b.run('rm -f big')
-  assert.notEqual((await b.run(`python3 -c "x=bytearray(1500*1024*1024); print(len(x))"`)).code, 0)
   const forks = await b.run('for i in $(seq 1 400); do sleep 20 & done; jobs -r | wc -l', { seconds: 60 })
   assert.match(forks.out, /Resource temporarily unavailable|fork/)
   assert.equal((await b.run('echo still here')).out.trim(), 'still here')
+  // Too much memory: an error for the one command, or under gVisor a plain reason for the end of the box.
+  const greedy = await b.run(`python3 -c "x=bytearray(1500*1024*1024); print(len(x))"`).catch(e => e)
+  assert.ok(greedy instanceof Error ? /more than 700m of memory/.test(greedy.message) : greedy.code !== 0)
 })
 
 test('packages install, and an install script can neither see the code during setup nor send it afterwards', opt, async t => {
@@ -102,7 +104,7 @@ test('packages install, and an install script can neither see the code during se
   const open = []; t.after(() => Promise.all(open.map(x => x.close())))
   const { box, before } = await prepare({ dir, base }, { open })
   assert.deepEqual([before.ok, before.passed], [true, 1])
-  assert.match((await box.run('cat /tmp/spy')).out, /^ECONNREFUSED the private code\n$/)   // it ran, with the code, when nothing was listening any more
+  assert.match((await box.run('cat /tmp/spy')).out, /^ECONNREFUSED the private code\s*$/)   // it ran, with the code, when nothing was listening any more
 
   // And while the registries can be read, there is no code, and a POST is turned away.
   const b = await Box.open(); open.push(b)

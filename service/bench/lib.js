@@ -81,7 +81,7 @@ export async function checkout(repoDir, commit, dir, tag) {
     await git(repoDir, ['checkout-index', '-a', '-f', `--prefix=${dir}/`], { env: { GIT_INDEX_FILE: index } })
   } finally { fs.rmSync(index, { force: true }) }
   const date = (await git(repoDir, ['log', '-1', '--format=%cI', commit])).out.trim()
-  const who = { GIT_AUTHOR_NAME: 'bench', GIT_AUTHOR_EMAIL: 'bench@localhost', GIT_COMMITTER_NAME: 'bench', GIT_COMMITTER_EMAIL: 'bench@localhost', GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }
+  const who = { GIT_AUTHOR_NAME: 'project', GIT_AUTHOR_EMAIL: 'project@localhost', GIT_COMMITTER_NAME: 'project', GIT_COMMITTER_EMAIL: 'project@localhost', GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date }
   await git(dir, ['init', '-q', '-b', 'main'])
   await git(dir, ['add', '-A', '-f'])
   await git(dir, ['commit', '-q', '-m', 'Start'], { env: who })
@@ -131,7 +131,7 @@ export const hasImage = async t => (await sh('docker', ['image', 'inspect', imag
 
 // Runs the whole suite in a fresh box with no network: the parent, then `diff`, then the held-back tests.
 // Test files in the diff are left out: an answer cannot change what it is judged by, and a Go test with the same name would not compile.
-export async function runTests(t, { diff = '', held = true, seconds = 420 } = {}) {
+export async function runTests(t, { diff = '', held = true, seconds = Number(process.env.BENCH_TEST_SECONDS || 900) } = {}) {
   const box = boxName()
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'bench-out-'))
   const start = Date.now()
@@ -224,7 +224,10 @@ export function lists({ before, without, withFix }) {
   const good = withFix.map(passing).reduce((a, b) => new Set([...a].filter(x => b.has(x))))
   const ever = new Set(without.flatMap(r => [...passing(r)]))
   const must = [...good].filter(x => !ever.has(x)).sort()
-  const keep = [...passing(before)].filter(x => good.has(x) && !must.includes(x)).sort()
+  // New tests that already pass count too: they often say what must stay as it is.
+  const always = without.map(passing).reduce((a, b) => new Set([...a].filter(x => b.has(x))))
+  const old = passing(before), needed = new Set(must)
+  const keep = [...good].filter(x => !needed.has(x) && (old.has(x) || always.has(x))).sort()
   return { must, keep }
 }
 

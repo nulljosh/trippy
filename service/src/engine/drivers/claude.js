@@ -17,7 +17,7 @@ export async function open({ system, tools, call, model, effort, ledger, step, s
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trippy-claude-')), sock = path.join(dir, 's')
   fs.mkdirSync(path.join(dir, 'empty'))
   const p = price(model), maxOut = Math.round(Math.min(64000, Math.max(8000, ledger.maxUsd * 0.15 / p[1] * 1e6)))
-  let proc, wait = null, stop = null, reported = 0, seen = 0, noted = 0, started = 0, current = model, err = ''
+  let proc, wait = null, stop = null, reported = 0, seen = 0, noted = 0, started = 0, current = model, written, err = ''
   const fail = e => { stop ??= e; wait?.no(e); wait = null; proc?.kill('SIGKILL') }
   // Claude Code only looks at its own limit after a call. It cannot make the next one until its tools answer, so the check is here.
   const fits = () => ledger.left >= (seen * p[2] + 8000 * p[0] * 1.25 + maxOut * p[1]) / 1e6
@@ -60,9 +60,9 @@ export async function open({ system, tools, call, model, effort, ledger, step, s
   readline.createInterface({ input: proc.stdout }).on('line', l => {
     let e; try { e = JSON.parse(l) } catch { return }
     const ev = e.type === 'stream_event' && e.event
-    if (ev?.type === 'message_start') { started = Date.now(); current = ev.message.model }
+    if (ev?.type === 'message_start') { started = Date.now(); current = ev.message.model; written = ev.message.usage?.cache_creation }
     if (ev?.type === 'message_delta' && ev.usage) {
-      const u = ev.usage, had = ledger.usd
+      const u = { cache_creation: written, ...ev.usage }, had = ledger.usd
       ledger.add(step(), current, u, Date.now() - started)
       noted += ledger.usd - had
       seen = (u.input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.output_tokens || 0)

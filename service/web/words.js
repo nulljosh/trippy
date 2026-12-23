@@ -43,13 +43,16 @@ export function took(seconds) {
   const m = Math.round(s / 60)
   return m < 60 ? plural(m, 'minute') : `${plural(Math.floor(m / 60), 'hour')}${m % 60 ? ` ${plural(m % 60, 'minute')}` : ''}`
 }
-export const since = (job, now = Date.now()) => { const t = time(job?.started); return t == null ? null : (now - t) / 1000 }
+/** When work on it began: its own time, or that of the first thing it did after waiting in line. */
+export const began = job => job?.started ?? job?.events?.find(e => e.kind !== 'queued')?.created ?? null
+export const since = (job, now = Date.now()) => { const t = time(began(job)); return t == null ? null : (now - t) / 1000 }
 
 export const shortRepo = repo => clean(repo).split('/').pop()
 export const issueUrl = (repo, number) => /^[\w.-]+\/[\w.-]+$/.test(repo ?? '') && Number.isInteger(number) ? `https://github.com/${repo}/issues/${number}` : null
 
 export const STEPS = [['setup', 'Set up', 'Getting the code and its packages'], ['write', 'Write the fix', 'Writing the fix'], ['test', 'Run the tests', 'Running the tests'], ['review', 'Last read', 'A second reader is checking it']]
-export const stepAt = step => STEPS.findIndex(s => s[0] === step)
+/** 0 to 3 for the step it is at. 4 when all are behind it and the pull request is being opened. */
+export const stepAt = step => step === 'push' ? 4 : Math.max(0, STEPS.findIndex(s => s[0] === step))
 
 // state: [words, icon, colour]
 export const STATES = {
@@ -106,7 +109,7 @@ export function blocked(me, ready = 0) {
   const why = me.blocked ? clean(me.blocked) : null, over = fits(me) < 1
   if (!why && !over) return null
   if (over && !why) return { by: 'limit', why: me.limit ? `Your ${money(me.limit)} limit for this month is taken.` : 'Nothing starts until you set a monthly limit.' }
-  const by = /\blimit\b/i.test(why) && over ? 'limit' : /\bcard\b/i.test(why) && !me.card ? 'card' : /\b(merge|close|open|pull request)/i.test(why) && ready ? 'open' : over ? 'limit' : null
+  const by = /\blimit\b/i.test(why) && over ? 'limit' : /\bcard\b/i.test(why) && (!me.card || /\bupdate\b/i.test(why)) ? 'card' : /\b(merge|close|open|pull request)/i.test(why) && ready ? 'open' : over ? 'limit' : null
   return { by, why }
 }
 
