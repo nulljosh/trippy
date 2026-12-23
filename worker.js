@@ -200,6 +200,8 @@ export default {
       url.hostname = 'trippy.jaybulb.com';
       return Response.redirect(url.href, 301);
     }
+    // the web version was briefly its own page; it is part of the front page now
+    if (url.pathname.startsWith('/hosted')) return Response.redirect(url.origin + '/#web', 301);
     if (url.pathname === '/api/run' && req.method === 'POST') {
       if (req.headers.get('x-key') !== env.RUN_KEY) return new Response('nope', { status: 401 });
       return Response.json(await run(env));

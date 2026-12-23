@@ -177,3 +177,13 @@ h1::selection { color: var(--bg); background: var(--t1); }
 .btn { height: 44px; }
 .nav-brand, .nav-links a { display: inline-flex; align-items: center; min-height: 44px; }
 .faq summary { min-height: 44px; align-items: center; }
+
+/* the web version: the same product, one section */
+.cloud { padding-block: var(--sp-9); text-align: center; }
+.cloud h2 { font-size: clamp(36px, 5vw, 64px); line-height: 1.05; }
+.cloud > p { max-width: 520px; margin: var(--sp-4) auto 0; color: var(--sub); }
+.cloud ol { list-style: none; margin: var(--sp-6) 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-5); text-align: left; }
+.cloud li { border-top: 1px solid var(--line); padding-top: var(--sp-4); }
+.cloud li p { color: var(--sub); }
+.fine a { color: inherit; }
+@media (max-width: 760px) { .cloud ol { grid-template-columns: 1fr; } }
