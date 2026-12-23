@@ -1,0 +1,44 @@
+import XCTest
+@testable import TripwireCore
+
+final class MoneyTests: XCTestCase {
+    let head = "SKU\tTitle\tProduct Type Identifier\tUnits\tDeveloper Proceeds\tCurrency of Proceeds\tApple Identifier\tParent Identifier"
+    func report(_ lines: [String]) -> [Sales.Row] { Sales.rows(([head] + lines).joined(separator: "\r\n")) }
+
+    /// Updates and second downloads are not downloads, and what is bought inside an app belongs to it.
+    func testAddsUpAnApp() {
+        let all = report(["app.a\tHarbour\t1F\t10\t0\tUSD\t111\t ", "app.a\tHarbour\t7F\t50\t0\tUSD\t111\t ", "app.a\tHarbour\t3F\t4\t0\tUSD\t111\t ",
+                          "app.a.pro\tHarbour Pro\tIAY\t2\t0.84\tCAD\t222\tapp.a", "app.a.pro\tHarbour Pro\tIAY\t-1\t0.84\tCAD\t222\tapp.a"])
+        let s = Sales.add(all: all, days: [("2026-12-01", report(["app.a\tHarbour\t1\t3\t0.7\tUSD\t111\t "]))])
+        XCTAssertEqual(s.apps.count, 1); let a = s.apps[0]
+        XCTAssertEqual(a.name, "Harbour"); XCTAssertEqual(a.appID, "111"); XCTAssertEqual(a.downloads, 10); XCTAssertEqual(a.lately, 3)
+        XCTAssertEqual(a.income["CAD"]!, 0.84, accuracy: 0.001); XCTAssertEqual(s.latelyIncome["USD"]!, 2.1, accuracy: 0.001)
+        XCTAssertEqual(s.days, [Sales.Day(date: "2026-12-01", downloads: 3)])
+    }
+
+    /// No day is in two reports, and on the first of January the whole old year is covered.
+    func testPlansReports() {
+        let noon = ISO8601DateFormatter().date(from: "2026-03-03T20:00:00Z")!
+        let p = Sales.plan(noon)
+        XCTAssertEqual(p.years, ["2024", "2025"]); XCTAssertEqual(p.months, ["2026-01", "2026-02"]); XCTAssertEqual(p.thisMonth, ["2026-03-01", "2026-03-02"])
+        XCTAssertEqual(p.last30.count, 30); XCTAssertEqual(p.last30.last, "2026-03-02"); XCTAssertEqual(p.last30.first, "2026-02-01")
+        let new = Sales.plan(ISO8601DateFormatter().date(from: "2027-01-01T20:00:00Z")!)
+        XCTAssertEqual(new.years, ["2024", "2025"]); XCTAssertEqual(new.months.count, 11); XCTAssertEqual(new.thisMonth.count, 31)
+        XCTAssertEqual(Sales.days(in: "2026-02").count, 28)
+    }
+
+    func testMoneyInOneCurrency() {
+        XCTAssertEqual(Cash.total(["CAD": 2, "USD": 3], rates: ["USD": 0.75])!, 6, accuracy: 0.001)
+        XCTAssertNil(Cash.total(["EUR": 1], rates: [:]))
+    }
+
+    func testStripe() {
+        let e = [Stripe.Entry(id: "1", net: 970, currency: "cad", type: "charge", created: 100), Stripe.Entry(id: "2", net: -970, currency: "cad", type: "payout", created: 100),
+                 Stripe.Entry(id: "3", net: -200, currency: "cad", type: "refund", created: 10), Stripe.Entry(id: "4", net: 500, currency: "jpy", type: "charge", created: 100)]
+        XCTAssertEqual(Stripe.income(e)["CAD"]!, 7.7, accuracy: 0.001); XCTAssertEqual(Stripe.income(e)["JPY"], 500); XCTAssertEqual(Stripe.income(e, since: Date(timeIntervalSince1970: 50))["CAD"], 9.7)
+        let year = Stripe.Sub(id: "s", items: .init(data: [.init(price: .init(unit_amount: 2400, currency: "cad", recurring: .init(interval: "year", interval_count: 1)), quantity: 2)], has_more: false))
+        XCTAssertEqual(Stripe.monthly([year])["CAD"]!, 4, accuracy: 0.001)
+        XCTAssertEqual(Stripe.form(["recurring[interval]": "month"]), "recurring%5Binterval%5D=month")
+        XCTAssertEqual(StripePrice(id: "a", product: "p", name: "Pro", cents: 299, currency: "usd", interval: "month", every: 1).words.hasSuffix("a month"), true)
+    }
+}

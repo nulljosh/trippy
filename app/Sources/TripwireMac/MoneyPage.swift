@@ -1,0 +1,204 @@
+import Charts
+import SwiftUI
+import TripwireCore
+
+/// The numbers, read once an hour at most and kept while the app runs.
+@MainActor final class MoneyBook: ObservableObject {
+    static let shared = MoneyBook()
+    @Published var sales: Sales?
+    @Published var stripe: StripeMoney?
+    @Published var rates: [String: Double] = [:]
+    @Published var reading = false
+    @Published var connected = false
+    @Published var noVendor = false
+    @Published var trouble: String?
+    @Published var done: String?
+    private let keys = KeychainStore("stripe")
+    private var at = Date.distantPast, sample = false
+
+    func load(sample: Bool, force: Bool = false) async {
+        self.sample = sample
+        if sample { return fill() }
+        connected = !(keys.read() ?? "").isEmpty
+        guard !reading, force || Date().timeIntervalSince(at) > 3600 else { return }
+        reading = true; trouble = nil
+        defer { reading = false; at = Date() }
+        rates = await Cash.rates()
+        if connected, let k = keys.read() { do { stripe = try await Stripe(k).money() } catch { trouble = error.localizedDescription } }
+        noVendor = SalesReports.vendor() == nil
+        if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v) } catch { trouble = error.localizedDescription } }
+    }
+
+    func connect(_ key: String) async {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !k.isEmpty, !k.hasPrefix("rk_"), !k.hasPrefix("sk_") { trouble = "A Stripe key starts with rk_ or sk_."; return }
+        keys.write(k); connected = !k.isEmpty; stripe = nil
+        await load(sample: false, force: true)
+    }
+
+    func price(_ a: AppMoney, _ usd: String) async {
+        done = nil; trouble = nil
+        if sample { done = "This is a sample, so nothing changed."; return }
+        do { try await SalesReports.setPrice(app: a.appID, usd: usd); done = "\(a.name) is now \(Self.usd(usd)). The store can take a few hours to show it." }
+        catch { trouble = error.localizedDescription }
+    }
+
+    func price(_ p: StripePrice, cents: Int) async {
+        done = nil; trouble = nil
+        if sample { done = "This is a sample, so nothing changed."; return }
+        guard let k = keys.read() else { return }
+        do { try await Stripe(k).change(p, cents: cents); done = "\(p.name) has its new price."; await load(sample: false, force: true) }
+        catch { trouble = error.localizedDescription }
+    }
+
+    static func usd(_ p: String) -> String { p == "0" ? "free" : "US$\(p)" }
+
+    private func fill() {
+        func app(_ name: String, _ all: Int, _ month: Int, _ got: Double, _ lately: Double) -> AppMoney {
+            var a = AppMoney(id: name); a.name = name; a.appID = "1"; a.downloads = all; a.lately = month; a.income = ["CAD": got]; a.latelyIncome = ["CAD": lately]; return a
+        }
+        var s = Sales()
+        s.apps = [app("Harbour", 1840, 212, 312.40, 41.80), app("Ferry", 920, 96, 128.10, 12.55), app("Lantern", 410, 38, 0, 0)]
+        s.days = (0..<30).map { Sales.Day(date: String(format: "%02d", $0 + 1), downloads: 6 + ($0 * 7) % 11 + $0 / 4) }
+        sales = s
+        connected = true
+        stripe = StripeMoney(income: ["CAD": 96], lately: ["CAD": 24], monthly: ["CAD": 17.94], subscribers: 6,
+                             prices: [StripePrice(id: "a", product: "a", name: "Harbour Pro", cents: 299, currency: "cad", interval: "month", every: 1),
+                                      StripePrice(id: "b", product: "b", name: "Ferry unlock", cents: 100, currency: "cad", interval: nil, every: 1)])
+    }
+}
+
+/// What the apps have made and how many people got them, with the prices one press away.
+struct MoneyPage: View {
+    @ObservedObject var book = MoneyBook.shared
+    let sample: Bool
+    var under = false
+    @State private var key = ""
+    @State private var vendor = ""
+    @State private var editing: String?
+    @State private var amount = ""
+    @State private var asked: Change?
+
+    struct Change: Identifiable { let id = UUID(); let title, note: String; let go: () async -> Void }
+    static let prices = ["0", "0.99", "1.99", "2.99", "4.99", "9.99"]
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                HStack(alignment: .firstTextBaseline) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Money").font(.title.weight(.bold))
+                        Text(book.rates.isEmpty ? "What your apps have made, as of yesterday." : "What your apps have made, roughly, in Canadian dollars.").font(.callout).foregroundColor(Look.sub)
+                    }
+                    Spacer(minLength: 16)
+                    if book.reading { ProgressView().controlSize(.small).accessibilityLabel("Reading the reports") }
+                    Button("Refresh") { Task { await book.load(sample: sample, force: true) } }.buttonStyle(QuietButton(height: 28)).disabled(book.reading)
+                }
+                if let t = book.trouble { Text(t).foregroundColor(Look.wait).textSelection(.enabled) }
+                if let d = book.done { Text(d).foregroundColor(Look.live) }
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 4), spacing: 12) {
+                    tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" })
+                    tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" })
+                    tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? "Stripe is not connected")
+                    tile("Every month", book.stripe.map { words($0.monthly) }, book.stripe.map { "\($0.subscribers) subscribers" })
+                }
+                if let s = book.sales, !s.days.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("Downloads, last 30 days").font(.headline)
+                        Chart(s.days) { BarMark(x: .value("Day", $0.date), y: .value("Downloads", $0.downloads)).foregroundStyle(Look.accent).cornerRadius(3) }
+                            .chartXAxis { AxisMarks { v in AxisValueLabel { if let d = v.as(String.self) { Text(d.suffix(2)) } } } }
+                            .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(Look.line.opacity(0.6)); AxisValueLabel().foregroundStyle(Look.sub) } }
+                            .frame(height: 160)
+                    }
+                }
+                if book.noVendor { vendorField }
+                if let s = book.sales { apps(s) } else if book.reading { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
+                web
+            }.padding(24).padding(.top, under ? 20 : 0).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
+        }
+        .foregroundColor(Look.text)
+        .task { await book.load(sample: sample) }
+        .alert(asked?.title ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { c in
+            Button("Change the Price") { Task { await c.go() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.note) }
+    }
+
+    func words(_ m: [String: Double]) -> String { m.isEmpty ? Cash.words(["CAD": 0]) : Cash.words(m, rates: book.rates) }
+
+    func tile(_ name: String, _ value: String?, _ note: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(name).font(.callout).foregroundColor(Look.sub)
+            Text(value ?? "–").font(.system(size: 24, weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
+            Text(note ?? " ").font(.callout).foregroundColor(Look.sub).lineLimit(1)
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityElement(children: .combine)
+    }
+
+    func apps(_ s: Sales) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack { Text("Apps").font(.headline); Spacer(); Group { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing); Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub); Color.clear.frame(width: 90, height: 1) }
+                .padding(.bottom, 8)
+            ForEach(s.apps) { a in
+                Divider()
+                HStack {
+                    Text(a.name).lineLimit(1)
+                    Spacer()
+                    Group { Text(a.lately.formatted()).frame(width: 70, alignment: .trailing); Text(a.downloads.formatted()).frame(width: 80, alignment: .trailing); Text(words(a.income)).frame(width: 110, alignment: .trailing) }.monospacedDigit()
+                    Menu("Price") {
+                        ForEach(Self.prices, id: \.self) { p in
+                            Button(p == "0" ? "Free" : "US$\(p)") {
+                                asked = Change(title: "Make \(a.name) \(MoneyBook.usd(p))?", note: "It starts today, in every country. Apple works the other prices out from the US one.") { await book.price(a, p) }
+                            }
+                        }
+                    }.frame(width: 90).disabled(a.appID.isEmpty)
+                }.frame(minHeight: 32)
+            }
+        }
+    }
+
+    var web: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { Text("Web prices").font(.headline); Spacer(); if book.connected && !sample { Button("Disconnect Stripe") { Task { await book.connect("") } } } }
+            if !book.connected {
+                Text("Paste a restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in this Mac's Keychain and only goes to Stripe.").font(.callout).foregroundColor(Look.sub)
+                HStack { SecureField("rk_live_…", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = key; key = ""; Task { await book.connect(k) } }.buttonStyle(QuietButton(height: 28)).disabled(key.isEmpty) }
+            }
+            ForEach(book.stripe?.prices ?? []) { p in
+                Divider()
+                HStack {
+                    Text(p.name)
+                    Spacer()
+                    if editing == p.id {
+                        TextField("New price", text: $amount).textFieldStyle(.roundedBorder).frame(width: 90).onSubmit { ask(p) }
+                        Button("Set") { ask(p) }.buttonStyle(QuietButton(height: 28)).disabled(cents(p) == nil)
+                        Button("Cancel") { editing = nil }
+                    } else {
+                        Text(p.words).monospacedDigit()
+                        Button("Change") { editing = p.id; amount = "" }.buttonStyle(QuietButton(height: 28)).frame(width: 90)
+                    }
+                }.frame(minHeight: 32)
+            }
+            if book.stripe?.prices.isEmpty == false { Text("A new price is for new buyers. Checkout links and people who already subscribe keep the old one.").font(.callout).foregroundColor(Look.sub) }
+        }
+    }
+
+    var vendorField: some View {
+        HStack {
+            Text("Your vendor number, from Payments and Financial Reports:").font(.callout)
+            TextField("Vendor number", text: $vendor).textFieldStyle(.roundedBorder).frame(width: 140)
+            Button("Save") { UserDefaults.standard.set(vendor, forKey: "vendor"); Task { await book.load(sample: sample, force: true) } }.buttonStyle(QuietButton(height: 28)).disabled(vendor.isEmpty)
+        }
+    }
+
+    func cents(_ p: StripePrice) -> Int? {
+        guard let v = Double(amount.replacingOccurrences(of: ",", with: ".")), v > 0, v < 10_000 else { return nil }
+        let zero = ["jpy", "krw", "vnd", "clp"].contains(p.currency)
+        return Int((v * (zero ? 1 : 100)).rounded())
+    }
+    func ask(_ p: StripePrice) {
+        guard let c = cents(p) else { return }
+        let new = StripePrice(id: p.id, product: p.product, name: p.name, cents: c, currency: p.currency, interval: p.interval, every: p.every)
+        editing = nil
+        asked = Change(title: "Change \(p.name) to \(new.words)?", note: "It was \(p.words). New buyers pay the new price.") { await book.price(p, cents: c) }
+    }
+}

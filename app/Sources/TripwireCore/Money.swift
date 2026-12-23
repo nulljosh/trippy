@@ -1,0 +1,305 @@
+import Foundation
+
+/// What one app has sold, added up from Apple's sales reports. Amounts are what Apple owes you, by currency.
+public struct AppMoney: Identifiable, Equatable, Sendable {
+    public var id: String             // the SKU, which in-app purchases point back to
+    public var name = "", appID = ""  // Apple's number, for changing the price
+    public var downloads = 0, lately = 0
+    public var income: [String: Double] = [:], latelyIncome: [String: Double] = [:]
+    public init(id: String) { self.id = id }
+}
+
+public struct Sales: Equatable, Sendable {
+    public init(apps: [AppMoney] = [], days: [Day] = []) { self.apps = apps; self.days = days }
+    public struct Day: Identifiable, Equatable, Sendable {
+        public let date: String; public let downloads: Int; public var id: String { date }
+        public init(date: String, downloads: Int) { self.date = date; self.downloads = downloads }
+    }
+    public var apps: [AppMoney] = [], days: [Day] = []
+    public var downloads: Int { apps.reduce(0) { $0 + $1.downloads } }
+    public var lately: Int { apps.reduce(0) { $0 + $1.lately } }
+    public var income: [String: Double] { apps.reduce(into: [:]) { $0.merge($1.income, uniquingKeysWith: +) } }
+    public var latelyIncome: [String: Double] { apps.reduce(into: [:]) { $0.merge($1.latelyIncome, uniquingKeysWith: +) } }
+
+    public struct Row: Equatable, Sendable {
+        let sku, parent, title, type, appID, currency: String
+        let units: Int, each: Double
+        var bought: Bool { type.hasPrefix("IA") || type.hasPrefix("FI") }              // inside an app
+        var first: Bool { ["1", "1F", "1T", "F1", "1E", "1EP", "1EU"].contains(type) } // not an update and not a second download
+    }
+
+    /// Apple's report: a line of names, then one line for each thing sold, parted by tabs.
+    public static func rows(_ tsv: String) -> [Row] {
+        let lines = tsv.split(whereSeparator: \.isNewline).map { $0.split(separator: "\t", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) } }
+        guard let head = lines.first else { return [] }
+        let at = ["SKU", "Parent Identifier", "Title", "Product Type Identifier", "Apple Identifier", "Currency of Proceeds", "Units", "Developer Proceeds"].compactMap { head.firstIndex(of: $0) }
+        guard at.count == 8 else { return [] }
+        return lines.dropFirst().compactMap { l in
+            guard l.count > at.max()! else { return nil }
+            return Row(sku: l[at[0]], parent: l[at[1]], title: l[at[2]], type: l[at[3]], appID: l[at[4]], currency: l[at[5]], units: Int(Double(l[at[6]]) ?? 0), each: Double(l[at[7]]) ?? 0)
+        }
+    }
+
+    /// `all` is every report that adds up to everything, `days` the last thirty one by one.
+    public static func add(all: [Row], days: [(String, [Row])]) -> Sales {
+        var apps: [String: AppMoney] = [:]
+        func put(_ r: Row, lately: Bool) {
+            let key = r.bought && !r.parent.isEmpty ? r.parent : r.sku
+            var a = apps[key] ?? AppMoney(id: key)
+            if !r.bought { a.name = r.title; a.appID = r.appID }
+            let got = Double(r.units) * r.each
+            if lately {
+                if r.first { a.lately += r.units }
+                if got != 0 { a.latelyIncome[r.currency, default: 0] += got }
+            } else {
+                if r.first { a.downloads += r.units }
+                if got != 0 { a.income[r.currency, default: 0] += got }
+            }
+            apps[key] = a
+        }
+        all.forEach { put($0, lately: false) }
+        days.forEach { $0.1.forEach { put($0, lately: true) } }
+        for (k, a) in apps where a.name.isEmpty { apps[k]?.name = k }
+        return Sales(apps: apps.values.sorted { ($0.lately, $0.downloads, $1.name) > ($1.lately, $1.downloads, $0.name) },
+                     days: days.map { d in Day(date: d.0, downloads: d.1.filter(\.first).reduce(0) { $0 + $1.units }) })
+    }
+
+    /// Which reports make up everything without counting a day twice, and which days are the last thirty. Apple's days are Californian.
+    public static func plan(_ now: Date = Date()) -> (years: [String], months: [String], thisMonth: [String], last30: [String]) {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        func day(_ d: Date) -> String { let c = cal.dateComponents([.year, .month, .day], from: d); return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!) }
+        let last = cal.date(byAdding: .day, value: -1, to: now)!
+        let c = cal.dateComponents([.year, .month, .day], from: last)
+        return (years: [c.year! - 2, c.year! - 1].map(String.init),
+                months: (1..<c.month!).map { String(format: "%04d-%02d", c.year!, $0) },
+                thisMonth: (1...c.day!).map { String(format: "%04d-%02d-%02d", c.year!, c.month!, $0) },
+                last30: (0..<30).reversed().map { day(cal.date(byAdding: .day, value: -$0, to: last)!) })
+    }
+
+    /// One month day by day, for a month Apple has not put together yet.
+    public static func days(in month: String) -> [String] {
+        let p = month.split(separator: "-").compactMap { Int($0) }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
+        guard p.count == 2, let first = cal.date(from: DateComponents(year: p[0], month: p[1])), let r = cal.range(of: .day, in: .month, for: first) else { return [] }
+        return r.map { String(format: "%@-%02d", month, $0) }
+    }
+}
+
+/// Money in words. With rates it is one number in Canadian dollars, without them each currency by itself.
+public enum Cash {
+    public static func total(_ m: [String: Double], rates: [String: Double]) -> Double? {
+        var sum = 0.0
+        for (c, v) in m where v != 0 { guard let r = c == "CAD" ? 1 : rates[c], r > 0 else { return nil }; sum += v / r }
+        return sum
+    }
+    public static func words(_ m: [String: Double], rates: [String: Double] = [:]) -> String {
+        if let t = total(m, rates: rates) { return t.formatted(.currency(code: "CAD")) }
+        return m.filter { abs($0.value) >= 0.005 }.sorted { $0.value > $1.value }.map { $0.value.formatted(.currency(code: $0.key)) }.joined(separator: " + ")
+    }
+    /// How much of each currency one Canadian dollar buys. The address carries nothing about you.
+    public static func rates() async -> [String: Double] {
+        struct Doc: Decodable { let rates: [String: Double] }
+        guard let (d, _) = try? await URLSession.shared.data(from: URL(string: "https://open.er-api.com/v6/latest/CAD")!) else { return [:] }
+        return (try? JSONDecoder().decode(Doc.self, from: d))?.rates ?? [:]
+    }
+}
+
+#if os(macOS)
+/// Apple's reports through the asc tool. A report never changes once it is there, so each one is fetched once and kept.
+public enum SalesReports {
+    static var folder: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tripwire/sales") }
+
+    /// The number Apple's reports are filed under: typed in, or the one the asc tool is already set up with.
+    public static func vendor(_ typed: String = UserDefaults.standard.string(forKey: "vendor") ?? "",
+                              env: String = (try? String(contentsOfFile: NSHomeDirectory() + "/.config/asc.env", encoding: .utf8)) ?? "") -> String? {
+        let found = env.split(whereSeparator: \.isNewline).first { $0.contains("ASC_VENDOR_NUMBER=") }?.split(separator: "=").last
+        let v = (typed.isEmpty ? String(found ?? "") : typed).filter(\.isNumber)
+        return v.isEmpty ? nil : v
+    }
+
+    /// Nil when Apple has no report for that day, month or year.
+    static func report(_ vendor: String, _ how: String, _ date: String) async throws -> String? {
+        let file = folder.appendingPathComponent("\(how)-\(date).tsv")
+        if let s = try? String(contentsOf: file, encoding: .utf8) { return s }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let packed = file.appendingPathExtension("gz")
+        defer { try? FileManager.default.removeItem(at: packed) }
+        _ = try await Shell.must("asc", ["analytics", "sales", "--vendor", vendor, "--type", "SALES", "--subtype", "SUMMARY",
+                                         "--frequency", how, "--date", date, "--output", packed.path, "--decompress", "--allow-missing"])
+        return try? String(contentsOf: file, encoding: .utf8)
+    }
+
+    /// Several at a time, in the order asked for.
+    static func many(_ vendor: String, _ how: String, _ dates: [String]) async throws -> [(String, String?)] {
+        var out = [String: String?]()
+        try await withThrowingTaskGroup(of: (String, String?).self) { g in
+            var next = dates.makeIterator()
+            func more() { if let d = next.next() { g.addTask { (d, try await report(vendor, how, d)) } } }
+            for _ in 0..<5 { more() }
+            while let r = try await g.next() { out[r.0] = r.1; more() }
+        }
+        return dates.map { ($0, out[$0] ?? nil) }
+    }
+
+    public static func read(vendor: String, now: Date = Date()) async throws -> Sales {
+        let p = Sales.plan(now)
+        var all: [Sales.Row] = []
+        for (_, t) in try await many(vendor, "YEARLY", p.years) { all += Sales.rows(t ?? "") }
+        var short: [String] = []
+        for (m, t) in try await many(vendor, "MONTHLY", p.months) {
+            if let t { all += Sales.rows(t) } else if m == p.months.last { short = Sales.days(in: m) }   // just ended
+        }
+        let daily = Dictionary(uniqueKeysWithValues: try await many(vendor, "DAILY", Array(Set(p.thisMonth + p.last30 + short)).sorted()))
+        for d in p.thisMonth + short { all += Sales.rows(daily[d].flatMap { $0 } ?? "") }
+        return Sales.add(all: all, days: p.last30.map { ($0, Sales.rows(daily[$0].flatMap { $0 } ?? "")) })
+    }
+
+    /// Changes what an app costs, starting today. Apple works out the other countries from the US price.
+    public static func setPrice(app: String, usd: String, now: Date = Date()) async throws {
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        let c = cal.dateComponents([.year, .month, .day], from: now)
+        _ = try await Shell.must("asc", ["pricing", "schedule", "create", "--app", app] + (usd == "0" ? ["--free"] : ["--price", usd])
+                                 + ["--base-territory", "USA", "--start-date", String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)], timeout: 150)
+    }
+}
+#endif
+
+/// One Stripe price: what something costs on the web, once or every month or year.
+public struct StripePrice: Identifiable, Equatable, Sendable {
+    public let id, product, name: String
+    public let cents: Int
+    public let currency: String
+    public let interval: String?
+    public let every: Int
+    public init(id: String, product: String, name: String, cents: Int, currency: String, interval: String?, every: Int) {
+        self.id = id; self.product = product; self.name = name; self.cents = cents; self.currency = currency; self.interval = interval; self.every = every
+    }
+    public var words: String {
+        let v = (Double(cents) / Stripe.parts(currency)).formatted(.currency(code: currency.uppercased()))
+        guard let interval else { return v + " once" }
+        return every == 1 ? "\(v) a \(interval)" : "\(v) every \(every) \(interval)s"
+    }
+}
+
+public struct StripeMoney: Equatable, Sendable {
+    public var income: [String: Double] = [:], lately: [String: Double] = [:], monthly: [String: Double] = [:]
+    public var subscribers = 0
+    public var prices: [StripePrice] = []
+    public init(income: [String: Double] = [:], lately: [String: Double] = [:], monthly: [String: Double] = [:], subscribers: Int = 0, prices: [StripePrice] = []) {
+        self.income = income; self.lately = lately; self.monthly = monthly; self.subscribers = subscribers; self.prices = prices
+    }
+}
+
+protocol StripeItem { var id: String { get } }
+
+/// Stripe's own API with the key you give it. A restricted key is enough.
+public struct Stripe: Sendable {
+    let key: String
+    public init(_ key: String) { self.key = key }
+
+    static func parts(_ currency: String) -> Double {
+        ["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"].contains(currency.lowercased()) ? 1 : 100
+    }
+    static func form(_ f: [String: String]) -> String {
+        let safe = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~")
+        return f.sorted { $0.key < $1.key }.map { "\($0.key.addingPercentEncoding(withAllowedCharacters: safe)!)=\($0.value.addingPercentEncoding(withAllowedCharacters: safe)!)" }.joined(separator: "&")
+    }
+
+    struct Refusal: Decodable { struct E: Decodable { let message: String? }; let error: E }
+
+    func send<T: Decodable>(_ path: String, post: [String: String]? = nil, once: String? = nil) async throws -> T {
+        var r = URLRequest(url: URL(string: "https://api.stripe.com/v1/" + path)!)
+        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        if let post { r.httpMethod = "POST"; r.httpBody = Data(Self.form(post).utf8); r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type") }
+        if let once { r.setValue(once, forHTTPHeaderField: "Idempotency-Key") }
+        let (d, res) = try await URLSession.shared.data(for: r)
+        guard (res as? HTTPURLResponse)?.statusCode == 200 else {
+            throw Trouble("Stripe: " + ((try? JSONDecoder().decode(Refusal.self, from: d))?.error.message ?? "no answer"))
+        }
+        return try JSONDecoder().decode(T.self, from: d)
+    }
+
+    struct Page<Item: Decodable & Sendable>: Decodable { let data: [Item]; let has_more: Bool }
+    /// Every page of a list, up to twenty.
+    func all<T: Decodable & Sendable & StripeItem>(_ path: String) async throws -> [T] {
+        var out: [T] = []
+        for _ in 0..<20 {
+            let p: Page<T> = try await send(path + "&limit=100" + (out.last.map { "&starting_after=\($0.id)" } ?? ""))
+            out += p.data
+            if !p.has_more { break }
+        }
+        return out
+    }
+
+    struct Entry: Decodable, Sendable, StripeItem { let id: String; let net: Int; let currency: String; let type: String; let created: Double }
+    struct Recurring: Decodable, Sendable { let interval: String; let interval_count: Int }
+    struct Sub: Decodable, Sendable, StripeItem {
+        struct Item: Decodable, Sendable { struct P: Decodable, Sendable { let unit_amount: Int?; let currency: String; let recurring: Recurring? }; let price: P; let quantity: Int? }
+        let id: String; let items: Page<Item>
+    }
+    struct Price: Decodable, Sendable, StripeItem {
+        struct Product: Decodable, Sendable { let id: String; let name: String; let active: Bool }
+        let id: String; let unit_amount: Int?; let currency: String; let recurring: Recurring?; let product: Product
+    }
+
+    /// Money moved to your bank is not income, so payouts and transfers are left out.
+    static func income(_ e: [Entry], since: Date = .distantPast) -> [String: Double] {
+        e.reduce(into: [:]) { m, x in
+            guard !x.type.hasPrefix("payout"), !x.type.hasPrefix("transfer"), x.type != "topup", x.created >= since.timeIntervalSince1970 else { return }
+            m[x.currency.uppercased(), default: 0] += Double(x.net) / parts(x.currency)
+        }
+    }
+    /// How many months one payment covers.
+    static func months(_ r: Recurring) -> Double {
+        let n = Double(r.interval_count)
+        switch r.interval {
+        case "day": return n * 12.0 / 365.0
+        case "week": return n * 12.0 / 52.0
+        case "year": return n * 12.0
+        default: return n
+        }
+    }
+    static func monthly(_ subs: [Sub]) -> [String: Double] {
+        var m: [String: Double] = [:]
+        for sub in subs {
+            for i in sub.items.data {
+                guard let r = i.price.recurring, let cents = i.price.unit_amount, r.interval_count > 0 else { continue }
+                let paid: Double = Double(cents * (i.quantity ?? 1)) / parts(i.price.currency)
+                m[i.price.currency.uppercased(), default: 0] += paid / months(r)
+            }
+        }
+        return m
+    }
+
+    /// The prices of products that are still sold, by name.
+    static func shown(_ all: [Price]) -> [StripePrice] {
+        var out: [StripePrice] = []
+        for p in all {
+            guard p.product.active, let cents = p.unit_amount else { continue }
+            out.append(StripePrice(id: p.id, product: p.product.id, name: p.product.name, cents: cents, currency: p.currency, interval: p.recurring?.interval, every: p.recurring?.interval_count ?? 1))
+        }
+        return out.sorted { $0.name == $1.name ? $0.cents < $1.cents : $0.name < $1.name }
+    }
+
+    public func money(now: Date = Date()) async throws -> StripeMoney {
+        let entries: [Entry] = try await all("balance_transactions?")
+        let subs: [Sub] = try await all("subscriptions?status=active")
+        let prices: [Price] = try await all("prices?active=true&expand[]=data.product")
+        var m = StripeMoney()
+        m.income = Self.income(entries)
+        m.lately = Self.income(entries, since: now.addingTimeInterval(-30 * 86_400))
+        m.monthly = Self.monthly(subs)
+        m.subscribers = subs.count
+        m.prices = Self.shown(prices)
+        return m
+    }
+
+    /// Stripe prices cannot be edited, so this makes a new one and makes it the product's own. The old one stays, so links that use it go on working.
+    public func change(_ p: StripePrice, cents: Int) async throws {
+        var f = ["product": p.product, "unit_amount": "\(cents)", "currency": p.currency]
+        if let i = p.interval { f["recurring[interval]"] = i; f["recurring[interval_count]"] = "\(p.every)" }
+        struct Made: Decodable { let id: String }
+        let new: Made = try await send("prices", post: f, once: "trippy-\(p.id)-\(cents)")
+        let _: Made = try await send("products/\(p.product)", post: ["default_price": new.id])
+    }
+}

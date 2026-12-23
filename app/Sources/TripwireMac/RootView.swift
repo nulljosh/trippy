@@ -5,7 +5,7 @@ import TripwireStore
 
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
-    case all, pulls, tests, apps, progress, repo(String)
+    case all, pulls, tests, apps, progress, money, repo(String)
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum Filter: Hashable {
         case .tests: "Tests"
         case .apps: "App Store"
         case .progress: "Progress"
+        case .money: "Money"
         case .repo(let r): String(r.split(separator: "/").last ?? "")
         }
     }
@@ -21,7 +22,7 @@ enum Filter: Hashable {
         switch self {
         case .all: b.issues
         case .pulls: b.issues.filter { b.stage($0) == .pr }
-        case .tests, .apps, .progress: []
+        case .tests, .apps, .progress, .money: []
         case .repo(let r): b.issues(in: r)
         }
     }
@@ -60,7 +61,9 @@ struct RootView: View {
         let sections = sections
         HStack(spacing: 0) {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
-            if filter == .progress {
+            if filter == .money {
+                MoneyPage(sample: board.isSample, under: !shown).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+            } else if filter == .progress {
                 ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0.filter }.equatable()
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
                     .task { while !Task.isCancelled { await board.tally(olderThan: 60); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
@@ -150,6 +153,7 @@ struct Sidebar: View {
                     row(.tests, icon: "checkmark.seal", count: board.projects.filter { $0.pile == .failing }.count, wrong: true)
                     row(.apps, icon: "bag", count: board.turned.count, wrong: true)
                     row(.progress, icon: "chart.xyaxis.line")
+                    row(.money, icon: "dollarsign.circle")
                     let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
                     if !hands.isEmpty {
                         head("Working on now")

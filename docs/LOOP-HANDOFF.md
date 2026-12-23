@@ -2,6 +2,12 @@
 
 Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
 
+## 2.7.0
+- **Money page** (Mac): downloads and App Store proceeds per app from the daily sales reports (`asc`, cached), Stripe income, monthly total and prices with a restricted key kept in the Keychain. Every price change asks first. `Core/Money.swift`, `Mac/MoneyPage.swift`.
+- **Progress page**, one screen: a row per pile with its change since the start of the window, a forecast as a range, and one chart of everything to do against what got finished.
+- Next, asked for: build the app and make its screenshots and listing text from inside Trippy. After that, Money: what Apple and Stripe have actually paid out against what they owe.
+- Faster backlog, from research (not built): wait to bundle more fixes per pull request on Mac projects; no fixing run for a hold only a person can clear; drop just the broken fix from a failed bundle; strip log timestamps.
+
 ## START HERE (2026-12-22 21:30)
 1. **Processor use** shipped in 2.6.1: the App Store page no longer redraws itself without end, a sweep nobody clicked runs at low priority, and fixes slow down when the Mac is busy, hot or short of memory (`Load.swift`, Settings, Limits). The endless redraw was never reproduced, so watch that page.
 2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed). Apple wants a recording from a real iPhone; only Joshua can make it. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.

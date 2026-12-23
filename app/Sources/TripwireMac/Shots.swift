@@ -16,7 +16,10 @@ import TripwireStore
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/tests-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12", side: false), 1160, 740, dark, "\(folder)/noside-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 1160, 860, dark, "\(folder)/progress-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 1160, 665, dark, "\(folder)/progress-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .money), 1160, 860, dark, "\(folder)/money-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .money), 900, 640, dark, "\(folder)/money-small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 900, 520, dark, "\(folder)/progress-small-\(tag).png")
             shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 560, 860, dark, "\(folder)/progress-week-\(tag).png")
             StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)

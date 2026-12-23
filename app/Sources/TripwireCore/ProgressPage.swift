@@ -8,7 +8,8 @@ extension Tally.Pile {
     var colour: Color { switch self { case .issues: Look.accent; case .pulls: Look.live; case .tests: Look.merged; case .apps: Color(light: 0x9A6700, dark: 0xBB8009) } }
 }
 
-/// What is left, how long it takes, and the same over time. One page as wide as the window, and the charts take whatever height there is.
+/// What is left, what changed since the start of the time shown, and about when it ends. One screen:
+/// a row for each pile, then one chart of everything there was to do against what got done.
 /// It takes plain values, so it is only drawn again when a count changes and not on every step of a fix.
 public struct ProgressPage: View, Equatable {
     public enum Span: String, CaseIterable { case day = "24 hours", week = "8 days" }
@@ -27,101 +28,120 @@ public struct ProgressPage: View, Equatable {
     var since: Date { now.addingTimeInterval(span == .day ? -86_400 : -8 * 86_400) }
     var shown: [Tally] { tallies.filter { $0.at >= since } }
 
+    /// Issues and pull requests together: what there was to do, and how much of it is done, counted from the start of the time shown.
+    struct Point: Identifiable, Equatable { let at: Date, all: Int, done: Int; var id: Date { at }; var left: Int { all - done } }
+    static func burn(_ shown: [Tally]) -> [Point] {
+        guard let first = shown.first else { return [] }
+        return shown.map { t in
+            let done = max(0, t.closed - first.closed + t.merged - first.merged)
+            return Point(at: t.at, all: t.issues + t.pulls + done, done: done)
+        }
+    }
+
     public var body: some View {
-        let shown = shown, late = shown.filter { $0.tests != nil && $0.apps != nil }, outlook = Board.outlook(left)
-        // Kept since Trippy began counting them. Two dots are not a line yet.
-        let more = late.count > 1 && late[late.count - 1].at.timeIntervalSince(late[0].at) > 1800
+        let shown = shown, burn = Self.burn(shown), outlook = Board.outlook(left)
         GeometryReader { window in
+            let wide = window.size.width > 620
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     HStack(alignment: .firstTextBaseline) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(outlook.0).font(.title.weight(.bold))
-                            if !outlook.1.isEmpty { Text(outlook.1).font(.callout).foregroundColor(Look.sub) }
+                            Text([sentence(burn), outlook.1].filter { !$0.isEmpty }.joined(separator: " ")).font(.callout).foregroundColor(Look.sub)
                         }
                         Spacer(minLength: 16)
                         Picker("Show", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
                     }
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: wide(window) ? 4 : 2), spacing: 12) { ForEach(left) { tile($0) } }
-                    if shown.count > 1 {
-                        lines("Open", [.issues, .pulls], shown)
-                        finished
-                        if more { lines("Tests and App Store", [.tests, .apps], late) }
-                    } else {
+                    VStack(spacing: 0) {
+                        ForEach(Array(left.enumerated()), id: \.element.id) { n, l in
+                            if n > 0 { Divider().padding(.leading, 48) }
+                            row(l, shown, wide: wide)
+                        }
+                    }.background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    if burn.count > 1 { chart(burn) } else {
                         HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Counting what was open before").foregroundColor(Look.sub) }
                         Spacer(minLength: 0)
                     }
                 }
                 .padding(24).padding(.top, under ? 20 : 0)
-                .frame(height: max(window.size.height, (wide(window) ? 260 : 380) + (more ? 3 : 2) * 210))
+                .frame(maxWidth: 1100).frame(height: max(window.size.height, wide ? 600 : 720)).frame(maxWidth: .infinity)
             }
         }
     }
-    func wide(_ g: GeometryProxy) -> Bool { g.size.width > 860 }
+
+    /// What got done against what came in, which is what decides whether the list gets shorter.
+    func sentence(_ burn: [Point]) -> String {
+        guard let a = burn.first, let b = burn.last, burn.count > 1 else { return "" }
+        let new = max(0, b.all - a.all)
+        return "\(b.done) finished and \(new) new in the last \(span.rawValue)."
+    }
 
     /// One pile. Pressing it opens its page.
-    func tile(_ l: Left) -> some View {
-        Button { open(l.pile) } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: 6) { Image(systemName: l.pile.icon).foregroundColor(l.pile.colour); Text(l.pile.name).foregroundColor(Look.sub) }.font(.callout)
-                Text("\(l.count)").font(.system(size: 28, weight: .bold)).monospacedDigit()
-                Text(l.note).font(.callout).foregroundColor(Look.sub).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+    func row(_ l: Left, _ shown: [Tally], wide: Bool) -> some View {
+        let seen = shown.compactMap { t in t[l.pile].map { Seen(at: t.at, n: $0) } }
+        return Button { open(l.pile) } label: {
+            HStack(spacing: 12) {
+                Image(systemName: l.pile.icon).foregroundColor(l.pile.colour).frame(width: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(l.pile.name)
+                    Text(l.note).font(.callout).foregroundColor(Look.sub).lineLimit(wide ? 1 : 3).multilineTextAlignment(.leading)
+                }
+                Spacer(minLength: 8)
+                if wide, seen.count > 1 { spark(seen) }
+                change(seen.count > 1 ? l.count - seen[0].n : nil)
+                Text("\(l.count)").font(.title2.weight(.bold)).monospacedDigit().frame(minWidth: 48, alignment: .trailing)
             }
-            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
-            .background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+            .padding(.horizontal, 16).padding(.vertical, 8).frame(minHeight: 56).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundColor(Look.text).help("Open \(l.pile.name)")
     }
 
-    /// The name of a chart, and beside it what each colour is and what it says under the pointer, or now.
-    func head(_ title: String, _ keys: [(String, Color, Int)], _ when: String?) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 16) {
-            Text(title).font(.headline)
-            Spacer(minLength: 8)
-            if let when { Text(when).foregroundColor(Look.sub) }
-            ForEach(keys, id: \.0) { name, colour, n in
-                HStack(spacing: 6) { Circle().fill(colour).frame(width: 8, height: 8); Text(name).foregroundColor(Look.sub); Text("\(n)").fontWeight(.semibold) }
-            }
-        }.font(.callout.monospacedDigit()).lineLimit(1)
+    struct Seen: Identifiable { let at: Date, n: Int; var id: Date { at } }
+    func spark(_ seen: [Seen]) -> some View {
+        let low = seen.map(\.n).min() ?? 0, high = seen.map(\.n).max() ?? 1
+        return Chart(seen) { LineMark(x: .value("Time", $0.at), y: .value("Open", $0.n)).foregroundStyle(Look.sub).lineStyle(StrokeStyle(lineWidth: 1.5, lineCap: .round, lineJoin: .round)) }
+            .chartXAxis(.hidden).chartYAxis(.hidden).chartYScale(domain: low...max(high, low + 1)).frame(width: 96, height: 24).accessibilityHidden(true)
     }
 
-    func lines(_ title: String, _ piles: [Tally.Pile], _ all: [Tally]) -> some View {
-        let near = at.flatMap { t in all.min { abs($0.at.timeIntervalSince(t)) < abs($1.at.timeIntervalSince(t)) } }, one = near ?? all.last!
+    /// More or fewer than at the start of the time shown. Fewer is good, and the arrow says it without the colour.
+    func change(_ d: Int?) -> some View {
+        let n = d ?? 0
+        return Text(d == nil ? "" : n == 0 ? "same" : "\(n < 0 ? "\u{2193}" : "\u{2191}") \(abs(n))")
+            .font(.callout.monospacedDigit()).foregroundColor(n == 0 ? Look.sub : n < 0 ? Look.live : Look.wait)
+            .frame(width: 64, alignment: .trailing).accessibilityLabel(d == nil ? "" : n == 0 ? "Same as before" : "\(abs(n)) \(n < 0 ? "fewer" : "more")")
+    }
+
+    /// The top line is everything there was to do, the bottom one what got done. The space between is what is left.
+    func chart(_ burn: [Point]) -> some View {
+        let near = at.flatMap { t in burn.min { abs($0.at.timeIntervalSince(t)) < abs($1.at.timeIntervalSince(t)) } }, one = near ?? burn.last!
         return VStack(alignment: .leading, spacing: 12) {
-            head(title, piles.map { ($0.name, $0.colour, one[$0] ?? 0) }, near.map { moment($0.at) })
+            HStack(alignment: .firstTextBaseline, spacing: 16) {
+                Text("Issues and pull requests").font(.headline)
+                Spacer(minLength: 8)
+                if let near { Text(moment(near.at)).foregroundColor(Look.sub) }
+                key("Total", Look.sub, one.all)
+                key("Finished", Look.live, one.done)
+                key("Left", Look.accent.opacity(0.35), one.left, block: true)
+            }.font(.callout.monospacedDigit()).lineLimit(1)
             Chart {
-                ForEach(piles, id: \.self) { p in
-                    ForEach(all) { t in
-                        LineMark(x: .value("Time", t.at), y: .value("Open", t[p] ?? 0), series: .value("Pile", p.name))
-                            .foregroundStyle(p.colour).lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
-                    }
-                    PointMark(x: .value("Time", one.at), y: .value("Open", one[p] ?? 0)).foregroundStyle(p.colour).symbolSize(64)
+                ForEach(burn) { p in
+                    AreaMark(x: .value("Time", p.at), yStart: .value("Finished", p.done), yEnd: .value("All", p.all)).foregroundStyle(Look.accent.opacity(0.14))
+                }
+                ForEach(burn) { p in
+                    LineMark(x: .value("Time", p.at), y: .value("All", p.all), series: .value("Line", "All")).foregroundStyle(Look.sub).lineStyle(StrokeStyle(lineWidth: 2))
+                }
+                ForEach(burn) { p in
+                    LineMark(x: .value("Time", p.at), y: .value("Finished", p.done), series: .value("Line", "Finished")).foregroundStyle(Look.live).lineStyle(StrokeStyle(lineWidth: 2))
                 }
                 if let near { RuleMark(x: .value("Time", near.at)).foregroundStyle(Look.line).lineStyle(StrokeStyle(lineWidth: 1)) }
             }
-            .chartXScale(domain: since...now).chartYScale(domain: .automatic(includesZero: true)).modifier(Axes(span: span)).modifier(Pointer(at: $at))
-            .frame(maxHeight: .infinity)
+            .chartXScale(domain: burn[0].at...burn[burn.count - 1].at).chartYScale(domain: .automatic(includesZero: true))
+            .modifier(Axes(span: span)).modifier(Pointer(at: $at))
+            .frame(minHeight: 160, maxHeight: .infinity)
         }
     }
 
-    @ViewBuilder var finished: some View {
-        let unit: Calendar.Component = span == .day ? .hour : .day, step = span == .day ? 3600.0 : 86_400
-        let all = Tally.finished(tallies, by: unit, count: span == .day ? 24 : 8, now: now)
-        if !all.isEmpty {
-            let one = at.flatMap { t in all.first { $0.from <= t && t < $0.to } }
-            VStack(alignment: .leading, spacing: 12) {
-                head("Finished", [("Issues closed", Tally.Pile.issues.colour, one?.closed ?? all.map(\.closed).reduce(0, +)), ("Pull requests merged", Tally.Pile.pulls.colour, one?.merged ?? all.map(\.merged).reduce(0, +))], one.map { moment($0.from) })
-                Chart(all) { d in
-                    // Two thin bars side by side, with the page showing between them.
-                    ForEach([(0.12, d.closed, Tally.Pile.issues, "Issues closed"), (0.52, d.merged, .pulls, "Pull requests merged")], id: \.3) { from, n, pile, name in
-                        RectangleMark(xStart: .value("From", d.from.addingTimeInterval(step * from)), xEnd: .value("To", d.from.addingTimeInterval(step * (from + 0.36))), yStart: .value(name, 0), yEnd: .value(name, n))
-                            .foregroundStyle(pile.colour).opacity(one == nil || one == d ? 1 : 0.4).cornerRadius(2)
-                            .accessibilityLabel("\(name), \(moment(d.from))").accessibilityValue("\(n)")
-                    }
-                }
-                .chartXScale(domain: all[0].from...all[all.count - 1].to).modifier(Axes(span: span)).modifier(Pointer(at: $at))
-                .frame(maxHeight: .infinity)
-            }
-        }
+    func key(_ name: String, _ colour: Color, _ n: Int, block: Bool = false) -> some View {
+        HStack(spacing: 6) { RoundedRectangle(cornerRadius: block ? 2 : 4).fill(colour).frame(width: block ? 12 : 8, height: 8); Text(name).foregroundColor(Look.sub); Text("\(n)").fontWeight(.semibold) }
     }
 
     func moment(_ d: Date) -> String { span == .day ? d.formatted(.dateTime.hour().minute()) : d.formatted(.dateTime.weekday(.abbreviated).day().hour()) }

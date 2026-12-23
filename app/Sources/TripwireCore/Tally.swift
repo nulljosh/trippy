@@ -43,17 +43,24 @@ public struct Tally: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
-    /// Days until a pile is gone, new work included: at the pace of the last 24 hours, or of the last six when the day as a whole added more than it finished.
-    /// Nil when it is not getting shorter, or when there are not three hours to go by.
-    public static func days(_ p: Pile, left: Int, _ all: [Tally], now: Date) -> Double? {
-        guard left > 0 else { return 0 }
-        for span in [87_000.0, 22_200] {
+    /// Days until a pile is gone, new work included: the quickest and the slowest, going by the last six hours, the last day and the last eight days.
+    /// Nil when none of those got shorter. One date would promise more than the numbers know.
+    public static func range(_ p: Pile, left: Int, _ all: [Tally], now: Date) -> (Double, Double)? {
+        guard left > 0 else { return (0, 0) }
+        let days: [Double] = [22_200.0, 87_000, 780_000].compactMap { span in
             let seen = all.filter { $0[p] != nil && now.timeIntervalSince($0.at) <= span }
-            guard let a = seen.first, let b = seen.last, b.at.timeIntervalSince(a.at) >= 3 * 3600 else { return nil }
-            let gone = Double(a[p]! - b[p]!) / (b.at.timeIntervalSince(a.at) / 86_400)
-            if gone > 0 { return Double(left) / gone }
+            guard let a = seen.first, let b = seen.last, b.at.timeIntervalSince(a.at) >= 3 * 3600, a[p]! > b[p]! else { return nil }
+            return Double(left) / (Double(a[p]! - b[p]!) / (b.at.timeIntervalSince(a.at) / 86_400))
         }
-        return nil
+        guard let quick = days.min(), let slow = days.max() else { return nil }
+        return (quick, slow)
+    }
+    public static func words(_ quick: Double, _ slow: Double) -> String {
+        let a = words(quick), b = words(slow)
+        if a == b { return a }
+        let x = a.split(separator: " "), y = b.split(separator: " ")   // "about 4 to 9 hours", not the unit twice
+        if x.count == 3, y.count == 3, x[0] == "about", y[0] == "about", y[2].hasPrefix(x[2]) { return "about \(x[1]) to \(y[1]) \(y[2])" }
+        return a + " to " + b.replacingOccurrences(of: "about ", with: "")
     }
     /// Three hours have been counted, so no estimate means that it is not getting shorter.
     static func known(_ p: Pile, _ all: [Tally]) -> Bool {
@@ -70,11 +77,12 @@ public struct Tally: Codable, Equatable, Sendable, Identifiable {
 public struct Left: Equatable, Sendable, Identifiable {
     public let pile: Tally.Pile, count: Int, yours: Int, days: Double?, more: String
     public var counted = true   // false until there are three hours to go by
+    public var slow: Double? = nil   // the far end of the estimate, when `days` is the near one
     public var id: Tally.Pile { pile }
     public var note: String {
         guard count > 0 else { return "Done" }
         var s: [String] = []
-        if count > yours { s.append(days.map { Tally.words($0).capitalizedFirst + (yours > 0 ? " for the rest" : "") } ?? (counted ? "Not getting shorter" : "Estimate after three hours of counting")) }
+        if count > yours { s.append(days.map { Tally.words($0, slow ?? $0).capitalizedFirst + (yours > 0 ? " for the rest" : "") } ?? (counted ? "Not getting shorter" : "Estimate after three hours of counting")) }
         if yours > 0 { s.insert("\(yours) \(yours == 1 ? "waits" : "wait") for you", at: 0) }
         return (s + [more].filter { !$0.isEmpty }).joined(separator: ". ")
     }
@@ -130,7 +138,10 @@ public extension Board {
 
     var left: [Left] {
         let now = tallies.last?.at ?? Date(), stuck = issues.filter { i in let r = record(i); return [.person, .failed].contains(r.stage) || (r.stage == .pr && r.held != nil) }.count
-        func line(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ more: String = "") -> Left { Left(pile: p, count: n, yours: yours, days: Tally.days(p, left: n - yours, tallies, now: now), more: more, counted: Tally.known(p, tallies)) }
+        func line(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ more: String = "") -> Left {
+            let r = Tally.range(p, left: n - yours, tallies, now: now)
+            return Left(pile: p, count: n, yours: yours, days: r?.0, more: more, counted: Tally.known(p, tallies), slow: r?.1)
+        }
         let at = Dictionary(grouping: apps, by: \.stage).mapValues(\.count)
         let store = [(StoreVersion.Stage.rejected, "turned down"), (.draft, "not sent"), (.review, "with Apple")].compactMap { s, w in at[s].map { "\($0) \(w)" } }.joined(separator: ", ")
         return [line(.issues, openIssues, yours: stuck), line(.pulls, tallies.last?.pulls ?? openPulls, openPulls > 0 ? "They fix \(openPulls) issue\(openPulls == 1 ? "" : "s")" : ""), line(.tests, failingTests), line(.apps, openApps, store.capitalizedFirst)]
@@ -141,8 +152,9 @@ public extension Board {
         let open = all.filter { $0.count > $0.yours }
         guard !open.isEmpty else { return all.contains { $0.yours > 0 } ? ("The rest waits for you", "") : ("Everything is done", "") }
         let blind = open.filter { $0.days == nil }
-        guard let most = open.compactMap(\.days).max(), !blind.contains(where: { $0.pile == .issues }) else { return ("Not getting shorter yet", "More came in than was finished") }
+        guard let most = open.compactMap(\.days).max(), !blind.contains(where: { $0.pile == .issues }) else { return ("Not getting shorter yet", "More came in than was finished.") }
         let names = blind.map { [.pulls: "pull requests", .tests: "tests", .apps: "the App Store"][$0.pile] ?? "" }
-        return ("\(Tally.words(most).capitalizedFirst) left", names.isEmpty ? "At today's pace, new work included" : "At today's pace. Not counting \(ListFormatter.localizedString(byJoining: names))")
+        let slowest = open.compactMap { $0.slow ?? $0.days }.max() ?? most
+        return ("\(Tally.words(most, slowest).capitalizedFirst) left", names.isEmpty ? "" : "Not counting \(ListFormatter.localizedString(byJoining: names)).")
     }
 }

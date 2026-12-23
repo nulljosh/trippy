@@ -7,20 +7,32 @@ final class TallyTests: XCTestCase {
     func t(_ hoursAgo: Double, _ issues: Int, closed: Int = 0, merged: Int = 0, tests: Int? = nil) -> Tally { Tally(at: now.addingTimeInterval(-hoursAgo * 3600), issues: issues, pulls: 0, closed: closed, merged: merged, tests: tests) }
 
     func testHowLongItTakes() {
-        XCTAssertEqual(Tally.days(.issues, left: 200, [t(24, 443), t(12, 400), t(0, 343)], now: now)!, 2, accuracy: 0.001)
-        XCTAssertNil(Tally.days(.issues, left: 200, [t(24, 300), t(0, 343)], now: now), "it grew")
-        XCTAssertEqual(Tally.days(.issues, left: 60, [t(24, 30), t(6, 90), t(3, 80), t(0, 60)], now: now)!, 0.5, accuracy: 0.001, "a morning of new ones, and falling since")
-        XCTAssertNil(Tally.days(.issues, left: 200, [t(2, 400), t(0, 343)], now: now), "two hours say nothing")
-        XCTAssertNil(Tally.days(.tests, left: 9, [t(24, 1), t(0, 1)], now: now), "nobody counted these yet")
-        XCTAssertEqual(Tally.days(.issues, left: 0, [], now: now), 0)
-        XCTAssertEqual(Tally.days(.issues, left: 10, [t(100, 900), t(24, 30), t(0, 20)], now: now)!, 1, accuracy: 0.001, "only the last day counts")
+        func one(_ p: Tally.Pile, _ left: Int, _ all: [Tally]) -> Double? { Tally.range(p, left: left, all, now: now)?.0 }
+        XCTAssertEqual(one(.issues, 200, [t(24, 443), t(12, 400), t(0, 343)])!, 2, accuracy: 0.001)
+        XCTAssertNil(one(.issues, 200, [t(24, 300), t(0, 343)]), "it grew")
+        XCTAssertEqual(one(.issues, 60, [t(24, 30), t(6, 90), t(3, 80), t(0, 60)])!, 0.5, accuracy: 0.001, "a morning of new ones, and falling since")
+        XCTAssertNil(one(.issues, 200, [t(2, 400), t(0, 343)]), "two hours say nothing")
+        XCTAssertNil(one(.tests, 9, [t(24, 1), t(0, 1)]), "nobody counted these yet")
+        XCTAssertEqual(one(.issues, 0, []), 0)
+        // Slow over the whole day, quicker this morning: the answer is both.
+        let r = Tally.range(.issues, left: 60, [t(24, 90), t(6, 84), t(3, 72), t(0, 60)], now: now)!
+        XCTAssertEqual(r.0, 0.625, accuracy: 0.001); XCTAssertEqual(r.1, 2, accuracy: 0.001)
+        XCTAssertEqual(Tally.words(r.0, r.1), "about 15 hours to 2 days")
+        XCTAssertEqual(Tally.words(4.0 / 24, 9.0 / 24), "about 4 to 9 hours")
+        XCTAssertEqual(Tally.words(1.0 / 24, 5.0 / 24), "about 1 to 5 hours")
+        XCTAssertNil(Tally.range(.issues, left: 60, [t(24, 30), t(0, 60)], now: now))
+        let burn = ProgressPage.burn([Tally(at: now.addingTimeInterval(-3600), issues: 10, pulls: 2, closed: 5, merged: 1), Tally(at: now, issues: 9, pulls: 3, closed: 8, merged: 2)])
+        XCTAssertEqual(burn.last?.done, 4); XCTAssertEqual(burn.last?.left, 12); XCTAssertEqual(burn.first?.done, 0)
+        let week = Tally.range(.issues, left: 10, [t(100, 900), t(24, 30), t(0, 20)], now: now)!
+        XCTAssertEqual(week.0, 10 / 211.2, accuracy: 0.001, "the eight days were quick")
+        XCTAssertEqual(week.1, 1, accuracy: 0.001, "the last day was slow")
     }
 
     func testTheWordsForIt() {
         XCTAssertEqual([0.01, 0.5, 1.2, 2.1, 20, 100].map(Tally.words), ["under an hour", "about 12 hours", "about 29 hours", "about 2 days", "about 3 weeks", "about 3 months"])
         func l(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ d: Double?) -> Left { Left(pile: p, count: n, yours: yours, days: d, more: "") }
         XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.pulls, 4, 1)]).0, "About 3 days left")
-        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.apps, 4, nil)]).1, "At today's pace. Not counting the App Store")
+        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.apps, 4, nil)]).1, "Not counting the App Store.")
         XCTAssertEqual(Board.outlook([l(.issues, 9, nil), l(.pulls, 4, 1)]).0, "Not getting shorter yet")
         XCTAssertEqual(Board.outlook([l(.issues, 5, yours: 5, 0)]).0, "The rest waits for you")
         XCTAssertEqual(Board.outlook([l(.issues, 0, 0)]).0, "Everything is done")
