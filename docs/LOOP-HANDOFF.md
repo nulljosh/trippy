@@ -2,6 +2,12 @@
 
 Updated 2026-12-22 14:35. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
 
+## 2.4.0
+- **Tests page** (`Green.swift`): lists every repo. **Fix all tests** goes on until nothing is failing (`Board.goGreen`, `round`, `verdict`), also after a restart. It takes red main branches and red pull requests, whoever wrote them, as long as the branch is in the project itself and has no `claude-pr-steward` label.
+- A red main branch stays under Failing while a newer run waits for a machine (`Build.again`). Before, a queued run hid it.
+- Fixes to `.github/workflows` are still for a person (`Fixer.refuse`).
+- `tripwire-cli tests` prints the same page.
+
 ## 2.1.0
 - **Cyllene is in Trippy.** `TripwireStore` is its code in Trippy's look; `AppStore`, `AppleSession` and `StoreBoard` in the core are new. Mac only so far.
 - Reads go through the person's own Apple sign-in, or `asc`. Never pass `ASC_BYPASS_KEYCHAIN`: the key is in the keychain.

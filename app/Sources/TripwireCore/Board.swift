@@ -23,6 +23,19 @@ import SwiftUI
     @Published public internal(set) var builds: [Build] = []   // the tests on each project's main branch
     @Published public internal(set) var readingBuilds = false
     public internal(set) var buildsAt: Date?
+    var buildsRead = false                                          // the last look got an answer
+    @Published public internal(set) var everyRepo: [String] = []    // each project on the account, with or without tests
+    @Published public internal(set) var redPulls: [RedPull] = []    // open pull requests whose tests failed
+    var goingPulls: Set<String> = []                                // the ones whose tests have not finished
+    @Published public internal(set) var pullNotes: [String: String] = [:]   // why Trippy could not correct one
+    /// Fix all was pressed on the Tests page: it goes on until nothing is failing, also after the app was closed.
+    @Published public internal(set) var greening = false { didSet { if file != nil, greening != oldValue { UserDefaults.standard.set(greening, forKey: "greening") } } }
+    @Published public internal(set) var greenNote = ""
+    #if os(macOS)
+    var greenTask: Task<Void, Never>?, greenSweep = false, pullQueue: [RedPull] = [], pullTries: [String: Int] = [:], reruns: [String: Int] = [:]
+    var filed: [String: Date] = [:]   // when a red run was last seen to have an issue, or was started again
+    var told: Set<String> = []        // the red runs that have had their issue
+    #endif
     @Published public internal(set) var apps: [StoreApp] = []   // everything on the App Store account
     @Published public internal(set) var rejections: [String: Rejection] = [:]
     @Published public internal(set) var icons: [String: URL] = [:]
@@ -329,7 +342,7 @@ import SwiftUI
             var failing: String?
             if s.checks == .failed {
                 switch try await github.red(i.repo, sha: sha) {
-                case .waiting: return
+                case .waiting, .elsewhere: return
                 case .dropped(let runs):
                     guard r.reran ?? 0 < 3 else { return }
                     for run in runs { try? await github.rerun(i.repo, run: run) }
@@ -422,6 +435,7 @@ import SwiftUI
 
     public func start(_ plan: Plan, engine: Engine) {
         guard sweeping == nil, sweep == nil else { return }
+        greenSweep = false
         paused = false; sweeping = plan.repo ?? "every repo"   // said here and not in the task, or a second call in the same moment starts a second sweep
         sweep = Task { await run(plan, engine: engine) }
     }
@@ -444,13 +458,13 @@ import SwiftUI
 
     /// For quitting: everything in hand is let go, and the sweep is remembered so the next launch carries on with it.
     public func pause() async {
-        quitting = true; let all = [sweep].compactMap { $0 } + Array(singles.values)
+        quitting = true; greenTask?.cancel(); let all = [sweep].compactMap { $0 } + Array(singles.values)
         all.forEach { $0.cancel() }
         for t in all { await t.value }
     }
     private var quitting = false
 
-    public func stop() { paused = true; halt() }
+    public func stop() { paused = true; greening = false; greenTask?.cancel(); halt() }
     /// Lets go of everything without it counting as a person pressing Stop.
     func halt() { UserDefaults.standard.removeObject(forKey: Self.unfinished); sweep?.cancel(); singles.values.forEach { $0.cancel() }; if sweeping != nil { progress = "Stopping" } }
 

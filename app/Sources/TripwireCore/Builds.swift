@@ -12,6 +12,7 @@ public struct Build: Identifiable, Hashable, Codable, Sendable {
     public var state: State
     public let at: Date, url: URL
     public var queued = false   // GitHub has not found it a machine yet
+    public var again = false    // red, and a newer run that may turn it green has not finished
     public var id: String { "\(repo)/\(workflow)" }
     public var project: String { repo.split(separator: "/").last.map(String.init) ?? repo }
     /// The watcher files red workflows under the same words, so one failure never gets two issues.
@@ -19,46 +20,50 @@ public struct Build: Identifiable, Hashable, Codable, Sendable {
 
     struct Run: Decodable {
         let id: Int; let name: String?; let workflowId: Int; let runNumber: Int; let status: String; let conclusion: String?
-        let event: String; let createdAt: Date; let htmlUrl: URL
+        let event: String; let createdAt: Date; let htmlUrl: URL; var path: String? = nil
     }
 
     /// `runs` come newest first. A run someone started by hand only counts when it passed: red, it went to whoever pressed the button.
     /// One that was cut short says nothing when an older one has an answer.
+    /// Red stays red until a newer run has passed: a run can wait hours for a Mac, and the project is broken all that time.
+    /// Dependabot's own runs are not the project's tests.
     static func latest(_ repo: String, _ runs: [Run]) -> [Build] {
         var order: [Int] = [], by: [Int: [Run]] = [:]
-        for r in runs where r.event != "workflow_dispatch" || r.conclusion == "success" {
+        for r in runs where (r.event != "workflow_dispatch" || r.conclusion == "success") && r.path?.contains("dependabot") != true {
             if by[r.workflowId] == nil { order.append(r.workflowId) }
             by[r.workflowId, default: []].append(r)
         }
         return order.compactMap { id in
             let all = by[id]!, said = ["success", "failure", "timed_out", "startup_failure"]
             let pick: (Run, State)
-            if all[0].status != "completed" { pick = (all[0], .running) }
-            else if let r = all.first(where: { said.contains($0.conclusion ?? "") }) { pick = (r, r.conclusion == "success" ? .passed : .failed) }
+            let last = all.first { said.contains($0.conclusion ?? "") }, going = all[0].status != "completed"
+            if going, last == nil || last?.conclusion == "success" { pick = (all[0], .running) }
+            else if let r = last { pick = (r, r.conclusion == "success" ? .passed : .failed) }
             else if let r = all.first(where: { $0.conclusion == "cancelled" }) { pick = (r, .stopped) }
             else { return nil }
             let (r, s) = pick
-            return Build(repo: repo, name: r.name ?? "Tests", workflow: id, run: r.id, number: r.runNumber, state: s, at: r.createdAt, url: r.htmlUrl, queued: s == .running && r.status != "in_progress")
+            return Build(repo: repo, name: r.name ?? "Tests", workflow: id, run: r.id, number: r.runNumber, state: s, at: r.createdAt, url: r.htmlUrl, queued: going && all[0].status != "in_progress", again: going && s == .failed)
         }
     }
 }
 
 extension GitHub {
     /// The main branch of every project this account owns. Forks and archived ones are left out.
-    public func builds() async throws -> [Build] {
+    public func builds() async throws -> (repos: [String], builds: [Build]) {
         struct Repo: Decodable, Sendable { let fullName: String; let archived: Bool; let fork: Bool; let defaultBranch: String }
         var repos: [Repo] = []
         for page in 1...10 {
             let part = try await get("/user/repos?affiliation=owner&sort=pushed&per_page=100&page=\(page)", as: [Repo].self)
             repos += part; if part.count < 100 { break }
         }
-        var left = repos.filter { !$0.archived && !$0.fork }[...], out: [Build] = []
+        let mine = repos.filter { !$0.archived && !$0.fork }
+        var left = mine[...], out: [Build] = []
         try await withThrowingTaskGroup(of: [Build].self) { group in
             func next() { if let r = left.popFirst() { group.addTask { try await builds(r.fullName, r.defaultBranch) } } }
             for _ in 0..<6 { next() }
             while let part = try await group.next() { out += part; next() }
         }
-        return out.sorted { $0.at > $1.at }
+        return (mine.map(\.fullName), out.sorted { $0.at > $1.at })
     }
 
     func builds(_ repo: String, _ branch: String) async throws -> [Build] {
@@ -84,8 +89,11 @@ public extension Board {
     func loadBuilds(olderThan age: TimeInterval = 0) async {
         guard let github, let me, !readingBuilds, Date().timeIntervalSince(buildsAt ?? .distantPast) >= age else { return }
         readingBuilds = true; defer { readingBuilds = false }
-        do { let b = try await github.builds(); if self.me?.id == me.id { builds = b; buildsAt = Date() } }
-        catch { trouble = error.localizedDescription; buildsAt = Date() }
+        do {
+            async let a = github.builds(), b = github.redPulls(me.login)
+            let (all, red) = try await (a, b)
+            if self.me?.id == me.id { everyRepo = all.repos; builds = all.builds; redPulls = red.red; goingPulls = red.going; buildsAt = Date(); buildsRead = true }
+        } catch { trouble = error.localizedDescription; buildsAt = Date(); buildsRead = false }
     }
 
     /// The open issue about this failure, whoever filed it.
@@ -110,9 +118,9 @@ public extension Board {
 /// One workflow, with what can be done about it.
 public struct BuildRow: View {
     @ObservedObject var board: Board
-    let b: Build, height: CGFloat, plain: Bool, fix: () -> Void, open: (Issue) -> Void
+    let b: Build, height: CGFloat, fix: () -> Void, open: (Issue) -> Void
     @Environment(\.openURL) private var openURL
-    public init(board: Board, _ b: Build, height: CGFloat = 28, plain: Bool = false, fix: @escaping () -> Void, open: @escaping (Issue) -> Void) { self.board = board; self.b = b; self.height = height; self.plain = plain; self.fix = fix; self.open = open }
+    public init(board: Board, _ b: Build, height: CGFloat = 28, fix: @escaping () -> Void, open: @escaping (Issue) -> Void) { self.board = board; self.b = b; self.height = height; self.fix = fix; self.open = open }
 
     static let icons: [Build.State: String] = [.failed: "xmark.circle.fill", .stopped: "pause.circle", .running: "circle.dotted", .passed: "checkmark.circle.fill"]
     static let tints: [Build.State: Color] = [.failed: Look.bad, .stopped: Look.sub, .running: Look.wait, .passed: Look.live]
@@ -122,18 +130,18 @@ public struct BuildRow: View {
         HStack(spacing: 8) {
             Button { if let i { open(i) } else { openURL(b.url) } } label: {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    if !plain { Image(systemName: b.queued ? "clock" : Self.icons[b.state]!).foregroundColor(Self.tints[b.state]!).font(.callout).frame(width: 18).accessibilityLabel(b.state.words) }   // a plain row sits under a heading that says it
+                    Image(systemName: b.queued && !b.again ? "clock" : Self.icons[b.state]!).foregroundColor(Self.tints[b.state]!).font(.callout).frame(width: 18).accessibilityLabel(b.state.words)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(b.project).lineLimit(1)
-                        Text([b.name, s.map { $0 == .working ? "being fixed" : $0.words.lowercased() } ?? (b.queued ? "waiting for a machine" : ""), s == nil ? b.at.ago : ""].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                        Text([b.name, s.map { $0 == .working ? "being fixed" : $0.words.lowercased() } ?? (b.again ? "running again" : b.queued ? "waiting for a machine" : ""), s == nil ? b.at.ago : ""].filter { !$0.isEmpty }.joined(separator: ", ")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }.buttonStyle(.plain).help(i == nil ? "Open the run on GitHub" : "Open its issue")
             if b.state == .failed || b.state == .stopped {
                 Group {
-                    if !plain { Button { Task { await board.runAgain(b) } } label: { Image(systemName: "arrow.clockwise").frame(width: height, height: height).contentShape(Rectangle()) }
-                        .buttonStyle(.plain).foregroundColor(Look.sub).help("Run it again").accessibilityLabel("Run \(b.project) again") }
+                    Button { Task { await board.runAgain(b) } } label: { Image(systemName: "arrow.clockwise").frame(width: height, height: height).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundColor(Look.sub).help("Run it again").accessibilityLabel("Run \(b.project) again")
                     if b.state == .failed, s == nil || [.open, .person, .failed].contains(s!) { Button("Fix", action: fix).buttonStyle(QuietButton(height: height)).accessibilityLabel("Fix \(b.project)") }
                 }.disabled(waiting).opacity(waiting ? 0.4 : 1).fixedSize()
             }

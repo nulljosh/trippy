@@ -24,7 +24,7 @@ jobs:
       FILES: ${{ inputs.files }}
     steps:
       - name: Check inputs
-        run: '[[ "$REPO" =~ ^nulljosh/[A-Za-z0-9._-]+$ && "$RUN_ID" =~ ^[0-9]*$ && "$ISSUE" =~ ^[0-9]+$ ]] || { echo "bad inputs"; exit 1; }'
+        run: '[[ "$REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ && "${REPO%%/*}" == "$GITHUB_REPOSITORY_OWNER" && "$RUN_ID" =~ ^[0-9]*$ && "$ISSUE" =~ ^[0-9]+$ ]] || { echo "bad inputs"; exit 1; }'
 
       - uses: actions/checkout@v4
         with:

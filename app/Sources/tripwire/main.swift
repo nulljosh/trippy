@@ -4,7 +4,7 @@ import TripwireCore
 // tripwire-cli list [owner/repo]
 // tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url|github] [--proof sonnet]
 // tripwire-cli send|status|merge [owner/repo]
-// tripwire-cli tests                 what is failing on every main branch; only reads, so it is safe while the app runs
+// tripwire-cli tests                 every project and what is failing on its main branch and pull requests; only reads, so it is safe while the app runs
 // tripwire-cli store [app]           where every app stands on the App Store; with a name, what Apple wants and its search words. Only reads
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
 // The free local model holds unless --open is given: it is small, so someone should look first.
@@ -23,10 +23,18 @@ func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n")
 Task { @MainActor in
     if command == "tests" {
         guard let token = await Board.ghToken() else { fail("Sign in first: gh auth login") }
-        do {
-            let all = try await GitHub(token: token).builds()
-            for s in Build.State.allCases { let part = all.filter { $0.state == s }; print("\(s.words)  \(part.count)"); if s != .passed { for b in part { print("  \(b.project)  \(b.name) #\(b.number)  \(b.at.ago)  \(b.url)") } } }
-        } catch { fail(error.localizedDescription) }
+        let b = Board(store: nil)
+        do { try await b.signIn(token) } catch { fail(error.localizedDescription) }
+        await b.loadBuilds()
+        if let t = b.trouble { fail(t) }
+        for s in Project.Pile.allCases {
+            let part = b.projects.filter { $0.pile == s }; print("\(s.rawValue)  \(part.count)")
+            for p in part {
+                print("  \(p.name)  \(p.what)" + (b.standing(p).map { "  (\($0))" } ?? ""))
+                for r in p.red { print("    \(r.name) #\(r.number)  \(r.at.ago)  \(r.url)") }
+                for r in p.pulls { print("    \(r.title.prefix(70))  \(r.url)") }
+            }
+        }
         exit(0)
     }
     if command == "store" {

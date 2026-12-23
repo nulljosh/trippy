@@ -142,7 +142,7 @@ struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     row(.all, icon: "smallcircle.filled.circle", count: board.issues.filter { board.stage($0) != .merged }.count)
                     row(.pulls, icon: "arrow.triangle.pull")
-                    row(.tests, icon: "checkmark.seal", count: board.red.count, wrong: true)
+                    row(.tests, icon: "checkmark.seal", count: board.projects.filter { $0.pile == .failing }.count, wrong: true)
                     row(.apps, icon: "bag", count: board.turned.count, wrong: true)
                     let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
                     if !hands.isEmpty {
@@ -213,7 +213,7 @@ struct ListHead<B: View, More: View>: View {
 struct Fold: View {
     let name: String, count: Int, shut: Bool, go: () -> Void
     /// What starts folded: whatever needs nothing from you.
-    static let usual = "Fixed\nLive\nOff sale\nParked\nPassing\nPull requests"
+    static let usual = "Fixed\nLive\nOff sale\nParked\nPassing\nNo tests\nPull requests"
     static func set(_ s: String) -> Set<String> { Set(s.split(separator: "\n").map(String.init)) }
     static func flip(_ name: String, in s: String) -> String { var all = set(s); if all.remove(name) == nil { all.insert(name) }; return all.sorted().joined(separator: "\n") }
     var body: some View {
@@ -362,7 +362,7 @@ struct Trouble: View {
     }
 }
 
-/// The tests on every project's main branch, the red ones on top.
+/// Every project on the account and how its tests stand, the failing ones on top.
 struct TestList: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
@@ -370,35 +370,61 @@ struct TestList: View {
     @AppStorage("shutPiles") private var closed = Fold.usual
 
     var body: some View {
-        let fixable = board.red.filter { b in board.issue(for: b).map { [.open, .person, .failed].contains(board.stage($0)) } ?? true }
+        let all = board.projects, bad = all.filter { $0.pile == .failing }.count
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
-                ForEach(Build.State.allCases, id: \.self) { s in
-                    let part = board.builds.filter { $0.state == s }, shut = Fold.set(closed).contains(s.words)
+                ForEach(Project.Pile.allCases, id: \.self) { s in
+                    let part = all.filter { $0.pile == s }, shut = Fold.set(closed).contains(s.rawValue)
                     if !part.isEmpty {
-                        Fold(name: s.words, count: part.count, shut: shut) { withAnimation(.easeOut(duration: 0.15)) { closed = Fold.flip(s.words, in: closed) } }
-                        ForEach(shut ? [] : part) { b in BuildRow(board: board, b, plain: true, fix: { Task { await fix([b], show: true) } }, open: { picked = $0.id }).padding(8) }
+                        Fold(name: s.rawValue, count: part.count, shut: shut) { withAnimation(.easeOut(duration: 0.15)) { closed = Fold.flip(s.rawValue, in: closed) } }
+                        ForEach(shut ? [] : part) { p in ProjectRow(board: board, p: p, fix: { board.fixTests(in: p.repo, width: prefs.width, openPRs: prefs.openPRs) }) { picked = $0.id }.padding(8) }
                     }
                 }
             }.padding(.horizontal, 8).padding(.bottom, 16)
         }
         .overlay {
-            if board.builds.isEmpty { if board.readingBuilds { ProgressView("Reading your tests") } else { Text("No project runs tests on GitHub yet").foregroundColor(Look.sub) } }
+            if all.isEmpty { if board.readingBuilds { ProgressView("Reading your tests") } else { Text("No projects on GitHub yet").foregroundColor(Look.sub) } }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            ListHead("Tests", board.red.isEmpty ? "Nothing is failing" : "\(board.red.count) failing") {
-                if !fixable.isEmpty { Button("Fix \(fixable.count)") { Task { await fix(fixable, show: false) } }.buttonStyle(MainButton()).help("Fix everything that is failing") }
-            } more: { if let t = board.trouble { Trouble(t) { board.trouble = nil } } }
+            ListHead("Tests", bad == 0 ? "Nothing is failing" : "\(bad) of \(all.count) projects failing") {
+                if board.greening { Button("Stop") { board.stopGreen() }.buttonStyle(QuietButton()).help("Stop fixing tests") }
+                else if bad > 0 { Button("Fix all tests") { board.startGreen(width: prefs.width, openPRs: prefs.openPRs) }.buttonStyle(MainButton()).help("Fix every failing test, and go on until nothing is failing") }
+            } more: {
+                if !board.greenNote.isEmpty, board.greening || bad > 0 { Text(board.greenNote).font(.callout).foregroundColor(Look.sub).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
+                if let t = board.trouble { Trouble(t) { board.trouble = nil } }
+            }
         }
         .background(Look.bg)
         .task { await board.loadBuilds(olderThan: 120) }
     }
+}
 
-    /// During a sweep they join the line, so no more fixes run at once than Settings allows.
-    func fix(_ all: [Build], show: Bool) async {
-        var ids: Set<String> = []
-        for b in all { if let i = await board.report(b) { ids.insert(i.id); if board.stage(i) != .open { board.putBack(i) }; if show { picked = i.id } } }
-        if !ids.isEmpty { board.start(.init(repo: nil, only: ids, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine) }
+/// One project. The heading over it says how it stands; the row says what is failing and what is being done about it.
+struct ProjectRow: View {
+    @ObservedObject var board: Board
+    let p: Project, fix: () -> Void, open: (Issue) -> Void
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        let i = p.red.lazy.compactMap { board.issue(for: $0) }.first, busy = board.fixing(p)
+        let page = p.red.first?.url ?? p.pulls.first?.url ?? p.builds.first?.url ?? URL(string: "https://github.com/\(p.repo)")!
+        HStack(spacing: 8) {
+            Button { if let i { open(i) } else { openURL(page) } } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.name).lineLimit(1)
+                    Text(p.what).font(.caption).foregroundColor(Look.sub).lineLimit(1).truncationMode(.middle)
+                    if p.pile == .failing, let s = board.standing(p) { Text(s).font(.caption).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading) }
+                }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            }.buttonStyle(.plain).help(i == nil ? "Open on GitHub" : "Open its issue")
+            if busy { ProgressView().controlSize(.small).accessibilityLabel("Being fixed") }
+            else if board.canFix(p) { Button("Fix", action: fix).buttonStyle(QuietButton(height: 28)).fixedSize().accessibilityLabel("Fix \(p.name)") }
+        }.foregroundColor(Look.text)
+        .contextMenu {
+            ForEach(p.builds) { b in Button("Open \(b.name)") { openURL(b.url) } }
+            ForEach(p.pulls) { r in Button("Open Pull Request #\(String(r.number))") { openURL(r.url) } }
+            let again = p.builds.filter { ($0.state == .failed && !$0.again) || $0.state == .stopped }
+            if !again.isEmpty { Divider(); Button("Run Again") { Task { for b in again { await board.runAgain(b) } } } }
+        }
     }
 }
 
@@ -486,7 +512,7 @@ struct Nothing: View {
     @ObservedObject var board: Board
     var filter = Filter.all
     var body: some View {
-        if filter == .tests, !board.builds.isEmpty { board.red.isEmpty ? Blank("Nothing is failing") : Blank("Press Fix", "Trippy finds out why it fails and opens a pull request.") }
+        if filter == .tests, !board.projects.isEmpty { !board.projects.contains { $0.pile == .failing } ? Blank("Nothing is failing") : board.greening ? Blank("Fixing your tests", "Trippy goes on until nothing is failing.") : Blank("Press Fix all tests", "Trippy finds out why each one fails, fixes it, and goes on until nothing is failing.") }
         else if filter == .pulls { Blank("Pick a pull request") }
         else if !board.issues.isEmpty { Blank("Pick an issue, or press Sweep", board.progress) }
         else if board.loadedAt != nil { Blank("No open issues", "Press Command N to write one.") }

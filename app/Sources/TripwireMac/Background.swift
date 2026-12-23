@@ -45,6 +45,7 @@ import TripwireCore
 
     /// In the background, whatever is waiting gets taken up without anyone pressing Sweep.
     func carryOn() {
+        board.resumeGreen(width: prefs.width, openPRs: prefs.openPRs)
         guard prefs.background, board.shouldCarryOn() else { return }
         board.start(.init(repo: nil, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine)
     }

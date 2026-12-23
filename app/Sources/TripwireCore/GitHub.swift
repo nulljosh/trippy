@@ -217,11 +217,13 @@ public struct GitHub: Sendable {
         case broke(String)      // a job failed; the end of its log
         case dropped([Int])     // GitHub had no machine for a job, or stopped it. The runs to start again
         case waiting            // nothing to read yet
+        case elsewhere          // no run of GitHub's own is red, so there is no log here
     }
     public func red(_ repo: String, sha: String) async throws -> Red {
         struct Runs: Decodable { struct R: Decodable { let id: Int; let status: String; let conclusion: String? }; let workflowRuns: [R] }
         let runs = try await get("/repos/\(repo)/actions/runs?head_sha=\(sha)&per_page=50", as: Runs.self).workflowRuns
         let bad = runs.filter { $0.status != "completed" || !["success", "skipped", "neutral"].contains($0.conclusion ?? "") }
+        if bad.isEmpty { return runs.isEmpty ? .waiting : .elsewhere }
         var log = ""
         for r in bad { if let l = try await failedLog(repo, run: String(r.id)), !Self.unlucky(l) { log += l } }
         if !log.isEmpty { return .broke(log) }

@@ -11,7 +11,9 @@ final class BuildTests: XCTestCase {
         func state(_ runs: Build.Run...) -> Build.State? { Build.latest("me/r", runs).first?.state }
         XCTAssertEqual(state(run(1, 3, "success"), run(1, 2, "failure")), .passed)
         XCTAssertEqual(state(run(1, 3, "cancelled"), run(1, 2, "failure")), .failed, "a run cut short does not hide the red one")
-        XCTAssertEqual(state(run(1, 3, nil), run(1, 2, "failure")), .running)
+        XCTAssertEqual(state(run(1, 3, nil), run(1, 2, "success")), .running)
+        let again = Build.latest("me/r", [run(1, 3, nil), run(1, 2, "failure")])[0]
+        XCTAssertEqual(again.state, .failed, "red until a newer run has passed"); XCTAssertTrue(again.again); XCTAssertEqual(again.run, 2, "the log is in the run that failed")
         XCTAssertEqual(state(run(1, 3, "cancelled")), .stopped)
         XCTAssertNil(state(run(1, 3, "skipped")))
         XCTAssertEqual(state(run(1, 3, "timed_out")), .failed)

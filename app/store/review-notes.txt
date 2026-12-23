@@ -1,0 +1,30 @@
+HOW TO REVIEW, NO SIGN-IN NEEDED
+Open the app and tap "Look Around With Sample Issues" on the first screen. Every screen works there with made-up issues, and nothing is sent anywhere. No demo account is needed.
+
+1. SCREEN RECORDING
+<ADD ONLY WHEN IT IS ATTACHED: a recording from a real iPhone on the newest iOS, starting with the app being opened>
+
+2. PURPOSE AND AUDIENCE
+Trippy is for people who write software and keep it on GitHub. Bug reports, failing tests and waiting changes pile up over many projects, and GitHub's own pages show them one project at a time. Trippy puts them in one list. A person can send an issue to be fixed by a workflow in their own GitHub repository, read the change that comes back on the phone, and merge it when its tests pass. Nothing is merged unless the person presses Merge.
+
+3. SETTING UP AND USING IT
+Sample tour: tap "Look Around With Sample Issues". Tap an issue to read it, a pull request to read the changed code, and "Tests" in the row at the top to see which projects pass.
+Own account: tap the GitHub sign-in, enter the code shown at github.com/login/device, and the person's open issues appear. To have fixes written, the person keeps a copy of our open source repository (github.com/nulljosh/trippy) in their own GitHub account. Settings has the name of that copy.
+Sign out: Settings, Sign Out. This removes the sign-in and the saved list from the phone. Trippy has no accounts of its own, so there is no registration and no account to delete. A GitHub account is managed at github.com.
+
+4. SERVICES IT USES
+GitHub's API: sign-in, issues, pull requests and test results.
+GitHub Actions, in the person's own repository: writes the fix. That workflow uses an AI service (Moonshot Kimi or Google Gemma) with a key the person adds to their own repository. The app itself does not contact any AI service.
+There is no payment service, no advertising, and no analytics in the app.
+
+5. REGIONS
+The app works the same in every region.
+
+6. REGULATED INDUSTRY OR PROTECTED MATERIAL
+None. It is not in a regulated industry. It is a client for GitHub through GitHub's public API, and it says so.
+
+7. IN-APP PURCHASE
+There is none. The app is free and nothing can be bought in it.
+
+User content: the app shows a person the issues of their own GitHub projects. It has no feed, no messages and no public posts of its own.
+No code is downloaded or run on the device.

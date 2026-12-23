@@ -109,7 +109,7 @@ extension Board {
                 guard let sha = s.sha, now.timeIntervalSince(looked[pr.absoluteString] ?? .distantPast) > 600 else { return }
                 looked[pr.absoluteString] = now
                 switch try await github.red(all[0].repo, sha: sha) {
-                case .waiting: return
+                case .waiting, .elsewhere: return
                 case .dropped(let runs):
                     guard record(all[0]).reran ?? 0 < 3 else { return }
                     for run in runs { try? await github.rerun(all[0].repo, run: run) }
