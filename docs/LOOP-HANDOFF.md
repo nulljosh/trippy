@@ -2,6 +2,10 @@
 
 Updated 2026-12-22 14:35. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
 
+## 2.5.0
+- **Progress page** (`Tally.swift`, `ProgressPage.swift`): open issues and pull requests over the last 24 hours or 8 days, what was finished, and how long the rest takes at the pace of the last 24 hours (`Tally.days`, `Board.outlook`). History is in `progress.json`; hours the app was closed are asked from GitHub. Failing projects and apps have no history before this version.
+- Every pull request Trippy merges by itself goes through `GitHub.refuse` when it is read (`GitHub.review`). Before, one written by `fix.yml` skipped that check.
+
 ## 2.4.0
 - **Tests page** (`Green.swift`): lists every repo. **Fix all tests** goes on until nothing is failing (`Board.goGreen`, `round`, `verdict`), also after a restart. It takes red main branches and red pull requests, whoever wrote them, as long as the branch is in the project itself and has no `claude-pr-steward` label.
 - A red main branch stays under Failing while a newer run waits for a machine (`Build.again`). Before, a queued run hid it.

@@ -86,7 +86,32 @@ import Foundation
         app("2", "Ferry", [("IOS", "1.9", "WAITING_FOR_REVIEW", 2)]); app("3", "Lantern", [("IOS", "3.0", "READY_FOR_DISTRIBUTION", 20), ("MAC_OS", "3.1", "PREPARE_FOR_SUBMISSION", 1)])
         b.rejections["1"] = Rejection(thread: "", version: "2.4", platform: "IOS", rules: ["5.1.1 Legal: Privacy - Data Collection and Storage"], said: "Guideline 5.1.1(ii) - Legal - Privacy\n\nThe purpose string for location does not say how the app uses it.\n\nUpdate it to explain how the app will use the data and give an example.", at: Date(), answered: false)
         b.loadedAt = Date()
+        // Eight days of it getting less, faster at the end, with a slow night and a few new ones coming in.
+        let now = Date(), hour = Calendar.current.dateInterval(of: .hour, for: now)!.start, busy: (Double) -> Double = { h in pow(max(0, h) / 192, 0.8) }
+        for h in stride(from: 192, through: 0, by: -1) {
+            let t = h == 0 ? now : hour.addingTimeInterval(-Double(h - 1) * 3600), left = busy(Double(h)), wave = h == 0 ? 0 : (h * 7) % 5
+            b.tallies.append(Tally(at: t, issues: 8 + Int(left * 120) + wave / 2, pulls: 1 + Int(left * 31) + wave, closed: 400 - Int(left * 260), merged: 240 - Int(left * 170), tests: 2 + Int(left * 9), apps: 3 + Int(left * 5)))
+        }
         return b
+    }
+}
+
+/// Fix and Merge do something in the sample tour too, so looking round shows what they are for. Nothing leaves the device.
+@MainActor extension Board {
+    func sampleMerge(_ i: Issue) { set(i) { $0.stage = .merged }; pulls[i.id] = PullStatus(state: "MERGED", checks: .passed) }
+    func sampleFix(_ i: Issue, after: Double = 4) async {
+        set(i) { $0.stage = .working; $0.sent = Date(); $0.note = "This is a sample. With your own account, GitHub Actions writes the fix." }
+        try? await Task.sleep(nanoseconds: UInt64(after * 1e9))
+        guard stage(i) == .working else { return }
+        diffs[i.id] = """
+        diff --git a/Sources/Menu.swift b/Sources/Menu.swift
+        @@ -12,6 +12,7 @@ struct Menu {
+             Button("New") { add() }.keyboardShortcut("n")
+        +    Button("Refresh") { load() }.keyboardShortcut("r")
+         }
+        """
+        pulls[i.id] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
+        set(i) { $0.stage = .pr; $0.pr = URL(string: "https://github.com/\(i.repo)/pull/\(i.number + 20)"); $0.note = "This is a sample pull request." }
     }
 }
 

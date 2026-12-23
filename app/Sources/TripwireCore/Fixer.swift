@@ -33,16 +33,7 @@ public struct Fixer: Sendable {
     static let credential = ["-c", "credential.helper=", "-c", "credential.helper=!f() { echo username=x-access-token; echo \"password=$TRIPWIRE_TOKEN\"; }; f"]
     var gitEnv: [String: String] { ["TRIPWIRE_TOKEN": token] }
 
-    /// Paths a model's change may never carry into a pull request.
-    public static func refuse(_ files: [String]) -> String? {
-        for f in files {
-            let n = (f as NSString).lastPathComponent.lowercased()
-            if f.hasPrefix(".github/workflows/") { return "The fix edits a CI workflow (\(f)), so a person should make it." }
-            if f.hasPrefix(".claude/") || f == ".mcp.json" { return "The fix edits agent settings (\(f)), so a person should make it." }
-            if n == ".env" || n.hasPrefix(".env.") && n != ".env.example" || ["p8", "p12", "pem", "key", "mobileprovision"].contains((n as NSString).pathExtension) { return "The fix touches a secret (\(f))." }
-        }
-        return nil
-    }
+    public static func refuse(_ files: [String]) -> String? { GitHub.refuse(files) }
 
     static func short(_ repo: String) -> String { repo.replacingOccurrences(of: "/", with: "-") }
     static func folder(_ issue: Issue) -> String { workRoot + "/\(short(issue.repo))-\(issue.number)" }

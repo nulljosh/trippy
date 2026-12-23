@@ -11,6 +11,7 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `Fixer` | Gets the code, has the fix written, opens the pull request |
 | `Shelf` | One shared copy of each project's code, so a fix only downloads what changed |
 | `Builds` | The newest verdict of every workflow on every main branch. A red one is filed as an issue and fixed like any other |
+| `Tally` | How much was open over time, and how long the rest takes. The Progress page draws it with Swift Charts |
 | `Green` | The Tests page: every project with its red workflows and red pull requests. Fix all tests runs a round a minute until nothing is failing or what is left needs a person. A red pull request gets a commit on its own branch, never by force, three goes each. A failure without a log never got a machine, so it is only started again |
 | `AppStore`, `StoreBoard` | App Store Connect: every app and version, what Apple said, the search words, and the issues that come out of a rejection |
 | `AppleSession` | The person's own sign-in, on Apple's page in a web view. `asc` is used when there is none |

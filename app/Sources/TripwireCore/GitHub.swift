@@ -330,15 +330,27 @@ public struct GitHub: Sendable {
     /// `unread` says why the diff is not the whole change, and then nothing may merge it unattended.
     public func review(_ pr: URL) async throws -> (sha: String, diff: String, checks: [String], unread: String?, part: Bool) {
         struct P: Decodable { struct H: Decodable { let sha: String }; let head: H; let body: String? }
-        struct F: Decodable { let filename: String; let status: String; let patch: String?; let changes: Int }
+        struct F: Decodable { let filename: String; let previousFilename: String?; let status: String; let patch: String?; let changes: Int }
         struct R: Decodable { struct C: Decodable { let name: String; let conclusion: String? }; let checkRuns: [C] }
         let repo = Self.repo(of: pr), path = "/repos/\(repo)/pulls/\(Self.number(of: pr))"
         let p = try await get(path, as: P.self), sha = p.head.sha
         let files = try await get(path + "/files?per_page=100", as: [F].self)
         let runs = try await get("/repos/\(repo)/commits/\(sha)/check-runs?per_page=100", as: R.self).checkRuns
         let diff = files.map { "--- \($0.filename) (\($0.status))\n\($0.patch ?? "(not text, or too long to show)")" }.joined(separator: "\n")
-        let unread = Self.unread(files.map { ($0.filename, $0.status, $0.patch != nil, $0.changes) }, size: diff.count)
+        // Also for fixes written on GitHub, which never went past this check on the way in.
+        let unread = Self.refuse(files.flatMap { [$0.filename] + [$0.previousFilename].compactMap { $0 } }) ?? Self.unread(files.map { ($0.filename, $0.status, $0.patch != nil, $0.changes) }, size: diff.count)
         return (sha, diff, runs.filter { $0.conclusion == "success" }.map(\.name), unread, p.body?.contains("Part of #") == true)
+    }
+
+    /// Paths a model's change may never carry into a pull request.
+    public static func refuse(_ files: [String]) -> String? {
+        for f in files {
+            let n = (f as NSString).lastPathComponent.lowercased()
+            if f.hasPrefix(".github/workflows/") { return "The fix edits a CI workflow (\(f)), so a person should make it." }
+            if f.hasPrefix(".claude/") || f == ".mcp.json" { return "The fix edits agent settings (\(f)), so a person should make it." }
+            if n == ".env" || n.hasPrefix(".env.") && n != ".env.example" || ["p8", "p12", "pem", "key", "mobileprovision"].contains((n as NSString).pathExtension) { return "The fix touches a secret (\(f))." }
+        }
+        return nil
     }
 
     /// GitHub lists 100 files at most on a page and leaves out long patches and binary files. Only a plain rename hides nothing.

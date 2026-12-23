@@ -181,7 +181,8 @@ extension Board {
     func clear() {
         issues = []; pulls = [:]; logs = [:]; loadedAt = nil; readAll = nil; progress = ""
         builds = []; buildsAt = nil; buildsRead = false; everyRepo = []; redPulls = []; goingPulls = []; pullNotes = [:]; greening = false; greenNote = ""
-        if let listFile { try? FileManager.default.removeItem(at: listFile) }
+        tallies = []; talliedAt = nil
+        for f in [listFile, talliesFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: f) }
     }
 }
 

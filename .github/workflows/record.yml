@@ -1,0 +1,35 @@
+name: Record
+# A film of the iPhone app being used, for App Review. It is a simulator, so say that when it is sent.
+on:
+  workflow_dispatch:
+  push:
+    branches: [record]
+permissions:
+  contents: read
+jobs:
+  record:
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    defaults: { run: { working-directory: app } }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          echo "DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)" >> "$GITHUB_ENV"; export DEVELOPER_DIR=$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)
+          command -v xcodegen || brew install xcodegen
+          xcodegen generate
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | test("^iPhone 1[67] Pro$"))] | last | .udid'); echo "id=$id" >> "$GITHUB_ENV"
+          xcodebuild build-for-testing -quiet -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination "id=$id" -derivedDataPath dd CODE_SIGNING_ALLOWED=NO
+      - name: Film it
+        run: |
+          mkdir -p film; xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b > /dev/null
+          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100
+          xcodebuild test-without-building -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination "id=$id" -derivedDataPath dd -resultBundlePath film/walk.xcresult > film/log.txt 2>&1 & test=$!
+          until grep -q "Test Case.*started" film/log.txt || ! kill -0 $test 2>/dev/null; do sleep 0.5; done
+          xcrun simctl io "$id" recordVideo --codec h264 --force film/trippy.mp4 & rec=$!
+          bad=0; wait $test || bad=1
+          kill -INT $rec; wait $rec || true
+          tail -30 film/log.txt; exit $bad
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: film, path: app/film, if-no-files-found: ignore }

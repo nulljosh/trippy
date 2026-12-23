@@ -42,6 +42,9 @@ import SwiftUI
     @Published public internal(set) var readingApps = false
     @Published public internal(set) var storeTrouble: String?
     public internal(set) var appsAt: Date?
+    @Published public internal(set) var tallies: [Tally] = []   // how much was open, over time: the Progress page
+    var talliedAt: Date?, tallying = false
+    var talliesFile: URL? { file?.deletingLastPathComponent().appendingPathComponent("progress.json") }
     @Published public var sampleWords: String?   // the film types with this
     var homes = (UserDefaults.standard.dictionary(forKey: "appHomes") as? [String: String] ?? [:]).filter { !$0.value.isEmpty && !$0.value.hasSuffix(".github.io") }   // app to project; empty means none was found
     @Published public var diffs: [String: String] = [:]   // the code in a pull request that was not written on this device
@@ -96,6 +99,7 @@ import SwiftUI
         if let appsFile, let d = try? Data(contentsOf: appsFile), let s = try? JSONDecoder().decode(SavedApps.self, from: d) {
             apps = s.apps; icons = s.icons; rejections = s.rejections; appsAt = s.at
         }
+        if let talliesFile, let d = try? Data(contentsOf: talliesFile), let t = try? JSONDecoder().decode([Tally].self, from: d) { tallies = t }
     }
 
     public nonisolated static var defaultStore: URL {
@@ -406,6 +410,7 @@ import SwiftUI
     }
 
     public func merge(_ i: Issue) async {
+        if isSample, github == nil { sampleMerge(i); return }
         guard let github, let pr = record(i).pr else { return }
         do {
             let s = try await github.status(pr)  // look again: the checks may have changed since the button was drawn
@@ -686,6 +691,7 @@ import SwiftUI
             await loadBuilds(olderThan: 900)
             #if os(macOS)
             await loadApps(olderThan: 900)
+            await tally(olderThan: 300)
             #endif
             try? await Task.sleep(nanoseconds: 60_000_000_000)
             if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
@@ -699,6 +705,7 @@ import SwiftUI
     }
     /// iPhone: hand it to GitHub Actions and watch for the pull request.
     public func dispatch(_ i: Issue, fixer: String) async {
+        if isSample, github == nil { await sampleFix(i); return }
         guard let github else { return }
         do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.sent = Date(); $0.note = "Sent to GitHub Actions. The pull request shows up here." } }
         catch { trouble = error.localizedDescription }

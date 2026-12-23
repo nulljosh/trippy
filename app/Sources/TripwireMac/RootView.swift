@@ -5,7 +5,7 @@ import TripwireStore
 
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
-    case all, pulls, tests, apps, repo(String)
+    case all, pulls, tests, apps, progress, repo(String)
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
@@ -13,6 +13,7 @@ enum Filter: Hashable {
         case .pulls: "Pull requests"
         case .tests: "Tests"
         case .apps: "App Store"
+        case .progress: "Progress"
         case .repo(let r): String(r.split(separator: "/").last ?? "")
         }
     }
@@ -20,7 +21,7 @@ enum Filter: Hashable {
         switch self {
         case .all: b.issues
         case .pulls: b.issues.filter { b.stage($0) == .pr }
-        case .tests, .apps: []
+        case .tests, .apps, .progress: []
         case .repo(let r): b.issues(in: r)
         }
     }
@@ -62,6 +63,7 @@ struct RootView: View {
             Group {
                 if filter == .tests { TestList(board: board, prefs: prefs, picked: $picked) }
                 else if filter == .apps { AppsList(board: board, prefs: prefs, app: $app, picked: $picked) }
+                else if filter == .progress { ProgressList(board: board, filter: $filter) }
                 else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep) }
             }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1).environment(\.underButtons, !shown)
             Rectangle().fill(Look.line).frame(width: 1)
@@ -70,6 +72,7 @@ struct RootView: View {
                 else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
                     StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
                 }
+                else if filter == .progress { ProgressPage(tallies: board.tallies, outlook: board.outlook).equatable() }
                 else if filter != .pulls, filter != .tests, !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board, filter: filter) }
             }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
@@ -144,6 +147,7 @@ struct Sidebar: View {
                     row(.pulls, icon: "arrow.triangle.pull")
                     row(.tests, icon: "checkmark.seal", count: board.projects.filter { $0.pile == .failing }.count, wrong: true)
                     row(.apps, icon: "bag", count: board.turned.count, wrong: true)
+                    row(.progress, icon: "chart.xyaxis.line")
                     let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
                     if !hands.isEmpty {
                         head("Working on now")

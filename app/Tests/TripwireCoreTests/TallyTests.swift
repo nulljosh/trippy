@@ -1,0 +1,91 @@
+import XCTest
+@testable import TripwireCore
+
+final class TallyTests: XCTestCase {
+    let now = ISO8601DateFormatter().date(from: "2026-12-22T21:20:00Z")!
+    var utc: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: "UTC")!; return c }
+    func t(_ hoursAgo: Double, _ issues: Int, closed: Int = 0, merged: Int = 0, tests: Int? = nil) -> Tally { Tally(at: now.addingTimeInterval(-hoursAgo * 3600), issues: issues, pulls: 0, closed: closed, merged: merged, tests: tests) }
+
+    func testHowLongItTakes() {
+        XCTAssertEqual(Tally.days(.issues, left: 200, [t(24, 443), t(12, 400), t(0, 343)], now: now)!, 2, accuracy: 0.001)
+        XCTAssertNil(Tally.days(.issues, left: 200, [t(24, 300), t(0, 343)], now: now), "it grew")
+        XCTAssertNil(Tally.days(.issues, left: 200, [t(2, 400), t(0, 343)], now: now), "two hours say nothing")
+        XCTAssertNil(Tally.days(.tests, left: 9, [t(24, 1), t(0, 1)], now: now), "nobody counted these yet")
+        XCTAssertEqual(Tally.days(.issues, left: 0, [], now: now), 0)
+        XCTAssertEqual(Tally.days(.issues, left: 10, [t(100, 900), t(24, 30), t(0, 20)], now: now)!, 1, accuracy: 0.001, "only the last day counts")
+    }
+
+    func testTheWordsForIt() {
+        XCTAssertEqual([0.01, 0.5, 1.2, 2.1, 20, 100].map(Tally.words), ["under an hour", "about 12 hours", "about 29 hours", "about 2 days", "about 3 weeks", "about 3 months"])
+        func l(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ d: Double?) -> Left { Left(pile: p, count: n, yours: yours, days: d, more: "") }
+        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.pulls, 4, 1)]), "About 3 days left")
+        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.apps, 4, nil)]), "About 3 days left, without the App Store")
+        XCTAssertEqual(Board.outlook([l(.issues, 9, nil), l(.pulls, 4, 1)]), "Not getting shorter yet")
+        XCTAssertEqual(Board.outlook([l(.issues, 5, yours: 5, 0)]), "The rest waits for you")
+        XCTAssertEqual(Board.outlook([l(.issues, 0, 0)]), "Everything is done")
+        XCTAssertEqual(l(.issues, 9, yours: 4, 2).note, "4 wait for you. About 2 days for the rest")
+        XCTAssertEqual(l(.issues, 0, 0).note, "Done")
+    }
+
+    func testWhatWasFinishedInEachHour() {
+        let all = [t(3.4, 9, closed: 5), t(2.4, 9, closed: 7), t(1.4, 9, closed: 7, merged: 1), t(0.1, 9, closed: 10, merged: 3)]
+        let d = Tally.finished(all, by: .hour, count: 3, now: now, calendar: utc)
+        XCTAssertEqual(d.map(\.closed), [0, 0, 3], "from 19:00, and nobody finished anything after 20:00"); XCTAssertEqual(d.map(\.merged), [1, 0, 2])
+        XCTAssertEqual(Tally.finished(all, by: .hour, count: 9, now: now, calendar: utc).count, 4, "hours before the first count are left out")
+    }
+
+    func testOnlyTheGapsAreAsked() {
+        let all = Tally.missing([], now: now, calendar: utc)
+        XCTAssertEqual(all.count, 33, "25 hours and 9 midnights, one of which is the same"); XCTAssertEqual(all, all.sorted())
+        XCTAssertTrue(Tally.missing(all.map { Tally(at: $0, issues: 1, pulls: 0, closed: 0, merged: 0) }, now: now, calendar: utc).isEmpty)
+    }
+
+    func testTheHistoryStaysSmallAndEndsNow() {
+        var all: [Tally] = []
+        for m in stride(from: 600.0, through: 0, by: -1) { let at = now.addingTimeInterval(-m * 60); all = Tally.thin(all + [Tally(at: at, issues: Int(m), pulls: 0, closed: 0, merged: 0)], now: at) }
+        XCTAssertEqual(all.last?.issues, 0); XCTAssertEqual(all.first?.issues, 600); XCTAssertTrue((115...130).contains(all.count), "one every five minutes, not \(all.count)")
+        let old = (0..<2000).map { t(Double(2000 - $0), $0) }
+        XCTAssertLessThan(Tally.thin(old, now: now).count, 300); XCTAssertEqual(Tally.thin(old, now: now).last?.issues, 1999)
+    }
+
+    @MainActor func testCountingAsksGitHubAndKeepsIt() async throws {
+        fakeGitHub()
+        FakeGitHub.reply = { _, body in
+            let q = body["query"] as? String ?? ""; var d: [String: Any] = [:]
+            for m in q.matches(of: #/(\w+): search\(query: "([^"]*)"/#) { d[String(m.1)] = ["issueCount": m.2.contains("is:open") ? 343 : m.2.contains("created") ? 500 : 100] }
+            return .init(body: ["data": d])
+        }
+        let dir = try temporaryFolder(), b = Board(store: URL(fileURLWithPath: dir + "/state.json"))
+        b.github = GitHub(token: "t"); b.me = .init(login: "you\"", id: 1)
+        await b.tally()
+        XCTAssertEqual(b.tallies.last?.issues, 343); XCTAssertEqual(b.tallies.first?.issues, 400); XCTAssertNil(b.tallies.last?.tests, "the tests were not read yet")
+        XCTAssertFalse(FakeGitHub.asked.contains { ($0.body["query"] as? String ?? "").contains("you\\") || ($0.body["query"] as? String ?? "").contains("user:you\"") && !($0.body["query"] as? String ?? "").contains("user:you archived") })
+        let n = FakeGitHub.asked.count; await b.tally(olderThan: 60); XCTAssertEqual(FakeGitHub.asked.count, n, "not again so soon")
+        XCTAssertEqual(Board(store: URL(fileURLWithPath: dir + "/state.json")).tallies.count, b.tallies.count)
+    }
+
+    @MainActor func testTheSampleTourAnswersFixAndMerge() async {
+        let b = Board.sample(), i = b.issues.first { b.stage($0) == .open }!
+        await b.sampleFix(i, after: 0); XCTAssertEqual(b.stage(i), .pr); XCTAssertEqual(b.pulls[i.id]?.canMerge, true); XCTAssertNotNil(b.diffs[i.id])
+        await b.merge(i); XCTAssertEqual(b.stage(i), .merged)
+    }
+
+    func testAFixFromGitHubThatEditsAWorkflowIsHeld() async throws {
+        fakeGitHub()
+        func answer(_ file: [String: Any]) {
+            FakeGitHub.reply = { r, _ in
+                let p = r.url!.path
+                if p.hasSuffix("/files") { return .init(body: [file]) }
+                if p.hasSuffix("/check-runs") { return .init(body: ["check_runs": [["name": "test", "conclusion": "success"]]]) }
+                return .init(body: ["head": ["sha": "abc"], "body": ""])
+            }
+        }
+        let pr = URL(string: "https://github.com/a/b/pull/7")!, g = GitHub(token: "t")
+        answer(["filename": ".github/workflows/ci.yml", "status": "modified", "patch": "+x", "changes": 1])
+        var no = try await g.review(pr).unread; XCTAssertTrue(no?.contains("CI workflow") == true)
+        answer(["filename": "old.yml", "previous_filename": ".github/workflows/ci.yml", "status": "renamed", "changes": 0])
+        no = try await g.review(pr).unread; XCTAssertTrue(no?.contains("CI workflow") == true, "moving one away counts too")
+        answer(["filename": "src/a.swift", "status": "modified", "patch": "+x", "changes": 1])
+        no = try await g.review(pr).unread; XCTAssertNil(no)
+    }
+}
