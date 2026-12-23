@@ -23,7 +23,7 @@ version runs on our machines, under one account, and you pay for what gets fixed
 - [ ] The web app's front page is this site's front page
 - [ ] QA until nothing is found: 320, 390, 768 and 1280 wide, light and dark
 
-## Price (proposed 2026-12-23, not yet approved, not in the code, not published)
+## Price (decided 2026-12-23, not in the code yet, not published)
 
 Charged per merged fix, by changed lines outside tests. Issues, red tests, pull requests and App Review fixes alike.
 
