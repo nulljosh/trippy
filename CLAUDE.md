@@ -3,7 +3,7 @@
 Fixes the open issues, red tests and App Store rejections of one account (Mac and iPhone apps), plus an hourly CI and API watcher. Live at trippy.jaybulb.com. The code still says `tripwire` inside; do not rename bundle IDs, the worker or the `[tripwire]` issue titles one at a time.
 
 - Map of the code: `docs/ARCHITECTURE.md`. Watcher setup and secrets: `docs/WATCHER.md`. Where the issue loop stands: `docs/LOOP-HANDOFF.md`
-- App: `cd app`, then `swift test`, `./build.sh`, and `dist/Trippy.app/Contents/MacOS/Trippy --shots <folder>` to see every screen with no window. Moving pictures for the README: `app/film.sh`. iPhone pictures come from the App workflow's `shots` artifact
+- App: `cd app`, then `swift test`, `./build.sh`, and `dist/Trippy.app/Contents/MacOS/Trippy --shots <folder>` to see every screen with no window. `--idle` instead opens each page unseen and fails if one keeps the processor busy (use a copy with its own bundle id). Moving pictures for the README: `app/film.sh`. iPhone pictures come from the App workflow's `shots` artifact
 - App Store: `app/Sources/TripwireStore` (came from Cyllene) and `TripwireCore/AppStore.swift`, `AppleSession.swift`, `StoreBoard.swift`. `tripwire-cli store [app]` reads the real account and changes nothing
 - Release: bump `MARKETING_VERSION` in `app/project.yml` and the README badge, run `app/release.sh`, then put `Trippy.dmg` on a GitHub release
 - Site and watcher: `npm test`, then `npx wrangler deploy`

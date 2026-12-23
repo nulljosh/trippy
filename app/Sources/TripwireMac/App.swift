@@ -5,7 +5,7 @@ import TripwireCore
     @MainActor static func main() {
         if let i = CommandLine.arguments.firstIndex(of: "--shots") { Shots.run(to: CommandLine.arguments[i + 1]) }
         else if let i = CommandLine.arguments.firstIndex(of: "--seen") { Shots.seen(to: CommandLine.arguments[i + 1]) }
-        else if let i = CommandLine.arguments.firstIndex(of: "--film") { Shots.film(to: CommandLine.arguments[i + 1], dark: CommandLine.arguments.last == "dark") } else { TripwireApp.main() }  // --check <folder> tries the menu bar, see Check.swift
+        else if let i = CommandLine.arguments.firstIndex(of: "--film") { Shots.film(to: CommandLine.arguments[i + 1], dark: CommandLine.arguments.last == "dark") } else { TripwireApp.main() }  // --check <folder> tries the menu bar and --idle looks for busy pages, see Check.swift
     }
 }
 
@@ -13,6 +13,7 @@ import TripwireCore
 final class Quit: NSObject, NSApplicationDelegate {
     @MainActor static var board: Board? = Keeper.shared.board
     @MainActor func applicationWillFinishLaunching(_ note: Notification) {
+        if Keeper.idling { Check.hide(); return }
         // Opened by macOS at login: straight to the menu bar.
         let e = NSAppleEventManager.shared().currentAppleEvent
         let login = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
@@ -86,6 +87,7 @@ struct TripwireApp: App {
     @AppStorage("stopWeek") var stopWeek = 0
     @AppStorage("background") var background = false   // set through Keeper, which also looks after the login item
     @AppStorage("width") var width = 1
+    @AppStorage("macShare") var share = "automatic"   // how much of this Mac, see Load.Share
     @AppStorage("houseRules") var rules = ""
     @AppStorage("gatherOff") private var gatherOff = false   // a sweep of every project also takes red tests and App Store rejections
     var gather: Bool { get { !gatherOff } set { gatherOff = !newValue } }

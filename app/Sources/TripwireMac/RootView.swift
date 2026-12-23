@@ -343,7 +343,7 @@ struct IssueList: View {
     }
 
     func line(_ count: Int, _ waiting: Int) -> String {
-        if let t = board.resting { return "Resting until \(t.clock)" }
+        if let t = board.resting { return t }
         let going = board.live.keys.filter { id in repo.map { id.hasPrefix($0 + "#") } ?? true }.count
         return "\(count) open" + (filter == .pulls ? "" : going > 0 ? ", \(going) being fixed" : waiting > 0 ? ", \(waiting) to try" : "")
     }
@@ -720,6 +720,7 @@ struct SettingsView: View {
                 Line("Stop at, weekly") { stops($prefs.stopWeek, Board.stops.week) }
             }
         } else { Text("\(prefs.engineLabel) has no plan to run out of.").foregroundColor(Look.sub) }
+        MacLimit(prefs: prefs, mac: board.mac)
     }
     func stops(_ v: Binding<Int>, _ usual: Int) -> some View {
         Picker("", selection: v) { Text("Automatic (\(usual)%)").tag(0); ForEach([50, 60, 70, 80, 90, 95], id: \.self) { Text("\($0)%").tag($0) }; Text("Use all of it").tag(100) }.labelsHidden()
@@ -800,6 +801,18 @@ struct SettingsView: View {
     func check() async {
         state = await prefs.engine.missing() ?? ""   // this may start Ollama, so the list is read after it
         if prefs.kind == .ollama { await setup.look(prefs.ollamaHost) }
+    }
+}
+
+/// How much of the Mac Trippy may use, and what it uses. By itself, so only this line is drawn again when the number changes.
+struct MacLimit: View {
+    @ObservedObject var prefs: Prefs
+    @ObservedObject var mac: MacWatch
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Line("Use of this Mac") { Picker("", selection: $prefs.share) { Text("Automatic (up to half)").tag("automatic"); Text("As little as it can").tag("little"); Text("All it needs").tag("all") }.labelsHidden().onChange(of: prefs.share) { mac.pick($0) } }
+            if let w = mac.words { Line("") { Text(w).font(.callout.monospacedDigit()).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true) } }
+        }
     }
 }
 

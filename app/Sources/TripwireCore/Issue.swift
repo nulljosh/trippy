@@ -89,7 +89,7 @@ public struct Live: Sendable, Equatable {
 }
 
 /// What Trippy remembers about an issue between launches.
-public struct Record: Codable, Sendable {
+public struct Record: Codable, Sendable, Equatable {
     public var fingerprint: String
     public var stage: Stage = .open
     public var sorted = false        // a model has decided whether code can settle it

@@ -19,7 +19,7 @@ import SwiftUI
     @Published public var progress = ""
     @Published public var loadedAt: Date?
     @Published public internal(set) var usage: Usage?     // how full the Claude plan is, once it is known
-    @Published public internal(set) var resting: Date?    // the sweep waits for a limit to reset until then
+    @Published public internal(set) var resting: String?  // the sweep waits, for a limit to reset or for this Mac
     @Published public internal(set) var builds: [Build] = []   // the tests on each project's main branch
     @Published public internal(set) var readingBuilds = false
     public internal(set) var buildsAt: Date?
@@ -32,6 +32,7 @@ import SwiftUI
     @Published public internal(set) var greening = false { didSet { if file != nil, greening != oldValue { UserDefaults.standard.set(greening, forKey: "greening") } } }
     @Published public internal(set) var greenNote = ""
     #if os(macOS)
+    public let mac = MacWatch()
     var greenTask: Task<Void, Never>?, greenSweep = false, pullQueue: [RedPull] = [], pullTries: [String: Int] = [:], reruns: [String: Int] = [:]
     var filed: [String: Date] = [:]   // when a red run was last seen to have an issue, or was started again
     var told: Set<String> = []        // the red runs that have had their issue
@@ -109,7 +110,9 @@ import SwiftUI
     public func record(_ i: Issue) -> Record { records[i.id] ?? Record(fingerprint: i.fingerprint) }
     public func stage(_ i: Issue) -> Stage { records[i.id]?.stage ?? .open }
     public func set(_ i: Issue, _ change: (inout Record) -> Void) {
-        var r = record(i); change(&r); records[i.id] = r; save()
+        var r = record(i); change(&r)
+        guard records[i.id] != r else { return }   // most news is no news, and a change is drawn and the whole file written
+        records[i.id] = r; save()
     }
     public func log(_ id: String, _ line: String) { logs[id, default: []].append(line) }
 
@@ -242,7 +245,7 @@ import SwiftUI
         var tended = Set<URL>()
         for i in issues(in: repo) {
             guard stage(i) == .pr, let pr = record(i).pr, !tended.contains(pr), let s = try? await github.status(pr) else { continue }
-            pulls[i.id] = s
+            if pulls[i.id] != s { pulls[i.id] = s }
             #if os(macOS)
             let all = together(pr)
             if !all.isEmpty, s.state != "CLOSED", let engine = engineNow?() {
@@ -286,22 +289,30 @@ import SwiftUI
         usage = usage?.merged(with: u) ?? u
         if file != nil, let d = try? JSONEncoder().encode(usage) { UserDefaults.standard.set(d, forKey: "usage") }
     }
-    /// Nothing nobody asked for is started when the plan is this full.
-    func full(_ engine: Engine) -> Bool { if engine.usesPlan, case .none = room { return true }; return false }
+    func spent(_ engine: Engine) -> Bool { if engine.usesPlan, case .none = room { return true }; return false }
+    /// Nothing nobody asked for is started when the plan is this full or the Mac this busy.
+    func full(_ engine: Engine) -> Bool { hold(engine) != nil }
+    /// Why nothing new is started right now, for the top of the list and in full. Nil when there is room.
+    func hold(_ engine: Engine) -> (short: String, full: String)? {
+        if case .none(let why) = mac.pace.room { return ("Waiting for this Mac", "\(why) Carrying on when there is room.") }
+        if engine.usesPlan, case .none(let until, let why) = room { return ("Resting until \(until.clock)", "\(why) Carrying on at \(until.clock).") }
+        return nil
+    }
 
-    /// How many fixes may go on at once right now, up to `most`. Zero means wait.
-    func allowed(_ engine: Engine, _ most: Int) async -> Int {
-        guard engine.usesPlan else { return most }
+    /// How many fixes may go on at once right now, up to `want`. Zero means wait.
+    func allowed(_ engine: Engine, _ want: Int) async -> Int {
+        let most = mac.pace.room.most(want)
+        guard engine.usesPlan, most > 0 else { return most }   // asking about the plan starts a program too
         // The plan is shared with everything else that uses it, so a number that has been lying around is asked for again.
         if Date().timeIntervalSince(usage?.at ?? .distantPast) > 600, let u = await engine.measure() { hear(u) }
         switch room { case .full: return most; case .one: return 1; case .none: return 0 }
     }
 
-    /// Waits until a limit has reset, or until someone moves the stop in Settings.
+    /// Waits until a limit has reset or the Mac has room again, or until someone moves the stop in Settings.
     func rest(_ engine: Engine) async {
         defer { resting = nil }
-        while !Task.isCancelled, case .none(let until, let why) = room {
-            resting = until; progress = "\(why) Carrying on at \(until.clock)."
+        while !Task.isCancelled, let h = hold(engine) {
+            resting = h.short; progress = h.full
             try? await Task.sleep(nanoseconds: 10_000_000_000)
         }
     }
@@ -546,7 +557,7 @@ import SwiftUI
                     guard busy > 0, let (i, ok, bad) = await group.next() else { break }
                     busy -= 1
                     if ok { fixed += 1; remember(plan, fixed: fixed) }
-                    if let bad, bad.stops, full(engine) {
+                    if let bad, bad.stops, spent(engine) {
                         // The plan ran out in the middle of this one. It goes back in line and waits with the rest.
                         done.removeAll { $0 == i.id }; if stage(i) == .open { queue.insert(i, at: 0) }
                     } else if let bad {

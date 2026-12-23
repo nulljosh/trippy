@@ -76,6 +76,7 @@ import Foundation
         b.redPulls = [RedPull(repo: "you/harbour", number: 9, title: "Fix: Remember the window size", url: URL(string: "https://github.com/you/harbour/pull/9")!, sha: "", branch: "", conflicts: false, own: true)]
         b.buildsAt = Date()
         #if os(macOS)
+        b.mac.pace.take(Load(mine: 0.06, others: 0.2))
         if sweeping { b.greening = true; b.greenNote = Board.goingOn; b.pullQueue = b.redPulls }
         #endif
         func app(_ id: String, _ name: String, _ v: [(String, String, String, Double)]) {

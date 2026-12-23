@@ -163,7 +163,7 @@ public struct BusyPie: View {
             let on = work.isEmpty ? 0 : work.reduce(0) { $0 + $1.whole(t.date) } / Double(work.count)
             ZStack {
                 Circle().stroke(Look.wait.opacity(0.25), lineWidth: 2)
-                Circle().trim(from: 0, to: max(0.04, on)).stroke(Look.wait, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.linear(duration: 1), value: on)
+                Circle().trim(from: 0, to: max(0.04, on)).stroke(Look.wait, style: StrokeStyle(lineWidth: 2, lineCap: .round)).rotationEffect(.degrees(-90)).animation(.easeOut(duration: 0.2), value: on)
                 Pie(share).scaleEffect(0.72)
             }.frame(width: 16, height: 16)
         }.accessibilityHidden(true)
@@ -580,7 +580,7 @@ public struct FillBar: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(Look.raised)
-                Capsule().fill(color).frame(width: share == 0 ? 0 : max(4, g.size.width * share)).animation(.linear(duration: 1), value: share)
+                Capsule().fill(color).frame(width: share == 0 ? 0 : max(4, g.size.width * share)).animation(.easeOut(duration: 0.2), value: share)   // moving all the time kept a fifth of a processor busy
             }
         }.frame(height: 4)
     }

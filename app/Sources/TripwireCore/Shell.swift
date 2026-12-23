@@ -33,6 +33,7 @@ public enum Shell {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
+        p.qualityOfService = .utility   // the people at this Mac go first, and what it starts itself inherits that
         if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
         var env = ["HOME": NSHomeDirectory(), "USER": NSUserName(), "PATH": path.joined(separator: ":"), "LANG": "en_US.UTF-8",
                    "TMPDIR": NSTemporaryDirectory(), "GIT_TERMINAL_PROMPT": "0"]

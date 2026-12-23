@@ -37,11 +37,21 @@ public struct StorePage: View {
                     Spacer(minLength: 0)
                     Button("Open") { NSWorkspace.shared.open(app.page) }.buttonStyle(QuietButton(height: 28)).help("Open in App Store Connect").fixedSize()
                 }.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
-                ViewThatFits(in: .horizontal) { ForEach([13, 9, 7, 5, 3], id: \.self) { n in tabs(n) } }
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.bottom, 8)
+                GeometryReader { g in tabs(Self.fitting(g.size.width)) }.frame(height: 28).padding(.horizontal, 16).padding(.bottom, 8)
             }.background(Look.bg)
         }
         .font(.body).foregroundColor(Look.text).tint(Look.accent)
+    }
+
+    /// How many tabs go beside each other, worked out from their words. ViewThatFits built every row to measure it, and each More menu it threw
+    /// away made the window lay itself out again, which built them all again.
+    static func fitting(_ width: CGFloat) -> Int {
+        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
+        let each = Tab.allCases.map { ceil(($0.rawValue as NSString).size(withAttributes: [.font: font]).width) + 16 }
+        return [13, 9, 7, 5].first { n in
+            let more = each.dropFirst(n).max().map { $0 + 16 } ?? -4   // the menu can hold any of the names it hides, and has an arrow
+            return each.prefix(n).reduce(0) { $0 + $1 + 4 } + more <= width
+        } ?? 3
     }
 
     func tabs(_ n: Int) -> some View {
