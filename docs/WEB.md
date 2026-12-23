@@ -14,7 +14,7 @@ version runs on our machines, under one account, and you pay for what gets fixed
 
 ## Order of work
 
-- [ ] Accounts: sign up, log in, forgot password, mail in Trippy's colours through authmail
+- [x] Accounts: sign up, log in, forgot password, themed mail through authmail (needs `AUTHMAIL_SECRET` on the server)
 - [ ] Price by size, and bring your own key
 - [ ] Pull requests page, as in the Mac app
 - [ ] Tests page: red builds, fix them all

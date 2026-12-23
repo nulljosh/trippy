@@ -41,3 +41,6 @@ h1:focus, h2:focus, main:focus { outline: none; }
 
 @media (pointer: coarse) { .btn, .btn.small { min-height: 44px; } .btn.big { min-height: 50px; } }
 @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+
+.account { max-width: 360px; } .account form { display: grid; gap: 12px; margin: 16px 0; } .account label { display: grid; gap: 4px; } .account input { min-height: 44px; font: inherit; font-size: 16px; padding: 0 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); }
+main.plain { max-width: 400px; margin: 0 auto; padding: 56px 20px; } main.plain a { display: inline-block; padding: 8px 0; } main.plain p { margin: 4px 0; }

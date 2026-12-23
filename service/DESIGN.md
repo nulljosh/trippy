@@ -89,7 +89,8 @@ JSON in and out. Session is an `HttpOnly; Secure; SameSite=Lax` cookie. Every wr
 
 | Route | Gives or does |
 |---|---|
-| `GET /auth/github`, `GET /auth/github/callback` | sign in through the GitHub App (state, PKCE) |
+| `GET /auth/github`, `GET /auth/github/callback` | sign in through the GitHub App (state, PKCE). Signed in by email, it connects GitHub to that account |
+| `/register`, `/verify`, `/login`, `/forgot`, `/reset` | email accounts, plain forms with no `x-csrf`: a POST must come from this site. The password is chosen on the page the mail opens, links work once for an hour, and nothing says whether an address has an account |
 | `GET /install` | to GitHub, to pick projects; comes back to `/app`, where the server checks with GitHub and goes on to `/app/projects` |
 | `POST /api/signout` | |
 | `GET /api/me` | `{ user: {login,name,avatar}, team: {id,name,role}, teams: [{id,name}], csrf, price, limit, used: {charged, waiting, open, left}, card: bool, canAutoMerge, mergedByHand, installed, blocked, demo }` (`blocked` is null, or why nothing new can start, in plain words) money in cents |
@@ -115,4 +116,4 @@ Pages: `/` (what it is and the price), `/app` (work), `/app/projects`, `/app/mon
 
 ## Running it
 
-`npm run demo` starts the service with the pretend GitHub, the pretend Stripe and a sample project, on one port, with no account. Everything else comes from the environment, read once in `src/config.js`: `PUBLIC_URL`, `DATA_DIR`, `SESSION_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_API` and `GITHUB_WEB` (for the pretend one), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_API` (for the pretend one), `TRIPPY_LIVE`, `PORT`, `HOST`, `TRUST_PROXY`, `JOB_MAX_USD`, `JOB_MAX_MINUTES`, `JOBS_PER_PROJECT`, `FREE_OPEN`, `MAX_OPEN`, `NO_CARD_FIXES`, `FREE_COST_USD` (rule 11), `ANTHROPIC_API_KEY`, `ENGINE_DRIVER`, `ENGINE_MODEL`, `ENGINE_EFFORT`, `BOX_RUNTIME`, `BOX_IMAGE`.
+`npm run demo` starts the service with the pretend GitHub, the pretend Stripe and a sample project, on one port, with no account. Everything else comes from the environment, read once in `src/config.js`: `PUBLIC_URL`, `DATA_DIR`, `SESSION_SECRET`, `GITHUB_APP_ID`, `GITHUB_APP_SLUG`, `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, `GITHUB_PRIVATE_KEY`, `GITHUB_WEBHOOK_SECRET`, `GITHUB_API` and `GITHUB_WEB` (for the pretend one), `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_API` (for the pretend one), `TRIPPY_LIVE`, `PORT`, `HOST`, `TRUST_PROXY`, `JOB_MAX_USD`, `JOB_MAX_MINUTES`, `JOBS_PER_PROJECT`, `FREE_OPEN`, `MAX_OPEN`, `NO_CARD_FIXES`, `FREE_COST_USD` (rule 11), `ANTHROPIC_API_KEY`, `ENGINE_DRIVER`, `ENGINE_MODEL`, `ENGINE_EFFORT`, `BOX_RUNTIME`, `BOX_IMAGE`, `AUTHMAIL_SECRET` (authmail's `INTERNAL_SECRET`; without it email accounts say they are not set up), `AUTHMAIL_URL`.

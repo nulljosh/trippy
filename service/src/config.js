@@ -34,7 +34,7 @@ export function readConfig(env = process.env) {
     stripe: { key: env.STRIPE_SECRET_KEY || '', webhookSecret: env.STRIPE_WEBHOOK_SECRET || '', api: env.STRIPE_API ? base('STRIPE_API') : '', live: env.TRIPPY_LIVE === 'yes' },
     engine: { driver: env.ENGINE_DRIVER || 'api', ...(env.ENGINE_MODEL && { model: env.ENGINE_MODEL }), ...(env.ENGINE_EFFORT && { effort: env.ENGINE_EFFORT }), maxUsd: number('JOB_MAX_USD', 4), maxMinutes: number('JOB_MAX_MINUTES', 40) },
     boxRuntime: env.BOX_RUNTIME || '',
-    price: 500, jobsPerProject: number('JOBS_PER_PROJECT', 1),
+    price: 500, mail: { url: env.AUTHMAIL_URL || 'https://authmail.jaybulb.com/internal/mail', secret: env.AUTHMAIL_SECRET || '' }, jobsPerProject: number('JOBS_PER_PROJECT', 1),
     // Rule 11, the tries nobody pays for: pull requests open at once for a new team, the most it can grow to, fixes without a card, and unpaid model cost a month.
     freeOpen: number('FREE_OPEN', 3), maxOpen: number('MAX_OPEN', 20), noCardFixes: number('NO_CARD_FIXES', 3), freeCostUsd: number('FREE_COST_USD', 10),
     quietMs: 5 * 60_000,   // how long a commit without any checks waits before an auto-merge believes there are none

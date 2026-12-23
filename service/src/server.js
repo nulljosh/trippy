@@ -108,6 +108,14 @@ export function createService(ctx) {
     }
     const { may } = r, open = ['/health', '/api/score', '/auth/github', '/auth/github/callback'].includes(path)
     if (may.slow) slow('in:' + ip(req), 30, 20)
+    if (may.public) {   // signing in and out of an email account: no session yet, so the page it came from is what is checked
+      if (method === 'POST') {
+        if (req.headers.origin !== config.origin) throw new Plain(403, 'That came from another site.')
+        slow('pw:' + ip(req), 30, 20)
+        q.raw = await body(req, 8 << 10)
+      }
+      return reply(await r.run(q))
+    }
     const s = open ? null : routes.session(q)
     if (!s && !open && !may.maybe) throw new Plain(401, 'Sign in first.')
     if (may.write || may.form) {
@@ -131,7 +139,8 @@ export function createService(ctx) {
     if (!plain) log(req.method, req.url.split('?')[0], e)
     if (res.headersSent) return res.end()
     const words = plain ? clean(e.message) : 'Something went wrong on our side. Try again.', path = req.url.split('?')[0]
-    if (req.method === 'GET' && !/^\/(api|hooks|health)/.test(path)) return send(req, res, status, TYPES['.html'], page(words, '<p><a href="/app">Go back</a></p>'))
+    const form = /^\/(login|register|forgot|verify|reset)$/.test(path)
+    if (form || (req.method === 'GET' && !/^\/(api|hooks|health)/.test(path))) return send(req, res, status, TYPES['.html'], page(words, form ? '<p><a href="/login">Back to sign in</a></p>' : '<p><a href="/app">Go back</a></p>'), status === 413 ? { connection: 'close' } : {})
     json(req, res, status, { error: words }, status === 413 ? { connection: 'close' } : {})
   })
 

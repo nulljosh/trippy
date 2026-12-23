@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { clean, log, Plain, random, same, seal, sha256, unseal } from './config.js'
 import { newId } from './db.js'
+import { accountRoutes } from './accounts.js'
 import { HANDS, WINDOW, blocked, mergedByHand, moneyPage, noRoom, takeBack, used } from './money.js'
 import { words } from './worker.js'
 
@@ -12,7 +13,7 @@ const JOBS = `select j.*, p.repo, i.number, i.title, i.url issue_url, c.cents c_
   from jobs j join projects p on p.id = j.project join issues i on i.id = j.issue left join charges c on c.job = j.id where j.team = ? and ${SEEN}`
 const parse = t => t ? JSON.parse(t) : null
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
-export const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/site.css"><main class="plain"><h1>${esc(title)}</h1>${body}</main></html>`
+export const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>${esc(title)}</title><link rel="icon" href="/favicon.svg"><link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/base.css"><link rel="stylesheet" href="/site.css"><main class="plain"><h1>${esc(title)}</h1>${body}</main></html>`
 
 export function createRoutes(ctx) {
   const { db, config, github, hooks } = ctx, iso = (ms = 0) => new Date(+ctx.now() + ms).toISOString()
@@ -49,6 +50,7 @@ export function createRoutes(ctx) {
    */
   const syncing = new Map()
   function sync(s) {
+    if (!s.token) return Promise.resolve()
     if (!syncing.has(s.id_hash)) syncing.set(s.id_hash, (async () => {
       const t = tokenOf(s), theirs = new Set((await github.installsOf(t)).map(i => i.id)), out = []
       for (const i of db.all('select i.* from installs i join members m on m.team = i.team where m.user = ? and i.gone is null', s.user.id))
@@ -100,7 +102,7 @@ export function createRoutes(ctx) {
       user: { login: s.user.login, name: s.user.name, avatar: s.user.avatar }, team: { id: team.id, name: team.name, role: s.team.role },
       teams: db.all('select t.id, t.name from teams t join members m on m.team = t.id where m.user = ? order by t.created', s.user.id), csrf: s.csrf,
       price: team.price_cents, limit: team.limit_cents, used: used(db, team, now), card: Boolean(team.stripe_ready), canAutoMerge: n >= HANDS, mergedByHand: n,
-      installed: Boolean(db.get('select 1 from installs where team = ? and gone is null', team.id)), blocked: blocked(db, config, team, now), demo: config.demo,
+      installed: Boolean(db.get('select 1 from installs where team = ? and gone is null', team.id)), github: Boolean(s.token), blocked: blocked(db, config, team, now), demo: config.demo,
     }
   }
   const project = p => ({
@@ -204,6 +206,7 @@ export function createRoutes(ctx) {
   const R = [
     ['GET', '/health', () => { db.get('select 1'); return { ok: true } }, {}],
     ['GET', '/api/score', score, {}],
+    ...accountRoutes({ ctx, home, cookie, page, esc }),
 
     ['GET', '/auth/github', q => {
       const f = github.signIn()
@@ -216,7 +219,9 @@ export function createRoutes(ctx) {
       let t, u
       try { t = await github.exchange(q.query.get('code'), f.verifier); u = await github.user(t.token) } catch (e) { log('sign-in', e.message); throw new Plain(502, 'GitHub did not finish the sign-in. Try again.') }
       const secret = random(), seconds = Math.min(t.seconds || 14 * 86_400, 14 * 86_400)
+      const mine = session(q)
       const s = db.tx(() => {
+        if (mine && !mine.user.github_id && !db.get('select 1 from users where github_id = ?', u.id)) db.run('update users set github_id = ?, avatar = ? where id = ?', u.id, u.avatar_url, mine.user.id)
         db.run('insert into users(id, github_id, login, name, avatar, created) values (?,?,?,?,?,?) on conflict(github_id) do update set login = excluded.login, name = excluded.name, avatar = excluded.avatar', newId(), u.id, u.login, u.name, u.avatar_url, iso())
         const user = db.get('select * from users where github_id = ?', u.id), row = { id_hash: sha256(secret), user: user.id, team: home(user), csrf: random(24), token: seal(config.sessionSecret, 'token', t.token), created: iso(), expires: iso(seconds * 1000) }
         db.insert('sessions', row)
@@ -231,7 +236,7 @@ export function createRoutes(ctx) {
 
     // ---- picking projects on GitHub ----
     ['GET', '/install', (q, s) => {
-      if (!s) return { go: '/auth/github?next=/app/projects' }
+      if (!s?.token) return { go: '/auth/github?next=/app/projects' }
       const state = random()
       return { go: `${config.github.web}/apps/${config.github.slug}/installations/new?state=${state}`, cookies: [sealed('install', { state, team: s.team.id, user: s.user.id })] }
     }, { maybe: true, slow: true }],

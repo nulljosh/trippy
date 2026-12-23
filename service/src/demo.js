@@ -179,7 +179,7 @@ export async function startDemo({ port = 0, dir = mkdtempSync(join(tmpdir(), 'tr
   tides.ci = ci(tides)
   for (const i of ISSUES) github.issue(tides, i)
   const hand = worker && createWorker(ctx, { engine: engine ?? scripted(pace), poll: 300 }).start()
-  return { site, dir, config, ctx, service, server, github, stripe, worker: hand, repos: { tides, notes }, users: { sam, harbour }, async close() { await hand?.stop(); service.close(); server.closeAllConnections(); await new Promise(r => server.close(r)); ctx.db.close(); rmSync(dir, { recursive: true, force: true }) } }
+  return { site, dir, config, ctx, service, server, github, stripe, worker: hand, repos: { tides, notes }, users: { sam, harbour }, async close() { await (hand || null)?.stop(); service.close(); server.closeAllConnections(); await new Promise(r => server.close(r)); ctx.db.close(); rmSync(dir, { recursive: true, force: true }) } }
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

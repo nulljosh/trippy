@@ -36,7 +36,7 @@ function side() {
     me && h('div', 'who', me.demo && h('p', 'demo', 'Demo. Nothing here is real.'), teamPick('team-side'), h('div', 'who-me', face(me.user), h('span', '', say(me.user.login)), h('button', { type: 'button', class: 'btn plain small', on: { click: signOut } }, 'Sign out')))]
 }
 
-const signIn = title => h('div', 'gate', h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', { id: 'top', class: 'title', tabindex: '-1' }, title), h('p', 'dim', TERMS.code), h('a', { class: 'btn go', href: '/auth/github' }, 'Connect GitHub'), h('a', { class: 'on', href: '/' }, 'What Trippy does'))
+const signIn = title => h('div', 'gate', h('img', { src: '/icon.svg', alt: '', width: 56, height: 56 }), h('h1', { id: 'top', class: 'title', tabindex: '-1' }, title), h('p', 'dim', TERMS.code), h('a', { class: 'btn go', href: '/login' }, 'Sign in'), h('a', { class: 'on', href: '/register' }, 'Create an account'), h('a', { class: 'on', href: '/' }, 'What Trippy does'))
 
 function body() {
   if (!store.me) return store.ended ? signIn('Sign in to see your work') : store.wrong.me ? failed('Trippy', store.wrong.me, first) : h('div', 'page', loading(6))
@@ -49,7 +49,7 @@ function body() {
   }
 }
 function strip() {
-  if (store.ended && store.me) return h('div', 'strip', h('span', '', 'You are signed out. What you see may be old.'), h('a', { href: '/auth/github' }, 'Sign in'))
+  if (store.ended && store.me) return h('div', 'strip', h('span', '', 'You are signed out. What you see may be old.'), h('a', { href: '/login' }, 'Sign in'))
   if (store.offline) return h('div', 'strip', h('span', '', store.at ? `No connection. This is how it was at ${new Date(store.at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}.` : 'No connection.'), h('button', { type: 'button', on: { click: () => catchUp() } }, 'Try again'))
 }
 

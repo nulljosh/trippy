@@ -60,7 +60,7 @@ function list(here) {
   const none = !Object.values(p).some(l => l.length)
   return [
     head('Work', [`${plural(open, 'issue')} waiting, `, `${num(p.ready.length)} ready to merge`], !stop && p.waiting.length > 1 && send('all', 'Fix all', here ? 'quiet' : 'go', fixAll)),
-    me && me.installed === false && notice('wait', 'warn', 'Trippy can no longer reach your projects on GitHub.', h('a', { class: 'btn quiet', href: '/install' }, 'Connect again')),
+    me && me.installed === false && me.github && notice('wait', 'warn', 'Trippy can no longer reach your projects on GitHub.', h('a', { class: 'btn quiet', href: '/install' }, 'Connect again')),
     stop,
     (names.length > 1 || total > 8) && h('div', 'filter',
       names.length > 1 && h('label', 'pick', hidden('Project'), h('select', { on: { change: e => go(e.target.value ? `/app?project=${encodeURIComponent(e.target.value)}` : '/app') } }, h('option', { value: '', selected: !ui.project }, 'All projects'), names.map(n => h('option', { value: n, selected: ui.project === n }, clean(n))))),

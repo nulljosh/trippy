@@ -5,7 +5,8 @@ import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 
 const SCHEMA = `
-create table users(id text primary key, github_id integer unique not null, login text not null, name text, avatar text, created text not null);
+create table users(id text primary key, github_id integer unique, login text not null, name text, avatar text, created text not null, email text unique collate nocase, password text);
+create table mailtokens(hash text primary key, email text not null, kind text not null, expires text not null);
 create table teams(id text primary key, name text not null, creator text not null references users(id), limit_cents integer not null default 0, price_cents integer not null, stripe_customer text unique, stripe_ready integer not null default 0, paused text, created text not null);
 create table members(team text not null references teams(id), user text not null references users(id), role text not null check(role in ('owner','member')), primary key(team, user));
 create table invites(token_hash text primary key, team text not null references teams(id), role text not null check(role in ('owner','member')), by_user text not null, created text not null, used text);
