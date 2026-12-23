@@ -180,7 +180,7 @@ export class FakeGitHub {
     if (parts) return this.gitHttp(req, res, parts[1], parts[2], url.search.slice(1))
     this.answer(req, url, path).then(out => {
       if (out?.go) { res.writeHead(303, { location: out.go, ...(out.cookie && { 'set-cookie': `pretend_github=${out.cookie}; Path=/; HttpOnly; SameSite=Lax` }) }); return res.end() }
-      const type = out?.type ?? 'application/json', b = out?.type ? out.text : out === null ? '' : JSON.stringify(out)
+      const type = out?.text === undefined ? 'application/json' : out.type, b = out?.text === undefined ? (out === null ? '' : JSON.stringify(out)) : out.text
       res.writeHead(out === null ? 204 : out?.status ?? 200, { 'content-type': type }); res.end(b)
     }).catch(e => {
       if (!e.status) console.error('pretend GitHub', e)
