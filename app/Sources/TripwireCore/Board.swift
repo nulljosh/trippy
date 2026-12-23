@@ -710,6 +710,29 @@ import SwiftUI
         do { try await github.dispatch(i, fixer: fixer); set(i) { $0.stage = .working; $0.sent = Date(); $0.note = "Sent to GitHub Actions. The pull request shows up here." } }
         catch { trouble = error.localizedDescription }
     }
+    /// The label the iPhone puts on an issue to ask Trippy on the Mac to fix it.
+    public static let macLabel = "trippy-fix"
+    /// iPhone: ask the Mac, which has the Claude or Codex sign-in, so the phone needs none.
+    public func askMac(_ i: Issue) async {
+        if isSample, github == nil { await sampleFix(i); return }
+        guard let github else { return }
+        do { try await github.label(i, Self.macLabel, on: true); set(i) { $0.stage = .queued; $0.note = "Waiting for Trippy on your Mac." } }
+        catch { trouble = error.localizedDescription }
+    }
+    #if os(macOS)
+    /// Mac: what the phone asked for. The label comes off first, so one ask is one try.
+    public func takeAsked(width: Int, openPRs: Bool, engine: Engine) async {
+        guard let github, sweep == nil, sweeping == nil else { return }
+        var ids = Set<String>()
+        for i in issues where i.trusted && i.labels.contains(Self.macLabel) {
+            do { try await github.label(i, Self.macLabel, on: false) } catch { continue }
+            if [.pr, .merged, .working].contains(stage(i)) { continue }
+            if stage(i) != .open { putBack(i) }
+            ids.insert(i.id)
+        }
+        if !ids.isEmpty { start(.init(repo: nil, only: ids, width: width, openPRs: openPRs), engine: engine) }
+    }
+    #endif
     public func newIssue(_ repo: String, title: String, body: String) async -> Issue? {
         guard let github else { return nil }
         do { let i = try await github.newIssue(repo, title: title, body: body); issues.insert(i, at: 0); return i }

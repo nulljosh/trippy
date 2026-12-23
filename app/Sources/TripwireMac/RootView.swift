@@ -61,7 +61,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
             if filter == .progress {
-                ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0 }.equatable()
+                ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0.filter }.equatable()
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
                     .task { while !Task.isCancelled { await board.tally(olderThan: 60); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
             } else { Group {
@@ -832,4 +832,8 @@ struct Glass: NSViewRepresentable {
     init(_ m: NSVisualEffectView.Material) { material = m }
     func makeNSView(context: Context) -> NSVisualEffectView { let v = NSVisualEffectView(); v.material = material; v.blendingMode = .behindWindow; v.state = .followsWindowActiveState; return v }
     func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}
+
+extension Tally.Pile {
+    var filter: Filter { switch self { case .issues: .all; case .pulls: .pulls; case .tests: .tests; case .apps: .apps } }
 }

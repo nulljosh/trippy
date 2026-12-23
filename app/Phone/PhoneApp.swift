@@ -29,26 +29,40 @@ import TripwireCore
 struct Home: View {
     @ObservedObject var board: Board
     let signOut: () -> Void
-    @State private var repo: String?
     @State private var query = ""
     @State private var asking = false
     @State private var picked: String? = UserDefaults.standard.string(forKey: "open")
     @AppStorage("fixer") private var fixer = ""
+    @AppStorage("onGitHub") private var onGitHub = false
     @State private var settings = false
 
-    @State private var pile = UserDefaults.standard.string(forKey: "pile") ?? "All"   // the picture test opens a pile by name
+    @State private var page: String? = UserDefaults.standard.string(forKey: "pile") ?? "Issues"   // the picture test opens a page by name
+    var repo: String? { page.flatMap { $0.hasPrefix("repo:") ? String($0.dropFirst(5)) : nil } }
+    var pile: String { repo == nil ? page ?? "Issues" : "Issues" }
     @State private var writing = false
-    static let piles: [(String, [Stage]?)] = [("All", nil), ("To do", [.open]), ("Pull requests", [.pr]), ("Parked", [.person, .failed])]
+    static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("Progress", "chart.xyaxis.line")]
     static let tests = "Tests"
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open]), ("Did not work", [.failed]), ("Parked", [.person])]
     var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/trippy" : fixer }
 
+    /// The Mac has your Claude or Codex sign-in. GitHub Actions works with the Mac off, with the fixer repo's own keys.
+    func fix(_ i: Issue) async { if onGitHub { await board.dispatch(i, fixer: target) } else { await board.askMac(i) } }
+
     var body: some View {
         NavigationSplitView(columnVisibility: .constant(.all)) {
-            list.navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 440)
+            sidebar.navigationSplitViewColumnWidth(min: 200, ideal: 230, max: 280)
+        } content: {
+            Group {
+                if page == "Progress" {
+                    ProgressPage(tallies: board.tallies, left: board.left) { page = $0 == .issues ? "Issues" : $0 == .pulls ? "Pull requests" : $0 == .tests ? "Tests" : "Progress" }
+                        .background(Look.bg).navigationTitle("Progress")
+                        .task { await board.tally(olderThan: 60) }
+                } else { list }
+            }
+            .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 440)
         } detail: {
-            if let i = board.issues.first(where: { $0.id == picked }) { PhoneDetail(board: board, issue: i, fixer: target).id(i.id) }
+            if let i = board.issues.first(where: { $0.id == picked }) { PhoneDetail(board: board, issue: i) { await fix(i) }.id(i.id) }
             else { Blank(board.issues.isEmpty ? "Trippy" : "Pick an issue").frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg) }
         }
         .navigationSplitViewStyle(.balanced)
@@ -64,37 +78,21 @@ struct Home: View {
         guard let i = board.issues.first(where: { $0.id == "you/harbour#9" }) else { return }
         while !Task.isCancelled {
             board.set(i) { $0.stage = .pr }; await wait(3)
-            withAnimation { pile = Self.tests }; await wait(2.5)
-            withAnimation { pile = "Pull requests" }; await wait(1.5)
+            withAnimation { page = Self.tests }; await wait(2.5)
+            withAnimation { page = "Pull requests" }; await wait(1.5)
             picked = i.id; await wait(3.5)
             withAnimation { board.set(i) { $0.stage = .merged } }; await wait(2)
-            picked = nil; withAnimation { pile = "All" }
+            picked = nil; withAnimation { page = "Issues" }
         }
     }
 
     var list: some View {
-        let want = Self.piles.first { $0.0 == pile }?.1
+        let want: [Stage]? = pile == "Pull requests" ? [.pr] : nil
         let all = board.issues(in: repo).filter { want?.contains(board.stage($0)) ?? true }
         let shown = query.isEmpty ? all : all.filter { $0.title.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query) || "#\($0.number)" == query }
         return List(selection: $picked) {
-            chips.listRowBackground(Look.bg).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
             if let t = board.trouble { Label(t, systemImage: "exclamationmark.circle.fill").foregroundColor(Look.bad).listRowBackground(Look.bg).listRowSeparator(.hidden) }
-            if pile == Self.tests { tests } else { ForEach(Self.order, id: \.0) { name, stages in
-                let part = shown.filter { stages.contains(board.stage($0)) }
-                if !part.isEmpty {
-                    Section {
-                        ForEach(part) { i in
-                            row(i).tag(i.id).listRowBackground(picked == i.id ? Look.raised : Look.bg).listRowSeparatorTint(Look.line)
-                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {  // a long swipe must not merge or fix by accident
-                                    if board.stage(i) == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } }.tint(Look.merged) }
-                                    else if i.trusted, [.open, .person, .failed].contains(board.stage(i)) { Button("Fix") { Task { await board.dispatch(i, fixer: target) } }.tint(Look.button) }
-                                }
-                                .swipeActions(edge: .leading) { Link("GitHub", destination: board.record(i).pr ?? i.url).tint(Look.accent) }
-                        }
-                    } header: { Text("\(name)  \(part.count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }
-                        .textCase(nil)
-                }
-            } }
+            if pile == Self.tests { tests } else { sections(shown) }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Look.bg)
         .overlay {
@@ -105,38 +103,55 @@ struct Home: View {
         .bottomBar { if query.isEmpty, !board.issues.isEmpty, pile != Self.tests { bar } }
         .searchable(text: $query, prompt: pile == Self.tests ? "Search tests" : "Search issues")
         .refreshable { if pile == Self.tests { await board.loadBuilds() } else { await board.refresh(all: true) } }
-        .navigationTitle(repo.map { String($0.split(separator: "/").last ?? "") } ?? "All projects")
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) { Button { settings = true } label: { Label("Settings", systemImage: "gearshape") } }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    Picker("Project", selection: $repo) {
-                        Text("All projects").tag(String?.none)
-                        ForEach(board.repos, id: \.repo) { Text("\(String($0.repo.split(separator: "/").last ?? "")) (\($0.count))").tag(String?.some($0.repo)) }
-                    }
-                } label: { Label("Project", systemImage: repo == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill") }
-            }
-        }
+        .navigationTitle(repo.map { String($0.split(separator: "/").last ?? "") } ?? pile)
     }
 
-    var chips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Self.piles, id: \.0) { p in
-                    let n = board.issues(in: repo).filter { p.1?.contains(board.stage($0)) ?? (board.stage($0) != .merged) }.count
-                    chip(p.0, n)
+    @ViewBuilder func sections(_ shown: [Issue]) -> some View {
+        ForEach(Self.order, id: \.0) { name, stages in
+                let part = shown.filter { stages.contains(board.stage($0)) }
+                if !part.isEmpty {
+                    Section {
+                        ForEach(part) { i in
+                            row(i).tag(i.id).listRowBackground(picked == i.id ? Look.raised : Look.bg).listRowSeparatorTint(Look.line)
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {  // a long swipe must not merge or fix by accident
+                                    if board.stage(i) == .pr, board.pulls[i.id]?.canMerge == true { Button("Merge") { Task { await board.merge(i) } }.tint(Look.merged) }
+                                    else if i.trusted, [.open, .person, .failed].contains(board.stage(i)) { Button("Fix") { Task { await fix(i) } }.tint(Look.button) }
+                                }
+                                .swipeActions(edge: .leading) { Link("GitHub", destination: board.record(i).pr ?? i.url).tint(Look.accent) }
+                        }
+                    } header: { Text("\(name)  \(part.count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }
+                        .textCase(nil)
                 }
-                chip(Self.tests, board.red.filter { repo == nil || $0.repo == repo }.count)
-            }.padding(.horizontal, 16)
-        }
+            }
     }
 
-    func chip(_ name: String, _ n: Int) -> some View {
-        let on = name == pile
-        return Button { pile = name } label: {
-            Text("\(name)  \(n)").font(.subheadline.weight(on ? .semibold : .regular).monospacedDigit()).foregroundColor(on ? Look.bg : Look.text)
-                .padding(.horizontal, 16).frame(minHeight: 36).background(on ? Look.text : Look.raised, in: Capsule()).padding(.vertical, 4).contentShape(Rectangle())
-        }.buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+    /// The Mac's sidebar: the piles, then the projects, then Settings.
+    var sidebar: some View {
+        List(selection: $page) {
+            ForEach(Self.pages, id: \.0) { name, icon in
+                Label(name, systemImage: icon).badge(count(name)).tag(String?.some(name))
+            }
+            if !board.repos.isEmpty {
+                Section("Projects") {
+                    ForEach(board.repos, id: \.repo) { r in
+                        Label(String(r.repo.split(separator: "/").last ?? ""), systemImage: "folder").badge(r.count).tag(String?.some("repo:" + r.repo))
+                    }
+                }
+            }
+            Section { Button { settings = true } label: { Label("Settings", systemImage: "gearshape") } }
+        }
+        .listStyle(.sidebar).scrollContentBackground(.hidden).background(Look.surface)
+        .navigationTitle("Trippy")
+        .refreshable { await board.refresh(all: true) }
+    }
+
+    func count(_ page: String) -> Int {
+        switch page {
+        case "Issues": board.issues.filter { board.stage($0) != .merged }.count
+        case "Pull requests": board.issues.filter { board.stage($0) == .pr }.count
+        case "Tests": board.red.count
+        default: 0
+        }
     }
 
     /// The main branch of every project. Tests has the number that are failing.
@@ -147,7 +162,7 @@ struct Home: View {
             if !part.isEmpty {
                 Section {
                     ForEach(part) { b in
-                        BuildRow(board: board, b, height: 44, fix: { Task { if let i = await board.report(b) { await board.dispatch(i, fixer: target); picked = i.id } } }, open: { picked = $0.id })
+                        BuildRow(board: board, b, height: 44, fix: { Task { if let i = await board.report(b) { await fix(i); picked = i.id } } }, open: { picked = $0.id })
                             .listRowBackground(Look.bg).listRowSeparatorTint(Look.line)
                     }
                 } header: { Text("\(s.words)  \(part.count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }.textCase(nil)
@@ -162,8 +177,8 @@ struct Home: View {
                 .buttonStyle(.plain).foregroundColor(Look.text).disabled(board.repos.isEmpty).accessibilityLabel("New issue")
             if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton(height: 48)) }
             Button { asking = true } label: { Text("Sweep").frame(maxWidth: .infinity) }.buttonStyle(MainButton(height: 48)).disabled(board.waiting(in: repo).isEmpty)
-                .confirmationDialog("Send issues to the fixer in GitHub Actions?", isPresented: $asking, titleVisibility: .visible) {
-                    ForEach([3, 10], id: \.self) { n in Button("Newest \(min(n, board.waiting(in: repo).count))") { Task { for i in board.waiting(in: repo).prefix(n) { await board.dispatch(i, fixer: target) } } } }
+                .confirmationDialog(onGitHub ? "Send issues to the fixer in GitHub Actions?" : "Send issues to Trippy on your Mac?", isPresented: $asking, titleVisibility: .visible) {
+                    ForEach([3, 10], id: \.self) { n in Button("Newest \(min(n, board.waiting(in: repo).count))") { Task { for i in board.waiting(in: repo).prefix(n) { await fix(i) } } } }
                 } message: { Text("Each one comes back as a pull request, or as a note on the issue saying why not.") }
         }
         .padding(.horizontal, 16).padding(.vertical, 8).floatingBar()
@@ -172,7 +187,12 @@ struct Home: View {
     var setup: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Who fixes", selection: $onGitHub) { Text("My Mac").tag(false); Text("GitHub Actions").tag(true) }
+                } footer: { Text(onGitHub ? "Works with your Mac off. It uses the keys kept in the fixer repo." : "Trippy on your Mac fixes them with your Claude or Codex plan. Nothing to sign in to here. Leave the Mac on.") }
+                if onGitHub {
                 Section { TextField(target, text: $fixer).textInputAutocapitalization(.never).autocorrectionDisabled() } header: { Text("Fixer repo") } footer: { Text("The repo whose fix.yml workflow writes the fixes. Fork nulljosh/trippy to have your own.") }
+                }
                 Section { Button("Sign Out", role: .destructive) { settings = false; signOut() } } footer: { Text(board.me.map { "Signed in as \($0.login)" } ?? "") }
             }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { settings = false } }
         }
@@ -199,7 +219,7 @@ struct Home: View {
 struct PhoneDetail: View {
     @ObservedObject var board: Board
     let issue: Issue
-    let fixer: String
+    let fix: () async -> Void
 
     var body: some View {
         let r = board.record(issue), s = board.pulls[issue.id], link = r.pr ?? issue.url
@@ -228,7 +248,7 @@ struct PhoneDetail: View {
             if ![.working, .merged, .ready].contains(r.stage) {
                 Group {
                     if r.stage == .pr { Button { Task { await board.merge(issue) } } label: { Text("Merge").frame(maxWidth: .infinity) }.disabled(s?.canMerge != true) }
-                    else { Button { Task { await board.dispatch(issue, fixer: fixer) } } label: { Text("Fix").frame(maxWidth: .infinity) } }
+                    else { Button { Task { await fix() } } label: { Text("Fix").frame(maxWidth: .infinity) } }
                 }.buttonStyle(MainButton(height: 48)).frame(maxWidth: 480).padding(.horizontal, 16).padding(.vertical, 8).frame(maxWidth: .infinity)
                     .floatingBar()
             }

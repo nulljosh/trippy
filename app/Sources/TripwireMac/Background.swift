@@ -21,7 +21,7 @@ import TripwireCore
     func start() {
         if Self.checking { listen(); Task { await Check.run() }; return }
         board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; board.engineNow = { [prefs] in prefs.engine }
-        Task { await board.refresh(); sweepIfAsked(); carryOn(); await board.keepFresh { [weak self] in self?.carryOn() } }
+        Task { await board.refresh(); sweepIfAsked(); await takeAsked(); await board.keepFresh { [weak self] in Task { await self?.takeAsked() } } }
         Task {   // open pull requests change on GitHub while the app just sits there
             while !Task.isCancelled { try? await Task.sleep(nanoseconds: 90_000_000_000); await board.checkPulls() }
         }
@@ -41,6 +41,12 @@ import TripwireCore
         NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification).sink { n in
             if Self.isMain(n.object as? NSWindow), NSApp.activationPolicy() != .regular { NSApp.setActivationPolicy(.regular) }
         }.store(in: &hearing)
+    }
+
+    /// What the iPhone asked for goes first, then whatever else is waiting.
+    func takeAsked() async {
+        await board.takeAsked(width: prefs.width, openPRs: prefs.openPRs, engine: prefs.engine)
+        carryOn()
     }
 
     /// In the background, whatever is waiting gets taken up without anyone pressing Sweep.

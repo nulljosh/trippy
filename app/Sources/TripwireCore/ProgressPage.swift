@@ -1,31 +1,33 @@
 import Charts
 import SwiftUI
-import TripwireCore
 
 extension Tally.Pile {
-    var filter: Filter { switch self { case .issues: .all; case .pulls: .pulls; case .tests: .tests; case .apps: .apps } }
     var icon: String { switch self { case .issues: "smallcircle.filled.circle"; case .pulls: "arrow.triangle.pull"; case .tests: "checkmark.seal"; case .apps: "bag" } }
-    var name: String { self == .tests ? "Failing projects" : self == .apps ? "Apps not live" : filter.title }
+    var name: String { switch self { case .issues: "Issues"; case .pulls: "Pull requests"; case .tests: "Failing projects"; case .apps: "Apps not live" } }
     /// One colour each, on every chart. Checked for colour blindness on both backgrounds.
     var colour: Color { switch self { case .issues: Look.accent; case .pulls: Look.live; case .tests: Look.merged; case .apps: Color(light: 0x9A6700, dark: 0xBB8009) } }
 }
 
 /// What is left, how long it takes, and the same over time. One page as wide as the window, and the charts take whatever height there is.
 /// It takes plain values, so it is only drawn again when a count changes and not on every step of a fix.
-struct ProgressPage: View, Equatable {
-    enum Span: String, CaseIterable { case day = "24 hours", week = "8 days" }
+public struct ProgressPage: View, Equatable {
+    public enum Span: String, CaseIterable { case day = "24 hours", week = "8 days" }
     let tallies: [Tally], left: [Left]
     var under = false   // the window's own buttons are over the title
-    var open: (Filter) -> Void = { _ in }
+    var open: (Tally.Pile) -> Void = { _ in }
     @State var span: Span = .day
     @State private var at: Date?   // under the pointer
-    static func == (a: Self, b: Self) -> Bool { a.tallies == b.tallies && a.left == b.left && a.under == b.under }
+    public nonisolated static func == (a: Self, b: Self) -> Bool { a.tallies == b.tallies && a.left == b.left && a.under == b.under }
+
+    public init(tallies: [Tally], left: [Left], under: Bool = false, span: Span = .day, open: @escaping (Tally.Pile) -> Void = { _ in }) {
+        self.tallies = tallies; self.left = left; self.under = under; self.open = open; _span = State(initialValue: span)
+    }
 
     var now: Date { tallies.last?.at ?? Date() }
     var since: Date { now.addingTimeInterval(span == .day ? -86_400 : -8 * 86_400) }
     var shown: [Tally] { tallies.filter { $0.at >= since } }
 
-    var body: some View {
+    public var body: some View {
         let shown = shown, late = shown.filter { $0.tests != nil && $0.apps != nil }, outlook = Board.outlook(left)
         // Kept since Trippy began counting them. Two dots are not a line yet.
         let more = late.count > 1 && late[late.count - 1].at.timeIntervalSince(late[0].at) > 1800
@@ -59,7 +61,7 @@ struct ProgressPage: View, Equatable {
 
     /// One pile. Pressing it opens its page.
     func tile(_ l: Left) -> some View {
-        Button { open(l.pile.filter) } label: {
+        Button { open(l.pile) } label: {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 6) { Image(systemName: l.pile.icon).foregroundColor(l.pile.colour); Text(l.pile.name).foregroundColor(Look.sub) }.font(.callout)
                 Text("\(l.count)").font(.system(size: 28, weight: .bold)).monospacedDigit()
@@ -67,7 +69,7 @@ struct ProgressPage: View, Equatable {
             }
             .padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundColor(Look.text).help("Open \(l.pile.filter.title)")
+        }.buttonStyle(.plain).foregroundColor(Look.text).help("Open \(l.pile.name)")
     }
 
     /// The name of a chart, and beside it what each colour is and what it says under the pointer, or now.

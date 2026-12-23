@@ -26,12 +26,15 @@ final class Walk: XCTestCase {
         press(find("Add Command R to refresh"), "issue"); look()
         press(app.buttons["Fix"], "Fix"); XCTAssertTrue(app.buttons["Merge"].waitForExistence(timeout: 15), "no pull request came back"); look(3)
         back()
-        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pull requests'")).firstMatch, "pull requests")
+        app.navigationBars.buttons.element(boundBy: 0).tap()   // back to the sidebar
+        press(find("Pull requests"), "pull requests")
         press(find("Settings sheet cuts off"), "pull request"); app.swipeUp(velocity: .slow); look()
         press(app.buttons["Merge"], "Merge"); look(3)
         XCTAssertTrue(find("Merged").waitForExistence(timeout: 10), "it did not merge")
         back()
-        press(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Tests'")).firstMatch, "tests"); look()
+        app.navigationBars.buttons.element(boundBy: 0).tap()   // back to the sidebar
+        press(find("Tests"), "tests"); look()
+        app.navigationBars.buttons.element(boundBy: 0).tap()   // back to the sidebar
         press(app.buttons["Settings"], "Settings"); look()
         press(app.buttons["Sign Out"], "Sign Out")
         XCTAssertTrue(app.buttons["Look Around With Sample Issues"].waitForExistence(timeout: 10)); look(3)

@@ -12,7 +12,11 @@ Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned do
 2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed). Apple wants a recording from a real iPhone; only Joshua can make it. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.
 3. `docs/ROADMAP.md` and `docs/RESEARCH.md` are in the main folder, not committed. The merge hole they describe is closed since 2.5.0.
 
-## 2.5.0
+## 2.6.0
+- The iPhone has the Mac's sidebar (Issues, Pull requests, Tests, Progress, Projects, Settings).
+- Fix on the iPhone puts the label `trippy-fix` on the issue (`Board.askMac`). Trippy on the Mac takes it off and fixes it with its own Claude or Codex sign-in (`Board.takeAsked`, at launch and every minute). Settings, Who fixes, switches back to GitHub Actions. Not tried with a real issue from a real phone yet.
+- The iPhone app did not compile from 2.4.0 to 2.5.0 (`StoreBoard.gather` called a Mac-only function). Build it for the simulator before a release: nothing on a push caught it in time.
+
 - **Progress page** (`Tally.swift`, `ProgressPage.swift`): open issues and pull requests over the last 24 hours or 8 days, what was finished, and how long the rest takes at the pace of the last 24 hours (`Tally.days`, `Board.outlook`). History is in `progress.json`; hours the app was closed are asked from GitHub. Failing projects and apps have no history before this version.
 - Every pull request Trippy merges by itself goes through `GitHub.refuse` when it is read (`GitHub.review`). Before, one written by `fix.yml` skipped that check.
 

@@ -159,7 +159,11 @@ public extension Board {
     /// Everything red joins the line before a sweep of every project: failing tests, and versions Apple turned down.
     func gather() async {
         guard !UserDefaults.standard.bool(forKey: "gatherOff") else { return }
+#if os(macOS)
         for b in red where !Task.isCancelled { _ = await take(b) }
+#else
+        for b in red where !Task.isCancelled { _ = await report(b) }
+#endif
         for a in turned where !Task.isCancelled && rejections[a.id]?.answered != true && !waitsForBuild(a) { _ = await report(a) }
     }
 }

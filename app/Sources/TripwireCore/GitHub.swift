@@ -374,6 +374,9 @@ public struct GitHub: Sendable {
     }
 
     /// Hand the issue to the fixer in GitHub Actions. This is how the iPhone fixes things: it has no git and no models.
+    public func label(_ i: Issue, _ name: String, on: Bool) async throws {
+        _ = try await data(on ? "POST" : "DELETE", "/repos/\(i.repo)/issues/\(i.number)/labels" + (on ? "" : "/\(name)"), on ? ["labels": [name]] : nil)
+    }
     public func dispatch(_ issue: Issue, fixer: String) async throws {
         _ = try await data("POST", "/repos/\(fixer)/actions/workflows/fix.yml/dispatches",
                            ["ref": "main", "inputs": ["repo": issue.repo, "run_id": issue.failingRun ?? "", "issue": String(issue.number)]])
