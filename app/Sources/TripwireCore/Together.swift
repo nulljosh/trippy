@@ -34,12 +34,14 @@ extension Board {
         packing = true; defer { packing = false }
         // A checkout that was cleaned away can't be sent, so that one is written again.
         for i in unsent(in: repo) where !FileManager.default.fileExists(atPath: record(i).patch?.dir ?? "") { set(i) { $0.stage = .open; $0.patch = nil; $0.unsent = nil } }
-        for name in Set(unsent(in: repo).map(\.repo)).sorted() {
+        for name in Self.fullestFirst(unsent(in: repo).map(\.repo)) {
             let line = inLine(), next = nextTogether(name)
-            guard !next.isEmpty, line.values.reduce(0, +) < Self.mostInLine, !Task.isCancelled else { continue }
+            guard !next.isEmpty, !Task.isCancelled else { continue }
+            // The long wait is for a Mac. A project whose checks run without one never waits behind those that need it.
+            guard line.values.reduce(0, +) < Self.mostInLine || !Self.needsMac(record(next[0]).patch?.dir ?? "") else { continue }
             let alone = record(next[0]).most == 1
             guard line[name, default: 0] < (alone ? Self.mostWaiting : 1), Date().timeIntervalSince(looked[name] ?? .distantPast) > 600 else { continue }
-            if next.count == 1 { if await openPR(next[0], engine: engine) != nil { looked[name] = Date() }; continue }
+            if next.count == 1 { await sendAlone(next[0], engine: engine); continue }
             next.forEach { busy.insert($0.id) }; defer { next.forEach { busy.remove($0.id) } }
             do {
                 let all = next.compactMap { i in record(i).patch.map { (i, $0) } }
@@ -52,6 +54,36 @@ extension Board {
                 }
                 if let url, let s = try? await github.status(url) { for i in next where went.contains(i.id) { pulls[i.id] = s } }
             } catch { looked[name] = Date(); for i in next { set(i) { $0.note = error.localizedDescription } } }
+        }
+    }
+
+    /// One fix by itself, moved onto the main branch as it is now. It may have waited for hours, and git sends the whole project
+    /// when GitHub's main is not the one it knows, which GitHub refuses for a big one.
+    func sendAlone(_ i: Issue, engine: Engine) async {
+        guard let github, let me, let patch = record(i).patch, busy.insert(i.id).inserted else { return }
+        do {
+            let new = try await Fixer(github: github, token: token, me: me, engine: engine).renew(patch, for: i)
+            busy.remove(i.id)
+            guard let new else {   // main has changed the same lines since, so it is written again on top of that
+                set(i) { $0.stage = .open; $0.patch = nil; $0.unsent = nil; $0.most = nil; $0.packs = nil; $0.note = "" }
+                try? FileManager.default.removeItem(atPath: patch.dir); return
+            }
+            set(i) { $0.patch = new }
+            if await openPR(i, engine: engine) != nil { looked[i.repo] = Date() }
+        } catch { busy.remove(i.id); looked[i.repo] = Date(); set(i) { $0.note = error.localizedDescription } }
+    }
+
+    nonisolated static func fullestFirst(_ repos: [String]) -> [String] {
+        Dictionary(grouping: repos) { $0 }.sorted { ($1.value.count, $0.key) < ($0.value.count, $1.key) }.map(\.key)
+    }
+
+    /// Whether any of a project's checks runs on a Mac, read from the checkout. When that can't be seen, the answer is yes.
+    nonisolated static func needsMac(_ dir: String) -> Bool {
+        let at = dir + "/.github/workflows"
+        guard FileManager.default.fileExists(atPath: dir) else { return true }
+        return ((try? FileManager.default.contentsOfDirectory(atPath: at)) ?? []).contains {
+            guard let t = try? String(contentsOfFile: at + "/" + $0, encoding: .utf8) else { return true }
+            return t.contains("macos") || t.contains("self-hosted") || t.contains(/runs-on:\s*\$/)
         }
     }
 
@@ -135,6 +167,24 @@ extension Fixer {
         let sent = all.filter { p in went.contains { $0.id == p.0.id } }
         let url = try await github.openPR(repo, branch: branch, base: into, title: "\(sent.count) fixes together: \(sent.map { "#\($0.0.number)" }.joined(separator: ", "))", body: Self.words(sent))
         return (url, Set(went.map(\.id)))
+    }
+
+    /// The same change on top of the main branch as it is now, in the same folder. Nil when it no longer fits there.
+    func renew(_ patch: Patch, for issue: Issue) async throws -> Patch? {
+        let dir = Self.workRoot + "/\(Self.short(issue.repo))-together"
+        try? FileManager.default.removeItem(atPath: dir)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let base = try await Shelf.shared.checkout("https://github.com/\(issue.repo).git", name: Self.short(issue.repo), into: dir, git: Self.credential, env: gitEnv)
+        return try await Self.moved(patch, for: issue, to: dir, base: base, me: me)
+    }
+    static func moved(_ patch: Patch, for issue: Issue, to dir: String, base: String, me: GitHub.User) async throws -> Patch? {
+        let (tip, went) = try await pack([(issue, patch)], in: dir, base: base, me: me)
+        guard !went.isEmpty else { return nil }
+        var new = patch; new.base = base
+        new.tree = try await Shell.must("git", ["rev-parse", "\(tip)^{tree}"], in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only now does the old checkout go, so there is always one good copy.
+        try FileManager.default.removeItem(atPath: patch.dir); try FileManager.default.moveItem(atPath: dir, toPath: patch.dir)
+        return new
     }
 
     static func words(_ all: [(Issue, Patch)]) -> String {

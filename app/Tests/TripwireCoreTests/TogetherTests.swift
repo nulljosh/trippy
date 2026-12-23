@@ -58,6 +58,30 @@ import XCTest
         let left = try await git("status", "--porcelain", in: dir); XCTAssertEqual(left, "")
     }
 
+    func testOneThatWaitedLongMovesToTheNewestMain() async throws {
+        let (far, fix) = try await project(), (i, p) = try await fix(1, ["b.txt": "two\n"]), (j, q) = try await fix(2, ["a.txt": "mine\n"])
+        try "theirs\n".write(toFile: far + "/a.txt", atomically: true, encoding: .utf8); try await git("add", "-A", in: far); try await git("commit", "-qm", "2", in: far)
+        func fresh() async throws -> (String, String) {
+            let d = try temporaryFolder() + "/t"; try await git("clone", "-q", far, d, in: far)
+            return (d, try await git("rev-parse", "HEAD", in: d).trimmingCharacters(in: .whitespacesAndNewlines))
+        }
+        let (d, tip) = try await fresh(), new = try await Fixer.moved(p, for: i, to: d, base: tip, me: me)
+        XCTAssertEqual(new?.base, tip); XCTAssertEqual(new?.dir, p.dir)
+        let c = try await Fixer.commit(try XCTUnwrap(new), message: "m", me: me)
+        let a = try await git("show", "\(c):a.txt", in: p.dir), b = try await git("show", "\(c):b.txt", in: p.dir), n = try await git("rev-list", "--count", "\(tip)..\(c)", in: p.dir)
+        XCTAssertEqual([a, b, n], ["theirs\n", "two\n", "1\n"])
+        let (e, tip2) = try await fresh(), no = try await Fixer.moved(q, for: j, to: e, base: tip2, me: me)
+        XCTAssertNil(no, "main changed the same lines"); XCTAssertTrue(FileManager.default.fileExists(atPath: q.dir))
+    }
+
+    func testOnlyProjectsThatNeedAMacWaitForOne() throws {
+        let d = try temporaryFolder(); XCTAssertFalse(Board.needsMac(d)); XCTAssertTrue(Board.needsMac(d + "/gone"))
+        try FileManager.default.createDirectory(atPath: d + "/.github/workflows", withIntermediateDirectories: true)
+        func says(_ s: String) throws -> Bool { try s.write(toFile: d + "/.github/workflows/t.yml", atomically: true, encoding: .utf8); return Board.needsMac(d) }
+        XCTAssertFalse(try says("runs-on: ubuntu-latest")); XCTAssertTrue(try says("runs-on: macos-15")); XCTAssertTrue(try says("runs-on: ${{ matrix.os }}"))
+        XCTAssertEqual(Board.fullestFirst(["b", "c", "a", "c"]), ["c", "a", "b"])
+    }
+
     func testHowManyGoTogether() throws {
         XCTAssertEqual(try board(9).nextTogether("a/b").count, Board.mostTogether)
         XCTAssertEqual(try board(4, diff: String(repeating: "x", count: 20_000)).nextTogether("a/b").count, 2, "no more than one reader can take in")
