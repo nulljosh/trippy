@@ -378,7 +378,7 @@ export function createRoutes(ctx) {
     async backFromGitHub(q, s) {
       const id = Number(q.query.get('installation_id'))
       if (!Number.isSafeInteger(id) || id <= 0) return null
-      if (!s) return { go: `/auth/github?next=${encodeURIComponent(`/app?installation_id=${id}`)}` }
+      if (!s?.token) return { go: `/auth/github?next=${encodeURIComponent(`/app?installation_id=${id}`)}` }
       const f = opened(q, 'install'), asked = f && f.user === s.user.id && same(f.state, q.query.get('state'))
       let team = s.team.id
       // Without our own note they may have followed someone's link, so it only goes to a team that is theirs to decide about.

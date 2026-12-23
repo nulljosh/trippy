@@ -112,6 +112,7 @@ export function createService(ctx) {
       if (method === 'POST') {
         if (req.headers.origin !== config.origin) throw new Plain(403, 'That came from another site.')
         slow('pw:' + ip(req), 30, 20)
+        if (path === '/register' || path === '/forgot') slow('mail:' + ip(req), 8, 0.2)
         q.raw = await body(req, 8 << 10)
       }
       return reply(await r.run(q))
