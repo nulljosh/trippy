@@ -15,7 +15,6 @@ import XCTest
         var rerun = 201, update = 202
         var main: [[String: Any]] = [], before: [[String: Any]] = [], open: [[String: Any]] = []   // the main branch's runs after the merge and before it
     }
-    var world = World(), was: Any?
 
     override func setUp() async throws {
         let was = UserDefaults.standard.object(forKey: "autoMerge"); UserDefaults.standard.set(true, forKey: "autoMerge")
@@ -24,7 +23,7 @@ import XCTest
     }
 
     func serve(_ w: World) {
-        world = w; let key = w.runs.map { "\($0.id)\($0.attempts.count)" }.joined().hashValue & 0xffff
+        let key = w.runs.map { "\($0.id)\($0.attempts.count)" }.joined().hashValue & 0xffff
         GitHub.proofs.clear()
         FakeGitHub.reply = { r, body in
             let p = r.url!.path, q = r.url!.query ?? "", m = r.httpMethod
