@@ -41,4 +41,27 @@ final class MoneyTests: XCTestCase {
         XCTAssertEqual(Stripe.form(["recurring[interval]": "month"]), "recurring%5Binterval%5D=month")
         XCTAssertEqual(StripePrice(id: "a", product: "p", name: "Pro", cents: 299, currency: "usd", interval: "month", every: 1).words.hasSuffix("a month"), true)
     }
+
+    func testKeepsTheLastNumbers() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("money-\(UUID().uuidString)/money.json")
+        defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+        XCTAssertNil(MoneyCache.read(file))
+        var app = AppMoney(id: "a"); app.downloads = 3; app.income = ["CAD": 2.5]
+        let kept = MoneyCache(sales: Sales(apps: [app], days: [.init(date: "2026-01-01", downloads: 1)]),
+                              stripe: StripeMoney(monthly: ["CAD": 5], subscribers: 2), rates: ["USD": 0.7])
+        kept.write(file)
+        XCTAssertEqual(MoneyCache.read(file), kept)
+    }
+
+    #if os(macOS)
+    func testRemembersAReportAppleWillNeverMake() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-23T20:00:00Z")!
+        XCTAssertTrue(SalesReports.settled("2026-12-10", now: now))
+        XCTAssertFalse(SalesReports.settled("2026-12-20", now: now))   // Apple may still be putting it together
+        XCTAssertTrue(SalesReports.settled("2026-11", now: now))
+        XCTAssertFalse(SalesReports.settled("2026-12", now: now))
+        XCTAssertTrue(SalesReports.settled("2025", now: now))
+        XCTAssertFalse(SalesReports.settled("2026", now: now))
+    }
+    #endif
 }

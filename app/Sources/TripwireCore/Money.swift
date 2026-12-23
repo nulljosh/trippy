@@ -1,7 +1,7 @@
 import Foundation
 
 /// What one app has sold, added up from Apple's sales reports. Amounts are what Apple owes you, by currency.
-public struct AppMoney: Identifiable, Equatable, Sendable {
+public struct AppMoney: Identifiable, Equatable, Codable, Sendable {
     public var id: String             // the SKU, which in-app purchases point back to
     public var name = "", appID = ""  // Apple's number, for changing the price
     public var downloads = 0, lately = 0
@@ -9,9 +9,9 @@ public struct AppMoney: Identifiable, Equatable, Sendable {
     public init(id: String) { self.id = id }
 }
 
-public struct Sales: Equatable, Sendable {
+public struct Sales: Equatable, Codable, Sendable {
     public init(apps: [AppMoney] = [], days: [Day] = []) { self.apps = apps; self.days = days }
-    public struct Day: Identifiable, Equatable, Sendable {
+    public struct Day: Identifiable, Equatable, Codable, Sendable {
         public let date: String; public let downloads: Int; public var id: String { date }
         public init(date: String, downloads: Int) { self.date = date; self.downloads = downloads }
     }
@@ -85,6 +85,18 @@ public struct Sales: Equatable, Sendable {
     }
 }
 
+/// The last numbers read, kept on disk so the page has them at once while it reads new ones.
+public struct MoneyCache: Equatable, Codable, Sendable {
+    public var sales: Sales?, stripe: StripeMoney?, rates: [String: Double]
+    public init(sales: Sales?, stripe: StripeMoney?, rates: [String: Double]) { self.sales = sales; self.stripe = stripe; self.rates = rates }
+    public static var file: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tripwire/money.json") }
+    public static func read(_ from: URL = file) -> MoneyCache? { (try? Data(contentsOf: from)).flatMap { try? JSONDecoder().decode(MoneyCache.self, from: $0) } }
+    public func write(_ to: URL = file) {
+        try? FileManager.default.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? JSONEncoder().encode(self).write(to: to, options: .atomic)
+    }
+}
+
 /// Money in words. With rates it is one number in Canadian dollars, without them each currency by itself.
 public enum Cash {
     public static func total(_ m: [String: Double], rates: [String: Double]) -> Double? {
@@ -117,6 +129,19 @@ public enum SalesReports {
         return v.isEmpty ? nil : v
     }
 
+    /// Apple has no report for a time with no sales, and never will once it is well past. A day, month or year
+    /// that ended this long ago is remembered as empty instead of being asked for every time.
+    static func settled(_ date: String, now: Date = Date()) -> Bool {
+        let p = date.split(separator: "-").compactMap { Int($0) }
+        var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        guard let y = p.first else { return false }
+        let start = DateComponents(year: y, month: p.count > 1 ? p[1] : 1, day: p.count > 2 ? p[2] : 1)
+        let (unit, wait): (Calendar.Component, Int) = p.count > 2 ? (.day, 5) : p.count > 1 ? (.month, 20) : (.year, 40)
+        guard let first = cal.date(from: start), let end = cal.date(byAdding: unit, value: 1, to: first),
+              let done = cal.date(byAdding: .day, value: wait, to: end) else { return false }
+        return now >= done
+    }
+
     /// Nil when Apple has no report for that day, month or year.
     static func report(_ vendor: String, _ how: String, _ date: String) async throws -> String? {
         let file = folder.appendingPathComponent("\(how)-\(date).tsv")
@@ -126,7 +151,9 @@ public enum SalesReports {
         defer { try? FileManager.default.removeItem(at: packed) }
         _ = try await Shell.must("asc", ["analytics", "sales", "--vendor", vendor, "--type", "SALES", "--subtype", "SUMMARY",
                                          "--frequency", how, "--date", date, "--output", packed.path, "--decompress", "--allow-missing"])
-        return try? String(contentsOf: file, encoding: .utf8)
+        if let s = try? String(contentsOf: file, encoding: .utf8) { return s }
+        if settled(date) { try? "".write(to: file, atomically: true, encoding: .utf8); return "" }
+        return nil
     }
 
     /// Several at a time, in the order asked for.
@@ -165,7 +192,7 @@ public enum SalesReports {
 #endif
 
 /// One Stripe price: what something costs on the web, once or every month or year.
-public struct StripePrice: Identifiable, Equatable, Sendable {
+public struct StripePrice: Identifiable, Equatable, Codable, Sendable {
     public let id, product, name: String
     public let cents: Int
     public let currency: String
@@ -181,7 +208,7 @@ public struct StripePrice: Identifiable, Equatable, Sendable {
     }
 }
 
-public struct StripeMoney: Equatable, Sendable {
+public struct StripeMoney: Equatable, Codable, Sendable {
     public var income: [String: Double] = [:], lately: [String: Double] = [:], monthly: [String: Double] = [:]
     public var subscribers = 0
     public var prices: [StripePrice] = []

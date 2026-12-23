@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 import TripwireCore
 
-/// The numbers, read once an hour at most and kept while the app runs.
+/// The numbers. The last ones read are shown at once, and read again behind them when they are a few minutes old.
 @MainActor final class MoneyBook: ObservableObject {
     static let shared = MoneyBook()
     @Published var sales: Sales?
@@ -20,13 +20,24 @@ import TripwireCore
         self.sample = sample
         if sample { return fill() }
         connected = !(keys.read() ?? "").isEmpty
-        guard !reading, force || Date().timeIntervalSince(at) > 3600 else { return }
+        if sales == nil, stripe == nil, let c = MoneyCache.read() { sales = c.sales; stripe = c.stripe; rates = c.rates }
+        if !connected { stripe = nil }
+        guard !reading, force || Date().timeIntervalSince(at) > 300 else { return }
         reading = true; trouble = nil
         defer { reading = false; at = Date() }
-        rates = await Cash.rates()
-        if connected, let k = keys.read() { do { stripe = try await Stripe(k).money() } catch { trouble = error.localizedDescription } }
         noVendor = SalesReports.vendor() == nil
+        async let fresh = Cash.rates()
+        async let web: Void = readStripe()
         if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v) } catch { trouble = error.localizedDescription } }
+        await web
+        let r = await fresh
+        if !r.isEmpty { rates = r }
+        if !self.sample { MoneyCache(sales: sales, stripe: stripe, rates: rates).write() }
+    }
+
+    private func readStripe() async {
+        guard connected, let k = keys.read() else { return }
+        do { stripe = try await Stripe(k).money() } catch { trouble = error.localizedDescription }
     }
 
     func connect(_ key: String) async {
