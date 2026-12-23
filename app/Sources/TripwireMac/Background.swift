@@ -20,6 +20,7 @@ import TripwireCore
 
     func start() {
         if Self.checking { listen(); if Self.idling { board.session = .signedIn }; Task { if Self.idling { await Check.idle() } else { await Check.run() } }; return }
+        board.mac.localModel = { [prefs] in prefs.engine.kind == .ollama && !prefs.engine.onGitHub }
         board.mac.start(prefs.share)
         board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; board.engineNow = { [prefs] in prefs.engine }
         Task { await board.refresh(); sweepIfAsked(); await takeAsked(); await board.keepFresh { [weak self] in Task { await self?.takeAsked() } } }

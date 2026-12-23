@@ -25,6 +25,9 @@ public enum Shell {
         let lock = NSLock(); var data = Data(); var pending = Data(); var timedOut = false
     }
 
+    /// True inside work nobody is waiting on: what it runs goes after the people at this Mac, and gets twice as long.
+    @TaskLocal public static var yielding = false
+
     public static func run(_ tool: String, _ args: [String], in dir: String? = nil, env extra: [String: String] = [:],
                            input: String? = nil, timeout: TimeInterval = 120, onLine: (@Sendable (String) -> Void)? = nil) async throws -> Result {
         guard let exe = tool.hasPrefix("/") ? tool : find(tool) else { throw Trouble("\(tool) is not installed on this Mac.", stops: true) }
@@ -33,7 +36,8 @@ public enum Shell {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: exe)
         p.arguments = args
-        p.qualityOfService = .utility   // the people at this Mac go first, and what it starts itself inherits that
+        if yielding { p.qualityOfService = .utility }   // the people at this Mac go first, and what it starts itself inherits that
+        let limit = yielding ? timeout * 2 : timeout
         if let dir { p.currentDirectoryURL = URL(fileURLWithPath: dir) }
         var env = ["HOME": NSHomeDirectory(), "USER": NSUserName(), "PATH": path.joined(separator: ":"), "LANG": "en_US.UTF-8",
                    "TMPDIR": NSTemporaryDirectory(), "GIT_TERMINAL_PROMPT": "0"]
@@ -74,9 +78,9 @@ public enum Shell {
                         try? inp.fileHandleForWriting.close()
                     }
                 }
-                DispatchQueue.global().asyncAfter(deadline: .now() + timeout) { if p.isRunning { o.lock.withLock { o.timedOut = true }; p.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + limit) { if p.isRunning { o.lock.withLock { o.timedOut = true }; p.terminate() } }
                 group.notify(queue: .global()) {
-                    if o.lock.withLock({ o.timedOut }) { c.resume(throwing: Trouble("\(tool) took longer than \(Int(timeout / 60)) minutes, so it was stopped.")); return }
+                    if o.lock.withLock({ o.timedOut }) { c.resume(throwing: Trouble("\(tool) took longer than \(Int(limit / 60)) minutes, so it was stopped.")); return }
                     c.resume(returning: Result(code: p.terminationStatus, out: String(decoding: o.data, as: UTF8.self), err: String(decoding: e.data, as: UTF8.self)))
                 }
             }

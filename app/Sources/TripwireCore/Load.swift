@@ -77,7 +77,7 @@ struct Spin {
 
 /// Reads the numbers. Four short questions to macOS, no other program.
 public struct Meter {
-    private var was: (at: Date, app: Double, all: Double, busy: Double, whole: Double)?
+    private var was: (at: Date, app: Double, all: Double, busy: Double, whole: Double, model: Double)?
     private static let host = mach_host_self()
     /// Processor time of the app since it started, in seconds.
     public static func spent(_ who: Int32 = RUSAGE_SELF) -> Double {
@@ -97,15 +97,29 @@ public struct Meter {
         }
         return (time, n > 0)
     }
+    /// The same for programs by name. A model on this Mac is started through macOS, so it is nobody's child.
+    static func named(_ start: String) -> Double {
+        var pids = [pid_t](repeating: 0, count: 4096), name = [CChar](repeating: 0, count: 64), base = mach_timebase_info(); mach_timebase_info(&base)
+        let n = Int(proc_listallpids(&pids, Int32(pids.count * MemoryLayout<pid_t>.size)))
+        var time = 0.0
+        for p in pids.prefix(max(0, min(n, pids.count))) where p > 0 {
+            guard proc_name(p, &name, UInt32(name.count)) > 0, String(cString: name).lowercased().hasPrefix(start) else { continue }
+            var r = rusage_info_v2()
+            let ok = withUnsafeMutablePointer(to: &r) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(p, RUSAGE_INFO_V2, $0) } }
+            if ok == 0 { time += Double(r.ri_user_time + r.ri_system_time) * Double(base.numer) / Double(base.denom) / 1e9 }
+        }
+        return time
+    }
     /// What happened since the last look, and the app's own part of it in processors. Nil the first time.
-    mutating func read(now: Date = Date()) -> (load: Load, app: Double, helpers: Bool)? {
+    mutating func read(now: Date = Date(), model: Bool = false) -> (load: Load, app: Double, helpers: Bool)? {
         var t = host_cpu_load_info(), size = mach_msg_type_number_t(MemoryLayout<host_cpu_load_info>.stride / MemoryLayout<integer_t>.stride)
         _ = withUnsafeMutablePointer(to: &t) { $0.withMemoryRebound(to: integer_t.self, capacity: Int(size)) { host_statistics(Self.host, HOST_CPU_LOAD_INFO, $0, &size) } }
         let kids = Self.helpers(), app = Self.spent(), all = app + Self.spent(RUSAGE_CHILDREN) + kids.time   // the ones that ended are counted by macOS
         let busy = Double(t.cpu_ticks.0) + Double(t.cpu_ticks.1) + Double(t.cpu_ticks.3), whole = busy + Double(t.cpu_ticks.2)
-        defer { was = (now, app, all, busy, whole) }
+        let local = model ? Self.named("ollama") : 0
+        defer { was = (now, app, all, busy, whole, local) }
         guard let w = was, whole > w.whole, busy >= w.busy, case let s = now.timeIntervalSince(w.at), s > 0 else { return nil }
-        let mine = min(1, max(0, all - w.all) / s / Double(ProcessInfo.processInfo.activeProcessorCount))
+        let mine = min(1, (max(0, all - w.all) + (w.model > 0 ? max(0, local - w.model) : 0)) / s / Double(ProcessInfo.processInfo.activeProcessorCount))
         var memory: Int32 = 1, bytes = MemoryLayout<Int32>.size; sysctlbyname("kern.memorystatus_vm_pressure_level", &memory, &bytes, nil, 0)
         return (Load(mine: mine, others: max(0, (busy - w.busy) / (whole - w.whole) - mine), heat: ProcessInfo.processInfo.thermalState, memory: Int(memory), saving: ProcessInfo.processInfo.isLowPowerModeEnabled), max(0, app - w.app) / s, kids.running)
     }
@@ -115,6 +129,8 @@ public struct Meter {
 @MainActor public final class MacWatch: ObservableObject {
     @Published public internal(set) var pace = Pace()
     private var going = false
+    /// True when the model runs on this Mac, so what it uses is Trippy's own and not someone else's.
+    public var localModel: () -> Bool = { false }
     public func pick(_ s: String) { pace.pick(.init(rawValue: s) ?? .automatic) }
 
     /// Never waits for the window: a window that is stuck is one of the things it looks for.
@@ -124,8 +140,10 @@ public struct Meter {
         going = true
         Task.detached(priority: .utility) { [weak self] in
             var meter = Meter(), spin = Spin()
+            _ = meter.read(); try? await Task.sleep(nanoseconds: 1_000_000_000)   // the first numbers after a second, not after fifteen
             while self != nil {
-                if let r = meter.read() {
+                let model = await MainActor.run { [weak self] in self?.localModel() ?? false }
+                if let r = meter.read(model: model) {
                     Task { @MainActor [weak self] in self?.pace.take(r.load) }
                     if spin.hear(r.app, helpers: r.helpers) { await Self.tell(r.app) }
                 }

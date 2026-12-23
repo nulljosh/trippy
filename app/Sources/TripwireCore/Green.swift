@@ -210,7 +210,10 @@ extension Board {
         guard singles[Self.pullWork] == nil, !pullQueue.isEmpty else { return }
         singles[Self.pullWork] = Task {
             defer { singles[Self.pullWork] = nil }
-            while !Task.isCancelled, let engine = engineNow?(), !full(engine), !pullQueue.isEmpty { await correct(pullQueue.removeFirst(), engine: engine) }
+            while !Task.isCancelled, let engine = engineNow?(), !pullQueue.isEmpty {
+                if full(engine) { await rest(engine); continue }   // what was asked for is kept until there is room
+                await Shell.$yielding.withValue(greening) { await correct(pullQueue.removeFirst(), engine: engine) }
+            }
             pullQueue = []   // the next round finds what is left
         }
     }

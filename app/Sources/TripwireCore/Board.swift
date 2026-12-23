@@ -294,18 +294,25 @@ import SwiftUI
         if file != nil, let d = try? JSONEncoder().encode(usage) { UserDefaults.standard.set(d, forKey: "usage") }
     }
     func spent(_ engine: Engine) -> Bool { if engine.usesPlan, case .none = room { return true }; return false }
+    /// This Mac's limit for an engine. A model on GitHub's machines costs this one little, so only heat and memory can stop it.
+    func macRoom(_ engine: Engine) -> Load.Room {
+        guard engine.onGitHub else { return mac.pace.room }
+        var l = mac.pace.load ?? Load(); l.mine = 0; l.others = 0
+        if case .none(let why) = l.room(.all) { return .none(why) }
+        return .full
+    }
     /// Nothing nobody asked for is started when the plan is this full or the Mac this busy.
     func full(_ engine: Engine) -> Bool { hold(engine) != nil }
     /// Why nothing new is started right now, for the top of the list and in full. Nil when there is room.
     func hold(_ engine: Engine) -> (short: String, full: String)? {
-        if case .none(let why) = mac.pace.room { return ("Waiting for this Mac", "\(why) Carrying on when there is room.") }
+        if case .none(let why) = macRoom(engine) { return ("Waiting for this Mac", "\(why) Carrying on when there is room.") }
         if engine.usesPlan, case .none(let until, let why) = room { return ("Resting until \(until.clock)", "\(why) Carrying on at \(until.clock).") }
         return nil
     }
 
     /// How many fixes may go on at once right now, up to `want`. Zero means wait.
     func allowed(_ engine: Engine, _ want: Int) async -> Int {
-        let most = mac.pace.room.most(want)
+        let most = macRoom(engine).most(want)
         guard engine.usesPlan, most > 0 else { return most }   // asking about the plan starts a program too
         // The plan is shared with everything else that uses it, so a number that has been lying around is asked for again.
         if Date().timeIntervalSince(usage?.at ?? .distantPast) > 600, let u = await engine.measure() { hear(u) }
@@ -453,7 +460,7 @@ import SwiftUI
         guard sweeping == nil, sweep == nil else { return }
         greenSweep = false
         paused = false; sweeping = plan.repo ?? "every repo"   // said here and not in the task, or a second call in the same moment starts a second sweep
-        sweep = Task { await run(plan, engine: engine) }
+        sweep = Task { await Shell.$yielding.withValue(plan.only == nil) { await run(plan, engine: engine) } }   // a sweep waits its turn, a click does not
     }
 
     /// Whether running in the background should take up what is waiting. After a sweep it rests a little, and longer after trouble,
