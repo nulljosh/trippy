@@ -94,8 +94,8 @@ enum Gate {
         #"^(rake|(bin/)?rails|composer(\s+run)?|just|task|make(\s+-\S+(\s+\S+)?)*|zig\s+build|fastlane(\s+(ios|mac))?|python[0-9.]*\s+manage\.py)\s+(test|tests|spec|check|scan)(\s|$)"#,
         #"^(\./)?(mvnw?|gradlew?)(\s+\S+)*\s+(:?[\w-]+:)*(test\w*|verify|check|connected\w*Test|\w+UnitTest)(\s|$)"#,
         // The project's own script, by its name or the folder it is in.
-        #"^((bash|sh|zsh|node|python[0-9.]*|ruby|swift|tsx|ts-node|bun|php|perl)\s+(-\S+\s+)*(\S*/)?|\./(\S*/)?|/?(\S+/)+)(run[-_]?)?(tests?|specs?)([-_.][\w.-]+)?(\s|$)"#,
-        #"^((bash|sh|zsh|node|python[0-9.]*|ruby|swift|tsx|ts-node|bun|php|perl)\s+(-\S+\s+)*|\./)?(\S*/)?(tests?|__tests__|e2e)/\S+(\s|$)"#,
+        #"^((bash|sh|zsh|node|python[0-9.]*|ruby|tsx|ts-node|bun|php|perl)\s+(-\S+\s+)*(\S*/)?|\./(\S*/)?|/?(\S+/)+)(run[-_]?)?(tests?|specs?)([-_.][\w.-]+)?(\s|$)"#,
+        #"^((bash|sh|zsh|node|python[0-9.]*|ruby|tsx|ts-node|bun|php|perl)\s+(-\S+\s+)*|\./)?(\S*/)?(tests?|__tests__|e2e)/\S+(\s|$)"#,
     ]
     /// Asked to list, build or check them only, or fine with there being none.
     private static let hollow = #"--(passWithNoTests|if-present|list|list-tests|listTests|collect-only|co|dry-run|no-run|build-only|version|help|typecheck)(\s|=|$)|\s-h(\s|$)|-DskipTests|-Dmaven\.test\.skip|(-x|--exclude-task)\s+\S*[tT]est"#

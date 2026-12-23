@@ -273,9 +273,9 @@ public struct GitHub: Sendable {
         """
         let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": Self.number(of: pr)]])
         var (s, key) = try Self.parseStatus(d)
-        guard s.checks == .passed, let sha = s.sha else { return s }
+        guard s.checks == .passed else { return s }
         // Green so far only says that something on GitHub's machines went well. Whether that was a test is in the runs.
-        do { let p = try await proof(Self.repo(of: pr), sha: sha, key: key); s.passes = p.passes; s.again = p.again }
+        do { if let sha = s.sha { let p = try await proof(Self.repo(of: pr), sha: sha, key: key); s.passes = p.passes; s.again = p.again } }
         catch let t as Trouble where !t.stops && [403, 404].contains(t.status ?? 0) {}   // a project whose runs can't be read has no tests to show
         if s.passes == 0 { s.checks = .none }
         return s
