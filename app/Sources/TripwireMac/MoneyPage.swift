@@ -83,6 +83,17 @@ struct MoneyPage: View {
     static let prices = ["0", "0.99", "1.99", "2.99", "4.99", "9.99"]
 
     var body: some View {
+        // A narrow window, or a phone's picture of it: two tiles a row, and only what was made.
+        GeometryReader { g in page(narrow: g.size.width < 620) }
+        .foregroundColor(Look.text)
+        .task { await book.load(sample: sample) }
+        .alert(asked?.title ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { c in
+            Button("Change the Price") { Task { await c.go() } }
+            Button("Cancel", role: .cancel) {}
+        } message: { Text($0.note) }
+    }
+
+    func page(narrow: Bool) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .firstTextBaseline) {
@@ -96,7 +107,7 @@ struct MoneyPage: View {
                 }
                 if let t = book.trouble { Text(t).foregroundColor(Look.wait).textSelection(.enabled) }
                 if let d = book.done { Text(d).foregroundColor(Look.live) }
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: 4), spacing: 12) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
                     tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" })
                     tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" })
                     tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? "Stripe is not connected")
@@ -106,22 +117,16 @@ struct MoneyPage: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Downloads, last 30 days").font(.headline)
                         Chart(s.days) { BarMark(x: .value("Day", $0.date), y: .value("Downloads", $0.downloads)).foregroundStyle(Look.accent).cornerRadius(3) }
-                            .chartXAxis { AxisMarks { v in AxisValueLabel { if let d = v.as(String.self) { Text(d.suffix(2)) } } } }
+                            .chartXAxis { AxisMarks { v in AxisValueLabel { if let d = v.as(String.self), !narrow || (Int(d.suffix(2)) ?? 0) % 5 == 1 { Text(d.suffix(2)) } } } }
                             .chartYAxis { AxisMarks(position: .leading) { _ in AxisGridLine().foregroundStyle(Look.line.opacity(0.6)); AxisValueLabel().foregroundStyle(Look.sub) } }
                             .frame(height: 160)
                     }
                 }
                 if book.noVendor { vendorField }
-                if let s = book.sales { apps(s) } else if book.reading { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
+                if let s = book.sales { apps(s, narrow) } else if book.reading { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
                 web
             }.padding(24).padding(.top, under ? 20 : 0).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .foregroundColor(Look.text)
-        .task { await book.load(sample: sample) }
-        .alert(asked?.title ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { c in
-            Button("Change the Price") { Task { await c.go() } }
-            Button("Cancel", role: .cancel) {}
-        } message: { Text($0.note) }
     }
 
     func words(_ m: [String: Double]) -> String { m.isEmpty ? Cash.words(["CAD": 0]) : Cash.words(m, rates: book.rates) }
@@ -134,16 +139,16 @@ struct MoneyPage: View {
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityElement(children: .combine)
     }
 
-    func apps(_ s: Sales) -> some View {
+    func apps(_ s: Sales, _ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("Apps").font(.headline); Spacer(); Group { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing); Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub); Color.clear.frame(width: 90, height: 1) }
+            HStack { Text("Apps").font(.headline); Spacer(); Group { if !narrow { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing) }; Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub); Color.clear.frame(width: 90, height: 1) }
                 .padding(.bottom, 8)
             ForEach(s.apps) { a in
                 Divider()
                 HStack {
                     Text(a.name).lineLimit(1)
                     Spacer()
-                    Group { Text(a.lately.formatted()).frame(width: 70, alignment: .trailing); Text(a.downloads.formatted()).frame(width: 80, alignment: .trailing); Text(words(a.income)).frame(width: 110, alignment: .trailing) }.monospacedDigit()
+                    Group { if !narrow { Text(a.lately.formatted()).frame(width: 70, alignment: .trailing); Text(a.downloads.formatted()).frame(width: 80, alignment: .trailing) }; Text(words(a.income)).frame(width: 110, alignment: .trailing) }.monospacedDigit()
                     Menu("Price") {
                         ForEach(Self.prices, id: \.self) { p in
                             Button(p == "0" ? "Free" : "US$\(p)") {

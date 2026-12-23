@@ -24,6 +24,9 @@ keys() {
 }
 for n in 1 2 3 4 5 6 7 8 9 10; do keys && break; [ $n = 10 ] && { echo "codesign can't use the certificate"; exit 1; }; sleep 15; done
 
+echo "0. pictures"
+./pictures.sh
+git add ../web/*.jpg ../web/*.gif ../web/index.html && { git diff --cached --quiet -- ../web || git commit -qm "New pictures for the site and README" -- ../web; }
 echo "1. build"
 ./build.sh --universal
 APP="$WORK/Trippy.app"; ditto dist/Trippy.app "$APP"

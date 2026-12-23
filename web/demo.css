@@ -31,8 +31,8 @@
 .tr-bar{height:4px;margin:0 14px 8px;border-radius:9px;background:var(--raised);overflow:hidden}.tr-bar:empty{visibility:hidden}.tr-bar i{display:block;height:100%;background:var(--live);transition:width .3s}
 .tr .tr-group{display:block;width:100%;padding:12px 8px 4px;font-size:11px;font-weight:600;color:var(--sub)}.tr-group:after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 2px 8px;border:solid var(--sub);border-width:0 1.5px 1.5px 0;transform:rotate(45deg)}.tr-group[aria-expanded=false]:after{transform:rotate(-45deg)}
 #live .wall{display:none}#live .stage{padding:0;background:none;overflow:visible}
-@media (max-width:1000px){.tr{grid-template-columns:280px 1fr}.tr-side{display:none}}
-@media (max-width:600px){.tr{grid-template-columns:1fr;height:auto;min-height:0}.tr.home .tr-page{display:grid;position:static;order:-1;padding:28px 16px 0}.tr-live{flex:none;height:380px}.tr-list{border:0;border-top:1px solid var(--line)}.tr.open{min-height:560px}.tr-page{display:none;position:absolute;inset:0;background:var(--bg)}.tr.open .tr-page{display:block}.tr .tr-back{display:block;min-height:44px;color:var(--accent)}.tr-row{min-height:48px}.tr .tr-go{min-height:44px}}
+@media (max-width:1000px){.tr{grid-template-columns:280px minmax(0,1fr)}.tr-side{display:none}}
+@media (max-width:600px){.tr{grid-template-columns:minmax(0,1fr);height:auto;min-height:0}.tr.home .tr-page{display:grid;grid-template-columns:minmax(0,1fr);position:static;order:-1;padding:28px 16px 0}.tr-live{flex:none;height:380px}.tr-list{border:0;border-top:1px solid var(--line)}.tr.open{min-height:560px}.tr-page{display:none;position:absolute;inset:0;background:var(--bg)}.tr.open .tr-page{display:block}.tr .tr-back{display:block;min-height:44px;color:var(--accent)}.tr-row{min-height:48px}.tr .tr-go{min-height:44px}}
 .tr-page h4{margin:24px 0 6px;font-size:14px}.tr-page blockquote{margin:0 0 16px;padding:12px;border-radius:8px;background:var(--surface);font-size:13px}
 .tr-words{margin-bottom:12px;padding:12px;border-radius:8px;background:var(--surface)}.tr-words code{display:block;padding:0;font:12px/1.65 ui-monospace,Menlo,monospace;overflow-wrap:anywhere}.tr-words small{display:block;margin-top:6px;color:var(--wait)}
 .tr .tr-quiet{padding:8px 16px;border-radius:99px;background:var(--raised);font-weight:600}
@@ -41,7 +41,7 @@
 @media (max-width:600px){.tr-tabs button,.tr .tr-quiet{min-height:44px}}
 .tr small.bad{color:var(--bad);font-weight:600}.tr-row small.bad{font-weight:400}.tr small.wait{color:var(--wait)}
 /* App Store pages, Settings, limits, the menu bar panel and the sidebar that hides. */
-.tr-side{display:flex;flex-direction:column}.tr-side .tr-last{margin-top:auto}.tr-dots{align-items:center}
+.tr-side{flex-direction:column}@media (min-width:1001px){.tr-side{display:flex}}.tr-side .tr-last{margin-top:auto}.tr-dots{align-items:center}
 .tr .tr-hide{flex:none;width:20px;height:16px;margin-left:auto;padding:0;border:1.5px solid var(--sub);border-radius:4px;background:linear-gradient(var(--sub),var(--sub)) 5px 0/1.5px 100% no-repeat}.tr-top .tr-hide{margin:0 0 8px}
 @media (min-width:1001px){.tr.thin{grid-template-columns:0 340px 1fr}.tr.thin .tr-side{visibility:hidden;padding:0;border:0}}
 .tr-pile{padding:12px 8px 4px;font-size:11px;font-weight:600;color:var(--sub)}
@@ -61,3 +61,7 @@
 .band .later{border-top:1px solid var(--band-line)}
 .tr-key{display:flex;gap:16px;margin:16px 0 8px;font-size:12px;color:var(--sub)}.tr-key b{flex:1;font-size:13px;color:var(--text)}.tr-key span:before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--accent)}.tr-key span+span:before{background:var(--live)}
 .tr-chart svg{display:block;width:100%;height:clamp(80px,15vh,140px);overflow:visible}.tr-chart path{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}.tr-chart path.grid{stroke:var(--line);stroke-width:1}.tr-chart path.one{stroke:var(--accent)}.tr-chart path.two{stroke:var(--live)}.tr-chart rect.one{fill:var(--accent)}.tr-chart rect.two{fill:var(--live)}
+.tr-tabs{flex-wrap:wrap}.tr-tabs button{white-space:nowrap}
+.tr-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}.tr-tiles div{padding:12px;border-radius:8px;background:var(--surface)}.tr-tiles b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
+@media (max-width:1000px){.tr-tabs button,.tr .tr-go,.tr .tr-quiet,.tr .tr-group{min-height:44px}.tr small,.tr .tr-group,.tr-menu small{font-size:12px}.tr code{font-size:12px}}
+@media (max-width:600px){.tr small,.tr .tr-pile,.tr .tr-group,.tr-menu small{font-size:13px}.tr code{font-size:12px}}

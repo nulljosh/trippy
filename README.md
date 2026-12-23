@@ -8,7 +8,7 @@ Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="web/trippy-dark.gif">
-  <img src="web/trippy-light.gif" width="800" alt="Trippy fixing an issue, then its pull requests, failing tests, the Progress page, an App Store rejection being fixed, better search words, and the menu bar panel">
+  <img src="web/trippy-light.gif" width="800" alt="Trippy fixing an issue, then its pull requests, failing tests, the Progress page, the Money page, an App Store rejection being fixed, better search words, and the menu bar panel">
 </picture>
 
 [How it works](docs/ARCHITECTURE.md) · [Privacy](docs/PRIVACY.md) · [Contributing](.github/CONTRIBUTING.md)

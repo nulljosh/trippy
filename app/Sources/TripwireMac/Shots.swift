@@ -21,6 +21,9 @@ import TripwireStore
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .money), 900, 640, dark, "\(folder)/money-small-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 900, 520, dark, "\(folder)/progress-small-\(tag).png")
             shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 560, 860, dark, "\(folder)/progress-week-\(tag).png")
+            // For the site on a phone.
+            shot(MoneyPage(sample: true).background(Look.bg), 440, 760, dark, "\(folder)/money-phone-\(tag).png")
+            shot(ProgressPage(tallies: board.tallies, left: board.left).background(Look.bg), 440, 760, dark, "\(folder)/progress-phone-\(tag).png")
             StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
@@ -183,6 +186,7 @@ import TripwireStore
         film(root(.pulls, "you/harbour#9"), 20) { _ in }
         film(root(.tests), 20) { _ in }
         film(root(.progress), 24) { _ in }
+        film(root(.money), 24) { _ in }
         film(root(.apps), 24) { _ in }
         let i = Issue(repo: "you/harbour", number: 41, title: t0, body: b.rejections["1"]!.said, author: "you", updated: Date())
         b.issues.insert(i, at: 0)

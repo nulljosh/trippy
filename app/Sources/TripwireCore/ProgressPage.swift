@@ -111,16 +111,20 @@ public struct ProgressPage: View, Equatable {
     }
 
     /// The top line is everything there was to do, the bottom one what got done. The space between is what is left.
+    @ViewBuilder func keys(_ near: Point?, _ one: Point) -> some View {
+        if let near { Text(moment(near.at)).foregroundColor(Look.sub) }
+        key("Total", Look.sub, one.all)
+        key("Finished", Look.live, one.done)
+        key("Left", Look.accent.opacity(0.35), one.left, block: true)
+    }
+
     func chart(_ burn: [Point]) -> some View {
         let near = at.flatMap { t in burn.min { abs($0.at.timeIntervalSince(t)) < abs($1.at.timeIntervalSince(t)) } }, one = near ?? burn.last!
         return VStack(alignment: .leading, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 16) {
-                Text("Issues and pull requests").font(.headline)
-                Spacer(minLength: 8)
-                if let near { Text(moment(near.at)).foregroundColor(Look.sub) }
-                key("Total", Look.sub, one.all)
-                key("Finished", Look.live, one.done)
-                key("Left", Look.accent.opacity(0.35), one.left, block: true)
+            // The title and its key on one line, or the key under the title where that line is too short.
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 16) { Text("Issues and pull requests").font(.headline); Spacer(minLength: 8); keys(near, one) }
+                VStack(alignment: .leading, spacing: 8) { Text("Issues and pull requests").font(.headline); HStack(spacing: 16) { keys(near, one) } }
             }.font(.callout.monospacedDigit()).lineLimit(1)
             Chart {
                 ForEach(burn) { p in

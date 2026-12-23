@@ -6,6 +6,7 @@ Fixes the open issues, red tests and App Store rejections of one account (Mac an
 - App: `cd app`, then `swift test`, `./build.sh`, and `dist/Trippy.app/Contents/MacOS/Trippy --shots <folder>` to see every screen with no window. `--idle` instead opens each page unseen and fails if one keeps the processor busy (use a copy with its own bundle id). Moving pictures for the README: `app/film.sh`. iPhone pictures come from the App workflow's `shots` artifact
 - App Store: `app/Sources/TripwireStore` (came from Cyllene) and `TripwireCore/AppStore.swift`, `AppleSession.swift`, `StoreBoard.swift`. `tripwire-cli store [app]` reads the real account and changes nothing
 - Release: bump `MARKETING_VERSION` in `app/project.yml` and the README badge, run `app/release.sh`, then put `Trippy.dmg` on a GitHub release
+- Pictures: `release.sh` first runs `app/pictures.sh`, which redraws the site's screenshots and the README GIF and commits them. A new page also gets a `film` step in `Shots.tour` and a section in `web/index.html`.
 - Site and watcher: `npm test`, then `npx wrangler deploy`
 - The Mac app and the command line tool share `~/Library/Application Support/Tripwire`. Never sweep in both at once
 
