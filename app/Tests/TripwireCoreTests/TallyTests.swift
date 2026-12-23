@@ -9,6 +9,7 @@ final class TallyTests: XCTestCase {
     func testHowLongItTakes() {
         XCTAssertEqual(Tally.days(.issues, left: 200, [t(24, 443), t(12, 400), t(0, 343)], now: now)!, 2, accuracy: 0.001)
         XCTAssertNil(Tally.days(.issues, left: 200, [t(24, 300), t(0, 343)], now: now), "it grew")
+        XCTAssertEqual(Tally.days(.issues, left: 60, [t(24, 30), t(6, 90), t(3, 80), t(0, 60)], now: now)!, 0.5, accuracy: 0.001, "a morning of new ones, and falling since")
         XCTAssertNil(Tally.days(.issues, left: 200, [t(2, 400), t(0, 343)], now: now), "two hours say nothing")
         XCTAssertNil(Tally.days(.tests, left: 9, [t(24, 1), t(0, 1)], now: now), "nobody counted these yet")
         XCTAssertEqual(Tally.days(.issues, left: 0, [], now: now), 0)
@@ -18,11 +19,11 @@ final class TallyTests: XCTestCase {
     func testTheWordsForIt() {
         XCTAssertEqual([0.01, 0.5, 1.2, 2.1, 20, 100].map(Tally.words), ["under an hour", "about 12 hours", "about 29 hours", "about 2 days", "about 3 weeks", "about 3 months"])
         func l(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ d: Double?) -> Left { Left(pile: p, count: n, yours: yours, days: d, more: "") }
-        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.pulls, 4, 1)]), "About 3 days left")
-        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.apps, 4, nil)]), "About 3 days left, without the App Store")
-        XCTAssertEqual(Board.outlook([l(.issues, 9, nil), l(.pulls, 4, 1)]), "Not getting shorter yet")
-        XCTAssertEqual(Board.outlook([l(.issues, 5, yours: 5, 0)]), "The rest waits for you")
-        XCTAssertEqual(Board.outlook([l(.issues, 0, 0)]), "Everything is done")
+        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.pulls, 4, 1)]).0, "About 3 days left")
+        XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.apps, 4, nil)]).1, "At today's pace. Not counting the App Store")
+        XCTAssertEqual(Board.outlook([l(.issues, 9, nil), l(.pulls, 4, 1)]).0, "Not getting shorter yet")
+        XCTAssertEqual(Board.outlook([l(.issues, 5, yours: 5, 0)]).0, "The rest waits for you")
+        XCTAssertEqual(Board.outlook([l(.issues, 0, 0)]).0, "Everything is done")
         XCTAssertEqual(l(.issues, 9, yours: 4, 2).note, "4 wait for you. About 2 days for the rest")
         XCTAssertEqual(l(.issues, 0, 0).note, "Done")
     }

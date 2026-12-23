@@ -6,6 +6,7 @@ import TripwireStore
 @MainActor enum Shots {
     static func run(to folder: String) {
         NSApplication.shared.setActivationPolicy(.prohibited)
+        if CommandLine.arguments.contains("--mine") { mine(to: folder) }
         let board = Board.sample(), prefs = Prefs(), was = prefs.kind; defer { prefs.kind = was }; prefs.kind = .claude
         for dark in [false, true] {
             let tag = dark ? "dark" : "light"
@@ -16,7 +17,7 @@ import TripwireStore
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12", side: false), 1160, 740, dark, "\(folder)/noside-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 1160, 860, dark, "\(folder)/progress-\(tag).png")
-            shot(ProgressPage(tallies: board.tallies, outlook: board.outlook, span: .week).background(Look.bg), 560, 860, dark, "\(folder)/progress-week-\(tag).png")
+            shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 560, 860, dark, "\(folder)/progress-week-\(tag).png")
             StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)
             shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
@@ -40,6 +41,26 @@ import TripwireStore
         shot(SignInPage(board: Board(store: nil), flow: code), 860, 520, false, "\(folder)/signin-code.png")
         shot(RootView(board: Board(store: nil), prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, false, "\(folder)/empty.png")
         prefs.kind = was; exit(0)
+    }
+
+    /// Trippy --shots <folder> --mine: the pages with the real account in them. It reads GitHub, and keeps to a copy of the app's files in
+    /// <folder>/data, so the app that is running is left alone.
+    static func mine(to folder: String) {
+        let board = Board(store: URL(fileURLWithPath: folder + "/data/state.json")), prefs = Prefs()
+        var ready = false
+        Task { @MainActor in
+            if let t = await Board.ghToken() { board.github = GitHub(token: t); await board.loadBuilds(); await board.tally() }
+            board.session = .signedIn; ready = true
+        }
+        while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
+        print(board.outlook.0, "|", board.outlook.1); for l in board.left { print(l.count, l.pile, l.note) }
+        for dark in [false, true] {
+            for (f, name) in [(Filter.progress, "progress"), (.tests, "tests")] {
+                shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: f), 1440, 1520, dark, "\(folder)/mine-\(name)-\(dark ? "dark" : "light").png")
+            }
+        }
+        shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 800, 1000, true, "\(folder)/mine-week.png")
+        exit(0)
     }
 
     /// Trippy --seen <folder>: the same screens in real windows on the screen, photographed the way a person sees them. Glass is only

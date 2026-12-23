@@ -10,69 +10,64 @@ extension Tally.Pile {
     var colour: Color { switch self { case .issues: Look.accent; case .pulls: Look.live; case .tests: Look.merged; case .apps: Color(light: 0x9A6700, dark: 0xBB8009) } }
 }
 
-/// What is left, pile by pile, and how long each one takes.
-struct ProgressList: View {
-    @ObservedObject var board: Board
-    @Binding var filter: Filter
-    var body: some View {
-        let left = board.left, all = left.map(\.count).reduce(0, +)
-        VStack(spacing: 0) {
-            ListHead("Progress", all == 0 ? "Everything is done" : "\(all) to go") { EmptyView() }
-            ScrollView {
-                VStack(spacing: 2) { ForEach(left) { row($0) } }.padding(.horizontal, 8).padding(.bottom, 16)
-            }
-        }
-        .task { while !Task.isCancelled { await board.tally(olderThan: 60); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
-    }
-
-    func row(_ l: Left) -> some View {
-        Button { filter = l.pile.filter } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Image(systemName: l.pile.icon).foregroundColor(l.pile.colour).frame(width: 18)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(l.pile.name).fontWeight(.semibold)
-                    Text(l.note).font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true).multilineTextAlignment(.leading)
-                }.frame(maxWidth: .infinity, alignment: .leading)
-                Text("\(l.count)").font(.title3.weight(.semibold).monospacedDigit())
-            }.padding(8).contentShape(Rectangle())
-        }.buttonStyle(.plain).foregroundColor(Look.text).help("Open \(l.pile.filter.title)")
-    }
-}
-
-/// The same over time. It takes plain values, so it is only drawn again when a count changes and not on every step of a fix.
+/// What is left, how long it takes, and the same over time. One page as wide as the window, and the charts take whatever height there is.
+/// It takes plain values, so it is only drawn again when a count changes and not on every step of a fix.
 struct ProgressPage: View, Equatable {
     enum Span: String, CaseIterable { case day = "24 hours", week = "8 days" }
-    let tallies: [Tally], outlook: String
+    let tallies: [Tally], left: [Left]
+    var under = false   // the window's own buttons are over the title
+    var open: (Filter) -> Void = { _ in }
     @State var span: Span = .day
     @State private var at: Date?   // under the pointer
-    static func == (a: Self, b: Self) -> Bool { a.tallies == b.tallies && a.outlook == b.outlook }
+    static func == (a: Self, b: Self) -> Bool { a.tallies == b.tallies && a.left == b.left && a.under == b.under }
 
     var now: Date { tallies.last?.at ?? Date() }
     var since: Date { now.addingTimeInterval(span == .day ? -86_400 : -8 * 86_400) }
     var shown: [Tally] { tallies.filter { $0.at >= since } }
 
     var body: some View {
-        let shown = shown, late = shown.filter { $0.tests != nil && $0.apps != nil }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 32) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(outlook).font(.title2.weight(.bold))
-                        Text("At the pace of the last 24 hours, new work included").font(.callout).foregroundColor(Look.sub)
+        let shown = shown, late = shown.filter { $0.tests != nil && $0.apps != nil }, outlook = Board.outlook(left)
+        // Kept since Trippy began counting them. Two dots are not a line yet.
+        let more = late.count > 1 && late[late.count - 1].at.timeIntervalSince(late[0].at) > 1800
+        GeometryReader { window in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 24) {
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(outlook.0).font(.title.weight(.bold))
+                            if !outlook.1.isEmpty { Text(outlook.1).font(.callout).foregroundColor(Look.sub) }
+                        }
+                        Spacer(minLength: 16)
+                        Picker("Show", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
                     }
-                    Spacer(minLength: 16)
-                    Picker("Show", selection: $span) { ForEach(Span.allCases, id: \.self) { Text($0.rawValue).tag($0) } }.pickerStyle(.segmented).labelsHidden().fixedSize()
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: wide(window) ? 4 : 2), spacing: 12) { ForEach(left) { tile($0) } }
+                    if shown.count > 1 {
+                        lines("Open", [.issues, .pulls], shown)
+                        finished
+                        if more { lines("Tests and App Store", [.tests, .apps], late) }
+                    } else {
+                        HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Counting what was open before").foregroundColor(Look.sub) }
+                        Spacer(minLength: 0)
+                    }
                 }
-                if shown.count > 1 {
-                    lines("Open", [.issues, .pulls], shown, tall: 220)
-                    finished
-                    // Kept since Trippy began counting them. Two dots are not a line yet.
-                    if let a = late.first, let b = late.last, b.at.timeIntervalSince(a.at) > 1800 { lines("Tests and App Store", [.tests, .apps], late, tall: 120) }
-                } else {
-                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Counting what was open before").foregroundColor(Look.sub) }
-                }
-            }.frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading).padding(24)
+                .padding(24).padding(.top, under ? 20 : 0)
+                .frame(height: max(window.size.height, (wide(window) ? 260 : 380) + (more ? 3 : 2) * 210))
+            }
         }
+    }
+    func wide(_ g: GeometryProxy) -> Bool { g.size.width > 860 }
+
+    /// One pile. Pressing it opens its page.
+    func tile(_ l: Left) -> some View {
+        Button { open(l.pile.filter) } label: {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 6) { Image(systemName: l.pile.icon).foregroundColor(l.pile.colour); Text(l.pile.name).foregroundColor(Look.sub) }.font(.callout)
+                Text("\(l.count)").font(.system(size: 28, weight: .bold)).monospacedDigit()
+                Text(l.note).font(.callout).foregroundColor(Look.sub).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+            }
+            .padding(16).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
+        }.buttonStyle(.plain).foregroundColor(Look.text).help("Open \(l.pile.filter.title)")
     }
 
     /// The name of a chart, and beside it what each colour is and what it says under the pointer, or now.
@@ -87,7 +82,7 @@ struct ProgressPage: View, Equatable {
         }.font(.callout.monospacedDigit()).lineLimit(1)
     }
 
-    func lines(_ title: String, _ piles: [Tally.Pile], _ all: [Tally], tall: CGFloat) -> some View {
+    func lines(_ title: String, _ piles: [Tally.Pile], _ all: [Tally]) -> some View {
         let near = at.flatMap { t in all.min { abs($0.at.timeIntervalSince(t)) < abs($1.at.timeIntervalSince(t)) } }, one = near ?? all.last!
         return VStack(alignment: .leading, spacing: 12) {
             head(title, piles.map { ($0.name, $0.colour, one[$0] ?? 0) }, near.map { moment($0.at) })
@@ -102,7 +97,7 @@ struct ProgressPage: View, Equatable {
                 if let near { RuleMark(x: .value("Time", near.at)).foregroundStyle(Look.line).lineStyle(StrokeStyle(lineWidth: 1)) }
             }
             .chartXScale(domain: since...now).chartYScale(domain: .automatic(includesZero: true)).modifier(Axes(span: span)).modifier(Pointer(at: $at))
-            .frame(height: tall)
+            .frame(maxHeight: .infinity)
         }
     }
 
@@ -122,7 +117,7 @@ struct ProgressPage: View, Equatable {
                     }
                 }
                 .chartXScale(domain: all[0].from...all[all.count - 1].to).modifier(Axes(span: span)).modifier(Pointer(at: $at))
-                .frame(height: 140)
+                .frame(maxHeight: .infinity)
             }
         }
     }

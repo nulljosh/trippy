@@ -60,10 +60,13 @@ struct RootView: View {
         let sections = sections
         HStack(spacing: 0) {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
-            Group {
+            if filter == .progress {
+                ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0 }.equatable()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+                    .task { while !Task.isCancelled { await board.tally(olderThan: 60); try? await Task.sleep(nanoseconds: 60_000_000_000) } }
+            } else { Group {
                 if filter == .tests { TestList(board: board, prefs: prefs, picked: $picked) }
                 else if filter == .apps { AppsList(board: board, prefs: prefs, app: $app, picked: $picked) }
-                else if filter == .progress { ProgressList(board: board, filter: $filter) }
                 else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep) }
             }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1).environment(\.underButtons, !shown)
             Rectangle().fill(Look.line).frame(width: 1)
@@ -72,10 +75,9 @@ struct RootView: View {
                 else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
                     StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
                 }
-                else if filter == .progress { ProgressPage(tallies: board.tallies, outlook: board.outlook).equatable() }
                 else if filter != .pulls, filter != .tests, !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
                 else { Nothing(board: board, filter: filter) }
-            }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+            }.frame(minWidth: 320, maxWidth: .infinity, maxHeight: .infinity).background(Look.bg) }
         }
         .overlay(alignment: .topLeading) {
             // Beside the window's own buttons, and at the edge of the sidebar when it is out.

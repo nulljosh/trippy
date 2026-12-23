@@ -43,13 +43,22 @@ public struct Tally: Codable, Equatable, Sendable, Identifiable {
         }
     }
 
-    /// Days until a pile is gone at the pace of the last 24 hours, new work included. Nil when it is not getting shorter, or when there are not three hours to go by.
+    /// Days until a pile is gone, new work included: at the pace of the last 24 hours, or of the last six when the day as a whole added more than it finished.
+    /// Nil when it is not getting shorter, or when there are not three hours to go by.
     public static func days(_ p: Pile, left: Int, _ all: [Tally], now: Date) -> Double? {
         guard left > 0 else { return 0 }
-        let seen = all.filter { $0[p] != nil && now.timeIntervalSince($0.at) <= 87_000 }
-        guard let a = seen.first, let b = seen.last, b.at.timeIntervalSince(a.at) >= 3 * 3600 else { return nil }
-        let gone = Double(a[p]! - b[p]!) / (b.at.timeIntervalSince(a.at) / 86_400)
-        return gone > 0 ? Double(left) / gone : nil
+        for span in [87_000.0, 22_200] {
+            let seen = all.filter { $0[p] != nil && now.timeIntervalSince($0.at) <= span }
+            guard let a = seen.first, let b = seen.last, b.at.timeIntervalSince(a.at) >= 3 * 3600 else { return nil }
+            let gone = Double(a[p]! - b[p]!) / (b.at.timeIntervalSince(a.at) / 86_400)
+            if gone > 0 { return Double(left) / gone }
+        }
+        return nil
+    }
+    /// Three hours have been counted, so no estimate means that it is not getting shorter.
+    static func known(_ p: Pile, _ all: [Tally]) -> Bool {
+        let seen = all.filter { $0[p] != nil }
+        return seen.last.map { $0.at.timeIntervalSince(seen[0].at) >= 3 * 3600 } ?? false
     }
     public static func words(_ days: Double) -> String {
         func n(_ v: Double, _ one: String) -> String { let k = max(1, Int(v.rounded())); return "about \(k) \(one)\(k == 1 ? "" : "s")" }
@@ -60,11 +69,12 @@ public struct Tally: Codable, Equatable, Sendable, Identifiable {
 /// One line on the Progress page: what is left of a pile, how much of it waits for a person, and how long the rest takes.
 public struct Left: Equatable, Sendable, Identifiable {
     public let pile: Tally.Pile, count: Int, yours: Int, days: Double?, more: String
+    public var counted = true   // false until there are three hours to go by
     public var id: Tally.Pile { pile }
     public var note: String {
         guard count > 0 else { return "Done" }
         var s: [String] = []
-        if count > yours { s.append(days.map { Tally.words($0).capitalizedFirst + (yours > 0 ? " for the rest" : "") } ?? "No pace to go by yet") }
+        if count > yours { s.append(days.map { Tally.words($0).capitalizedFirst + (yours > 0 ? " for the rest" : "") } ?? (counted ? "Not getting shorter" : "Estimate after three hours of counting")) }
         if yours > 0 { s.insert("\(yours) \(yours == 1 ? "waits" : "wait") for you", at: 0) }
         return (s + [more].filter { !$0.isEmpty }).joined(separator: ". ")
     }
@@ -111,6 +121,7 @@ public extension Board {
         let now = Date()
         guard var new = try? await github.tallies(me.login, at: Tally.missing(tallies, now: now), now: now), self.me?.id == me.id else { return }
         talliedAt = now
+        if !issues.isEmpty { new[new.count - 1].issues = openIssues }   // the same number as in the sidebar
         new[new.count - 1].tests = buildsRead ? failingTests : nil
         new[new.count - 1].apps = appsAt == nil ? nil : openApps
         tallies = Tally.thin(tallies + new, now: now)
@@ -119,19 +130,19 @@ public extension Board {
 
     var left: [Left] {
         let now = tallies.last?.at ?? Date(), stuck = issues.filter { i in let r = record(i); return [.person, .failed].contains(r.stage) || (r.stage == .pr && r.held != nil) }.count
-        func line(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ more: String = "") -> Left { Left(pile: p, count: n, yours: yours, days: Tally.days(p, left: n - yours, tallies, now: now), more: more) }
+        func line(_ p: Tally.Pile, _ n: Int, yours: Int = 0, _ more: String = "") -> Left { Left(pile: p, count: n, yours: yours, days: Tally.days(p, left: n - yours, tallies, now: now), more: more, counted: Tally.known(p, tallies)) }
         let at = Dictionary(grouping: apps, by: \.stage).mapValues(\.count)
         let store = [(StoreVersion.Stage.rejected, "turned down"), (.draft, "not sent"), (.review, "with Apple")].compactMap { s, w in at[s].map { "\($0) \(w)" } }.joined(separator: ", ")
-        return [line(.issues, openIssues, yours: stuck), line(.pulls, tallies.last?.pulls ?? openPulls), line(.tests, failingTests), line(.apps, openApps, store.capitalizedFirst)]
+        return [line(.issues, openIssues, yours: stuck), line(.pulls, tallies.last?.pulls ?? openPulls, openPulls > 0 ? "They fix \(openPulls) issue\(openPulls == 1 ? "" : "s")" : ""), line(.tests, failingTests), line(.apps, openApps, store.capitalizedFirst)]
     }
-    /// When all of it is finished, in one line.
-    var outlook: String { Self.outlook(left) }
-    nonisolated static func outlook(_ all: [Left]) -> String {
+    /// When all of it is finished, and what that leaves out.
+    var outlook: (String, String) { Self.outlook(left) }
+    nonisolated static func outlook(_ all: [Left]) -> (String, String) {
         let open = all.filter { $0.count > $0.yours }
-        guard !open.isEmpty else { return all.contains { $0.yours > 0 } ? "The rest waits for you" : "Everything is done" }
-        let known = open.compactMap(\.days), blind = open.filter { $0.days == nil }
-        guard let most = known.max(), !blind.contains(where: { $0.pile == .issues }) else { return "Not getting shorter yet" }
-        let s = "\(Tally.words(most).capitalizedFirst) left"
-        return blind.isEmpty ? s : s + ", without " + blind.map { [.pulls: "pull requests", .tests: "tests", .apps: "the App Store"][$0.pile] ?? "" }.joined(separator: " and ")
+        guard !open.isEmpty else { return all.contains { $0.yours > 0 } ? ("The rest waits for you", "") : ("Everything is done", "") }
+        let blind = open.filter { $0.days == nil }
+        guard let most = open.compactMap(\.days).max(), !blind.contains(where: { $0.pile == .issues }) else { return ("Not getting shorter yet", "More came in than was finished") }
+        let names = blind.map { [.pulls: "pull requests", .tests: "tests", .apps: "the App Store"][$0.pile] ?? "" }
+        return ("\(Tally.words(most).capitalizedFirst) left", names.isEmpty ? "At today's pace, new work included" : "At today's pace. Not counting \(ListFormatter.localizedString(byJoining: names))")
     }
 }
