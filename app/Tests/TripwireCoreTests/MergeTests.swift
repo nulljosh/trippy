@@ -20,7 +20,11 @@ final class MergeTests: XCTestCase {
         func s(_ roll: String, _ m: String = "MERGEABLE") throws -> PullStatus {
             try GitHub.parseStatus(Data("{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"mergeable\":\"\(m)\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":\(roll)}}]}}}}}".utf8))
         }
-        XCTAssertTrue(try s("{\"state\":\"SUCCESS\"}").canMerge)
+        func ran(_ end: String, _ app: String) -> String { "{\"state\":\"SUCCESS\",\"contexts\":{\"nodes\":[{},{\"conclusion\":\"\(end)\",\"checkSuite\":{\"app\":{\"slug\":\"\(app)\"}}}]}}" }
+        XCTAssertTrue(try s(ran("SUCCESS", "github-actions")).tested)
+        for roll in [ran("SKIPPED", "github-actions"), ran("SKIPPED", "coderabbitai"), ran("SUCCESS", "coderabbitai"), "{\"state\":\"SUCCESS\"}"] {
+            XCTAssertFalse(try s(roll).tested, "nothing was tested"); XCTAssertTrue(try s(roll).canMerge, "a person still can")
+        }
         XCTAssertTrue(try s("null").canMerge)
         XCTAssertFalse(try s("{\"state\":\"PENDING\"}").canMerge)
         XCTAssertFalse(try s("{\"state\":\"FAILURE\"}").canMerge)

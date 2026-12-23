@@ -28,7 +28,7 @@ public struct PullStatus: Sendable, Equatable {
         case .passed: return "Checks passed"
         case .failed: return "Checks failed"
         case .running: return "Checks running"
-        case .none: return "No checks on this repo"
+        case .none: return "No tests ran on this"
         }
     }
 }
@@ -251,7 +251,7 @@ public struct GitHub: Sendable {
         let parts = Self.repo(of: pr).split(separator: "/")
         let q = """
         query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){state mergeable isDraft headRefOid \
-        commits(last:1){nodes{commit{statusCheckRollup{state}}}}}}}
+        commits(last:1){nodes{commit{statusCheckRollup{state contexts(first:100){nodes{... on CheckRun{conclusion checkSuite{app{slug}}}}}}}}}}}}
         """
         let d = try await data("POST", "/graphql", ["query": q, "variables": ["o": String(parts[0]), "r": String(parts[1]), "n": Self.number(of: pr)]])
         return try Self.parseStatus(d)
@@ -265,14 +265,18 @@ public struct GitHub: Sendable {
             struct Cs: Decodable { let nodes: [N] }
             struct N: Decodable { let commit: C }
             struct C: Decodable { let statusCheckRollup: S? }
-            struct S: Decodable { let state: String }
+            struct S: Decodable { let state: String; let contexts: Xs? }
+            struct Xs: Decodable { let nodes: [X] }
+            struct X: Decodable { struct Suite: Decodable { struct App: Decodable { let slug: String }; let app: App? }; let conclusion: String?; let checkSuite: Suite? }
             let data: D?
         }
         guard let p = try JSONDecoder().decode(R.self, from: d).data?.repository?.pullRequest else { throw Trouble("GitHub could not find that pull request.") }
         let checks: PullStatus.Checks
-        switch p.commits.nodes.first?.commit.statusCheckRollup?.state {
+        let roll = p.commits.nodes.first?.commit.statusCheckRollup
+        switch roll?.state {
         case nil: checks = .none
-        case "SUCCESS": checks = .passed
+        // GitHub calls it a success when nothing failed, even if all there was is a review bot that skipped it. That is not a test.
+        case "SUCCESS": checks = roll?.contexts?.nodes.contains { $0.conclusion == "SUCCESS" && $0.checkSuite?.app?.slug == "github-actions" } == true ? .passed : .none
         case "PENDING", "EXPECTED": checks = .running
         default: checks = .failed
         }

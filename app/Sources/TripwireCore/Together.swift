@@ -39,6 +39,8 @@ extension Board {
             guard !next.isEmpty, !Task.isCancelled else { continue }
             // The long wait is for a Mac. A project whose checks run without one never waits behind those that need it.
             guard line.values.reduce(0, +) < Self.mostInLine || !Self.needsMac(record(next[0]).patch?.dir ?? "") else { continue }
+            // Without tests a person has to look at it, so there is only ever one of those at a time.
+            guard !issues.contains(where: { $0.repo == name && stage($0) == .pr && pulls[$0.id]?.state == "OPEN" && pulls[$0.id]?.checks == PullStatus.Checks.none }) else { continue }
             let alone = record(next[0]).most == 1
             guard line[name, default: 0] < (alone ? Self.mostWaiting : 1), Date().timeIntervalSince(looked[name] ?? .distantPast) > 600 else { continue }
             if next.count == 1 { await sendAlone(next[0], engine: engine); continue }

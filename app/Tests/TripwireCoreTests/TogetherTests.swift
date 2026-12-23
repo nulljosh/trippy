@@ -107,6 +107,14 @@ import XCTest
         await b.sendKept(engine: engine); XCTAssertTrue(FakeGitHub.asked.isEmpty); XCTAssertEqual(b.unsent(in: nil).count, 3)
     }
 
+    func testAProjectWithoutTestsHasOneWaitingForAPerson() async throws {
+        let b = try board(2), first = issue(90); b.issues.append(first); b.set(first) { $0.stage = .pr; $0.pr = self.pr }; b.pulls[first.id] = status(.none)
+        await b.sendKept(engine: engine); XCTAssertTrue(FakeGitHub.asked.isEmpty); XCTAssertEqual(b.unsent(in: nil).count, 2)
+        b.set(first) { $0.shared = true }; b.set(b.issues[0]) { $0.stage = .pr; $0.pr = self.pr; $0.shared = true }
+        await b.tend(b.together(pr), pr, status(.none), engine: engine); await b.tend(b.together(pr), pr, status(.none), engine: engine, now: Date() + 100)
+        XCTAssertTrue(FakeGitHub.asked.isEmpty, "never read, never merged"); XCTAssertEqual(b.together(pr).count, 2)
+    }
+
     func testALostCheckoutIsWrittenAgain() async throws {
         let b = try board(1); b.set(b.issues[0]) { $0.patch?.dir = "/nowhere" }
         await b.sendKept(engine: engine); XCTAssertEqual(b.stage(b.issues[0]), .open); XCTAssertNil(b.record(b.issues[0]).patch)
