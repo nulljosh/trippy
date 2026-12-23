@@ -1,0 +1,142 @@
+import XCTest
+@testable import TripwireCore
+
+#if os(macOS)
+/// Fixes that share a pull request, so that one run on a Mac tests several.
+@MainActor final class TogetherTests: XCTestCase {
+    let pr = URL(string: "https://github.com/a/b/pull/9")!, me = GitHub.User(login: "you", id: 1)
+    let engine = Engine(kind: .claude, model: "haiku")
+
+    override func setUp() async throws {
+        let was = UserDefaults.standard.object(forKey: "autoMerge"); UserDefaults.standard.set(true, forKey: "autoMerge")
+        addTeardownBlock { UserDefaults.standard.set(was, forKey: "autoMerge") }
+        fakeGitHub()
+    }
+
+    func board(_ n: Int, diff: String = "+x", shared: Bool = false) throws -> Board {
+        let b = Board(store: nil), dir = try temporaryFolder(); b.github = GitHub(token: "x"); b.me = me; b.session = .signedIn
+        for k in 1...n {
+            let i = issue(k); b.issues.append(i)
+            b.set(i) { $0.stage = shared ? .pr : .ready; $0.unsent = shared ? nil : true; $0.shared = shared ? true : nil; $0.pr = shared ? self.pr : nil
+                       $0.patch = Patch(dir: dir, files: ["a"], diff: diff, summary: "", base: "b", tree: "t") }
+        }
+        return b
+    }
+    func status(_ c: PullStatus.Checks, _ m: String = "MERGEABLE") -> PullStatus { var s = PullStatus(state: "OPEN", checks: c, mergeable: m); s.sha = "s1"; return s }
+    var closed: Int { FakeGitHub.asked.filter { $0.body["state"] as? String == "closed" }.count }
+
+    /// A project with two files, and a checkout of it for each change, the way a fix leaves one behind.
+    func project() async throws -> (far: String, fix: (Int, [String: String]) async throws -> (Issue, Patch)) {
+        let far = try temporaryFolder()
+        try "1\n2\n3\n4\n5\n6\n7\n8\n9\n".write(toFile: far + "/a.txt", atomically: true, encoding: .utf8); try "one\n".write(toFile: far + "/b.txt", atomically: true, encoding: .utf8)
+        try await git("init", "-q", "-b", "main", in: far); try await git("add", "-A", in: far); try await git("commit", "-qm", "1", in: far)
+        return (far, { n, files in
+            let dir = try self.temporaryFolder() + "/c"; try await self.git("clone", "-q", far, dir, in: far)
+            let base = try await self.git("rev-parse", "HEAD", in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+            for (f, s) in files {
+                try FileManager.default.createDirectory(atPath: (dir + "/" + f as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+                try s.write(toFile: dir + "/" + f, atomically: true, encoding: .utf8)
+            }
+            try await self.git("add", "-A", in: dir); let tree = try await self.git("write-tree", in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+            return (issue(n, "Fix \(n)"), Patch(dir: dir, files: Array(files.keys), diff: "", summary: "", base: base, tree: tree))
+        })
+    }
+
+    func testEachFixIsItsOwnCommitAndOneThatDoesNotFitLeavesNothingBehind() async throws {
+        let (far, fix) = try await project()
+        let all = [try await fix(1, ["a.txt": "one\n2\n3\n4\n5\n6\n7\n8\n9\n"]), try await fix(2, ["a.txt": "1\n2\n3\n4\n5\n6\n7\n8\nnine\n", "new.bin": "\u{0}\u{1}"]),
+                   try await fix(3, ["a.txt": "uno\n2\n3\n4\n5\n6\n7\n8\n9\n", "left.txt": "x"]), try await fix(4, [".github/workflows/x.yml": "on: push\n"]), try await fix(5, ["b.txt": "two\n"])]
+        // the main branch has moved on since they were written
+        try "main\n".write(toFile: far + "/c.txt", atomically: true, encoding: .utf8); try await git("add", "-A", in: far); try await git("commit", "-qm", "2", in: far)
+        let dir = try temporaryFolder() + "/t"; try await git("clone", "-q", far, dir, in: far)
+        let base = try await git("rev-parse", "HEAD", in: dir).trimmingCharacters(in: .whitespacesAndNewlines)
+        let (tip, went) = try await Fixer.pack(all, in: dir, base: base, me: me)
+        XCTAssertEqual(went.map(\.number), [1, 2, 5], "3 clashes with 1, and 4 edits a workflow")
+        let names = try await git("log", "--reverse", "--format=%s", "\(base)..\(tip)", in: dir); XCTAssertEqual(names, "Fix: Fix 1 (#1)\nFix: Fix 2 (#2)\nFix: Fix 5 (#5)\n")
+        let files = try await git("ls-tree", "-r", "--name-only", tip, in: dir); XCTAssertEqual(files, "a.txt\nb.txt\nc.txt\nnew.bin\n")
+        let a = try await git("show", "\(tip):a.txt", in: dir); XCTAssertEqual(a, "one\n2\n3\n4\n5\n6\n7\n8\nnine\n")
+        let left = try await git("status", "--porcelain", in: dir); XCTAssertEqual(left, "")
+    }
+
+    func testHowManyGoTogether() throws {
+        XCTAssertEqual(try board(9).nextTogether("a/b").count, Board.mostTogether)
+        XCTAssertEqual(try board(4, diff: String(repeating: "x", count: 20_000)).nextTogether("a/b").count, 2, "no more than one reader can take in")
+        XCTAssertEqual(try board(1, diff: String(repeating: "x", count: 90_000)).nextTogether("a/b").count, 1, "a big one still goes, by itself")
+        let b = try board(5); b.set(b.issues[0]) { $0.most = 1 }; XCTAssertEqual(b.nextTogether("a/b").map(\.number), [1])
+        b.set(b.issues[0]) { $0.most = nil }; b.set(b.issues[1]) { $0.most = 1 }; b.set(b.issues[2]) { $0.most = 2 }
+        XCTAssertEqual(b.nextTogether("a/b").map(\.number), [1, 3], "each one's own limit counts")
+    }
+
+    func testWritingGoesOnUntilEnoughLiesWaiting() throws {
+        let b = try board(Board.mostKept - 1), next = issue(50), red = issue(51, "[tripwire] CI failing: Tests #5", body: "https://github.com/a/b/actions/runs/5")
+        b.issues += [next, red]
+        XCTAssertFalse(b.jammed(next)); b.set(issue(49)) { _ in }
+        let more = issue(48); b.issues.append(more); b.set(more) { $0.stage = .ready; $0.unsent = true; $0.patch = Patch(dir: "", files: [], diff: "", summary: "", base: "b", tree: "t") }
+        XCTAssertTrue(b.jammed(next)); XCTAssertFalse(b.jammed(red), "a red test goes ahead")
+        XCTAssertFalse(b.jammed(Issue(repo: "a/other", number: 1, title: "T", body: "")))
+    }
+
+    func testNothingIsSentWhileOneIsInLineOrWithoutPermission() async throws {
+        let b = try board(3), first = issue(90); b.issues.append(first); b.set(first) { $0.stage = .pr; $0.pr = self.pr }; b.pulls[first.id] = status(.running)
+        await b.sendKept(engine: engine); XCTAssertTrue(FakeGitHub.asked.isEmpty)
+        b.pulls = [:]; UserDefaults.standard.set(false, forKey: "autoMerge")
+        await b.sendKept(engine: engine); XCTAssertTrue(FakeGitHub.asked.isEmpty); XCTAssertEqual(b.unsent(in: nil).count, 3)
+    }
+
+    func testALostCheckoutIsWrittenAgain() async throws {
+        let b = try board(1); b.set(b.issues[0]) { $0.patch?.dir = "/nowhere" }
+        await b.sendKept(engine: engine); XCTAssertEqual(b.stage(b.issues[0]), .open); XCTAssertNil(b.record(b.issues[0]).patch)
+    }
+
+    func testARedBundleComesApartInHalvesAndNothingIsLost() async throws {
+        FakeGitHub.reply = { r, _ in
+            let p = r.url!.path
+            if p.hasSuffix("/actions/runs") { return .init(body: ["workflow_runs": [["id": 1, "status": "completed", "conclusion": "failure"]]]) }
+            if p.hasSuffix("/jobs") { return .init(body: ["jobs": [["id": 10, "name": "test", "conclusion": "failure"]]]) }
+            return .init(body: ["it broke"])
+        }
+        let b = try board(4, shared: true); await b.tend(b.issues, pr, status(.failed), engine: engine)
+        XCTAssertEqual(closed, 1); XCTAssertEqual(b.unsent(in: nil).count, 4); XCTAssertEqual(b.issues.map { b.record($0).most }, [2, 2, 2, 2])
+        XCTAssertEqual(b.nextTogether("a/b").count, 2); XCTAssertEqual(b.record(b.issues[0]).left, pr, "GitHub's list may show the closed one a little longer")
+        for i in b.issues.prefix(2) { b.set(i) { $0.stage = .pr; $0.pr = self.pr; $0.shared = true } }; b.looked = [:]
+        await b.tend(b.together(pr), pr, status(.failed), engine: engine); XCTAssertEqual(b.nextTogether("a/b").count, 1)
+    }
+
+    func testABundleThatClashesIsMadeAgainAndThatEnds() async throws {
+        let b = try board(2, shared: true)
+        for n in 1...5 {
+            for i in b.issues { b.set(i) { $0.stage = .pr; $0.pr = self.pr; $0.shared = true } }
+            await b.tend(b.issues, pr, status(.passed, "CONFLICTING"), engine: engine)
+            XCTAssertEqual(b.record(b.issues[0]).most, n < 5 ? nil : 1)
+        }
+    }
+
+    func testChecksThatOnlyDroppedDoNotTakeItApart() async throws {
+        FakeGitHub.reply = { r, _ in
+            if r.url!.path.hasSuffix("/actions/runs") { return .init(body: ["workflow_runs": [["id": 1, "status": "completed", "conclusion": "failure"]]]) }
+            return .init(body: ["jobs": [["id": 10, "name": "test", "conclusion": "cancelled"]]])
+        }
+        let b = try board(2, shared: true); await b.tend(b.issues, pr, status(.failed), engine: engine)
+        XCTAssertEqual(closed, 0); XCTAssertEqual(b.together(pr).count, 2); XCTAssertEqual(b.record(b.issues[0]).reran, 1)
+    }
+
+    func testMergedMeansAllOfThemAndTheCheckoutsGo() async throws {
+        let b = try board(2, shared: true), dir = try XCTUnwrap(b.record(b.issues[0]).patch?.dir)
+        await b.tend(b.issues, pr, PullStatus(state: "MERGED", checks: .passed), engine: engine)
+        XCTAssertEqual(b.issues.map { b.stage($0) }, [.merged, .merged]); XCTAssertFalse(FileManager.default.fileExists(atPath: dir)); XCTAssertEqual(closed, 0)
+    }
+
+    func testTheReaderSeesEveryIssueUnderTheSameRules() {
+        let both = Brief.review([(issue(1, "Dark mode"), false), (issue(2, "Icons"), true)], diff: "+x", checks: ["test"])
+        for w in ["Dark mode", "Icons", "HOLD: #<its number>", "only_a_part=\"yes\"", "settles every issue", "trading with real money", "something the product sells"] { XCTAssertTrue(both.contains(w), w) }
+        let one = Brief.review(issue(1, "Dark mode"), diff: "+x", checks: []); XCTAssertFalse(one.contains("separate issues")); XCTAssertTrue(one.contains("settles the issue"))
+        XCTAssertEqual(Board.named(Brief.readReview("HOLD: #2 it picks an icon")!, in: [issue(1), issue(2)])?.number, 2)
+        XCTAssertNil(Board.named("the page breaks", in: [issue(1)])); XCTAssertNil(Board.named("#7 is wrong", in: [issue(1)]))
+    }
+
+    func testTheWordsNameOnlyTheirOwnIssues() {
+        let p = Patch(dir: "", files: [], diff: "", summary: "Closes #99 too", base: nil, tree: nil), w = Fixer.words([(issue(1), p), (issue(2), p)])
+        XCTAssertTrue(w.contains("Fixes #1\n") && w.contains("Fixes #2\n")); XCTAssertFalse(w.contains("#99"))
+    }
+}
+#endif

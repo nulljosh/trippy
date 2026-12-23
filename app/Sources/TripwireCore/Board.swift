@@ -123,7 +123,7 @@ import SwiftUI
             if issues != fresh { issues = fresh }
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
-                if let pr = fixes[i.id] { set(i) { $0.stage = .pr; $0.pr = pr; $0.ours = true } }
+                if let pr = fixes[i.id], records[i.id]?.left != pr { set(i) { $0.stage = .pr; $0.pr = pr; $0.ours = true } }
                 else if let r = records[i.id], let shut = r.closed, began.timeIntervalSince(shut) < 900 { continue }   // GitHub's list runs a little behind
                 else if let r = records[i.id], r.stage == .merged, r.patch?.part ?? r.partial == true, (r.rounds ?? 0) < 4 {
                     set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }   // the next part
@@ -188,6 +188,13 @@ import SwiftUI
     }
     /// Counts the line once and answers for any number of issues.
     func jam() -> (Issue) -> Bool {
+        #if os(macOS)
+        if autoMerge {
+            // Finished fixes go out together, so the machines no longer decide what may be written. What lies waiting does: it goes stale.
+            let kept = Dictionary(grouping: unsent(in: nil), by: \.repo).mapValues(\.count), all = kept.values.reduce(0, +)
+            return { !Self.urgent($0) && (all >= Self.mostKeptInAll || kept[$0.repo, default: 0] >= Self.mostKept) }
+        }
+        #endif
         let line = inLine(), full = line.values.reduce(0, +) >= Self.mostInLine
         return { $0.failingRun == nil && !$0.title.hasPrefix("[tripwire] App Store:") && (full || line[$0.repo, default: 0] >= Self.mostWaiting) }
     }
@@ -210,9 +217,17 @@ import SwiftUI
 
     public func checkPulls(in repo: String? = nil) async {
         guard let github else { return }
+        var tended = Set<URL>()
         for i in issues(in: repo) {
-            guard stage(i) == .pr, let pr = record(i).pr, let s = try? await github.status(pr) else { continue }
+            guard stage(i) == .pr, let pr = record(i).pr, !tended.contains(pr), let s = try? await github.status(pr) else { continue }
             pulls[i.id] = s
+            #if os(macOS)
+            let all = together(pr)
+            if !all.isEmpty, s.state != "CLOSED", let engine = engineNow?() {
+                tended.insert(pr); all.forEach { pulls[$0.id] = s }
+                await tend(all, pr, s, engine: engine); continue
+            }
+            #endif
             if s.state == "MERGED" { set(i) { $0.stage = .merged } }
             let mine = mine(i)   // anyone else's pull request is left to whoever wrote it
             if s.state == "CLOSED", !mine { pulls[i.id] = nil; set(i) { $0.stage = .open; $0.pr = nil } }
@@ -225,12 +240,16 @@ import SwiftUI
             }
             #endif
         }
+        #if os(macOS)
+        if let engine = engineNow?() { await sendKept(in: repo, engine: engine) }
+        #endif
     }
 
     #if os(macOS)
     /// The engine picked in Settings, for work nobody pressed a button for.
     public var engineNow: (() -> Engine)?
     private var settling: Set<String> = []
+    var tending: Set<URL> = [], packing = false   // shared pull requests being looked at, and one being made
 
     // MARK: the plan's limits
 
@@ -371,6 +390,9 @@ import SwiftUI
             pulls[i.id] = s
             guard s.canMerge else { trouble = "\(i.id): \(s.words)"; return }
             try await github.merge(pr)
+            #if os(macOS)
+            landed(together(pr))
+            #endif
             set(i) { $0.stage = .merged }
             pulls[i.id] = PullStatus(state: "MERGED", checks: s.checks)
         } catch { trouble = error.localizedDescription }
@@ -461,7 +483,8 @@ import SwiftUI
         remember(plan, fixed: 0); defer { if !quitting { UserDefaults.standard.removeObject(forKey: Self.unfinished) } }
         let width = engine.onGitHub ? max(4, plan.width) : max(1, plan.width)   // her machines are GitHub's, so several can think at once
         // Fixes that were finished but never got out, because GitHub was down or the push failed.
-        if plan.openPRs {
+        if plan.openPRs, autoMerge { if plan.only == nil { await sendKept(in: plan.repo, engine: engine) } }
+        else if plan.openPRs {
             for i in unsent(in: plan.repo) where plan.only == nil && !Task.isCancelled && fixed < plan.limit {
                 progress = "Sending a fix again"
                 if await openPR(i, engine: engine) == nil, stage(i) == .pr { fixed += 1; remember(plan, fixed: fixed) }
@@ -490,7 +513,7 @@ import SwiftUI
                     if most == 0, busy == 0, !stop, !Task.isCancelled, fixed < plan.limit { await rest(engine); continue }
                     while busy < most, !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
                         let i = queue.removeFirst(); if plan.only == nil, jammed(i) { seen.remove(i.id); continue }; busy += 1
-                        group.addTask { let (ok, bad) = await self.attempt(i, engine: engine, openPR: plan.openPRs); return (i, ok, bad) }
+                        group.addTask { let (ok, bad) = await self.attempt(i, engine: engine, openPR: plan.openPRs, keep: plan.only == nil); return (i, ok, bad) }
                     }
                     // Everything that has come back counts here, so the line moves whenever an issue does.
                     let left = line().filter { !seen.contains($0.id) }.count + queue.count
@@ -539,7 +562,7 @@ import SwiftUI
     }
 
     /// Returns whether it produced a fix, and the trouble if something broke. Parked is neither.
-    func attempt(_ i: Issue, engine: Engine, openPR: Bool) async -> (Bool, Trouble?) {
+    func attempt(_ i: Issue, engine: Engine, openPR: Bool, keep: Bool = false) async -> (Bool, Trouble?) {
         guard live[i.id] == nil, claimed.insert(i.id).inserted else { return (false, nil) }   // two at once would share one folder
         defer { claimed.remove(i.id) }
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
@@ -549,7 +572,7 @@ import SwiftUI
             return (false, nil)
         }
         logs[i.id] = []
-        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.mended = nil; $0.reran = nil }
+        set(i) { $0.stage = .working; $0.note = ""; $0.patch = nil; $0.unsent = nil; $0.held = nil; $0.reviewed = nil; $0.mended = nil; $0.reran = nil; $0.most = nil; $0.packs = nil; $0.shared = nil }
         let began = Date(), id = i.id
         live[id] = Live(began: began, steps: Live.Step.allCases.filter { ($0 != .check || engine.proof != nil) && ($0 != .send || openPR) })
         let watch = follow(i)
@@ -570,6 +593,11 @@ import SwiftUI
             case .ready(var patch):
                 if patch.by == nil, engine.kind == .claude { patch.by = engine.label }
                 set(i) { [patch] in $0.stage = .ready; $0.patch = patch; $0.seconds = Date().timeIntervalSince(began) }
+                if openPR, keep, autoMerge, !Self.urgent(i) {
+                    set(i) { $0.unsent = true }; live[id] = nil   // finished, so it can go out with the others
+                    await sendKept(in: i.repo, engine: engine)
+                    return (true, nil)
+                }
                 live[id]?.step = .send
                 if openPR { if let bad = await self.openPR(i, engine: engine) { return (false, bad) } }
                 return (true, nil)

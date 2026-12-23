@@ -112,6 +112,10 @@ public struct Record: Codable, Sendable {
     public var sent: Date?           // when the iPhone handed it to GitHub Actions
     public var mended: Int?          // how often its pull request was corrected after a red check or a no from the reader
     public var reran: Int?           // how often checks that GitHub dropped were started again
-    public var unsent: Bool?         // finished, but the pull request did not go through
+    public var unsent: Bool?         // finished, but not sent: it waits for the project's next pull request, or sending failed
+    public var shared: Bool?         // its pull request holds other fixes too
+    public var most: Int?            // with how many others at most it may share a pull request; 1 is alone
+    public var packs: Int?           // how many shared pull requests it was taken out of
+    public var left: URL?            // the last one of those, which GitHub's list may still show for a while
     public init(fingerprint: String) { self.fingerprint = fingerprint }
 }
