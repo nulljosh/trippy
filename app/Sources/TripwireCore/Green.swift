@@ -177,8 +177,7 @@ extension Board {
         }
         if !ids.isEmpty, sweeping == nil { start(.init(repo: nil, only: ids, width: width, openPRs: openPRs), engine: engine); greenSweep = true }
         for p in redPulls where (repo == nil || p.repo == repo) && workable(p) && !pullQueue.contains(p) && live[p.id] == nil { pullQueue.append(p) }
-        if engine.usesPlan, case .none(let until, let why) = room {   // the plan is full, so say so and wait
-            let words = "\(why) Carrying on at \(until.clock)."
+        if let words = hold(engine)?.full {   // the plan is full or the Mac is busy, so say so and wait
             if greening { greenNote = words } else { trouble = words }
         } else if greening { greenNote = Self.goingOn }
         workPulls()

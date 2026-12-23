@@ -7,8 +7,8 @@ import TripwireCore
 /// on in Settings, taking up new issues from the menu bar.
 @MainActor final class Keeper: ObservableObject {
     static let shared = Keeper()
-    static let checking = CommandLine.arguments.contains("--check")
-    let board = Keeper.checking ? Board.sample(sweeping: true) : Board(), prefs = Prefs()
+    static let idling = CommandLine.arguments.contains("--idle"), checking = CommandLine.arguments.contains("--check") || idling
+    let board = Keeper.idling ? Check.folder.map { Board(store: URL(fileURLWithPath: $0 + "/state.json")) } ?? .sample() : Keeper.checking ? Board.sample(sweeping: true) : Board(), prefs = Prefs()
     /// Handed over by the menu bar item, which is the only view there is when the window is closed.
     var openWindow: OpenWindowAction?
     var window: NSWindow?
@@ -19,7 +19,8 @@ import TripwireCore
     private var hearing: Set<AnyCancellable> = []
 
     func start() {
-        if Self.checking { listen(); Task { await Check.run() }; return }
+        if Self.checking { listen(); if Self.idling { board.session = .signedIn }; Task { if Self.idling { await Check.idle() } else { await Check.run() } }; return }
+        board.mac.start(prefs.share)
         board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; board.engineNow = { [prefs] in prefs.engine }
         Task { await board.refresh(); sweepIfAsked(); await takeAsked(); await board.keepFresh { [weak self] in Task { await self?.takeAsked() } } }
         Task {   // open pull requests change on GitHub while the app just sits there

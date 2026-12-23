@@ -22,7 +22,7 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `app/Phone` | The iPhone and iPad app. It has no git, so it hands issues to `fix.yml` |
 | `app/Sources/tripwire` | The command line tool |
 
-A sweep sorts the issues first: easy ones go first, and each gets a level that picks its model. `Usage` reads the plan's limits from Claude Code's own output, and `Board.allowed` slows or rests the sweep. Each fix starts from a fresh clone. The model gets no shell and no token, and `Fixer.refuse` turns down changes to CI and keys. A pull request closes its issue when it is merged, by you or, if you turned that on, by the app once every test has passed.
+A sweep sorts the issues first: easy ones go first, and each gets a level that picks its model. `Usage` reads the plan's limits from Claude Code's own output, and `Board.allowed` slows or rests the sweep. `Load` does the same for the Mac: it measures the app, its helpers and everything else every 15 seconds, and fewer fixes start when the Mac is busy, hot or short of memory. Helpers run at low priority. Each fix starts from a fresh clone. The model gets no shell and no token, and `Fixer.refuse` turns down changes to CI and keys. A pull request closes its issue when it is merged, by you or, if you turned that on, by the app once every test has passed.
 
 ## The watcher
 
