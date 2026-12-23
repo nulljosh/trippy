@@ -31,6 +31,7 @@ final class BriefTests: XCTestCase {
         XCTAssertEqual(Brief.readReview("HOLD: no check builds the app"), "no check builds the app")
         XCTAssertNotNil(Brief.readReview("MERGE\nHOLD: wait"), "a no wins")
         XCTAssertNotNil(Brief.readReview("I would not MERGE this"))
+        XCTAssertEqual(Brief.readReview("**FIX: the link is dead**"), "the link is dead")
         XCTAssertNotNil(Brief.readReview(""))
     }
 

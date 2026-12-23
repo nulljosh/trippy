@@ -18,7 +18,7 @@ final class MergeTests: XCTestCase {
 
     func testPullStatus() throws {
         func s(_ roll: String, _ m: String = "MERGEABLE") throws -> PullStatus {
-            try GitHub.parseStatus(Data("{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"mergeable\":\"\(m)\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":\(roll)}}]}}}}}".utf8))
+            try GitHub.parseStatus(Data("{\"data\":{\"repository\":{\"pullRequest\":{\"state\":\"OPEN\",\"mergeable\":\"\(m)\",\"commits\":{\"nodes\":[{\"commit\":{\"statusCheckRollup\":\(roll)}}]}}}}}".utf8)).status
         }
         func ran(_ end: String, _ app: String) -> String { "{\"state\":\"SUCCESS\",\"contexts\":{\"nodes\":[{},{\"conclusion\":\"\(end)\",\"checkSuite\":{\"app\":{\"slug\":\"\(app)\"}}}]}}" }
         XCTAssertTrue(try s(ran("SUCCESS", "github-actions")).tested)
@@ -35,7 +35,7 @@ final class MergeTests: XCTestCase {
     func testTheCommitIsReadWithTheStatus() throws {
         let s = try GitHub.parseStatus(Data("""
         {"data":{"repository":{"pullRequest":{"state":"OPEN","mergeable":"MERGEABLE","isDraft":true,"headRefOid":"abc","commits":{"nodes":[{"commit":{"statusCheckRollup":{"state":"FAILURE"}}}]}}}}}
-        """.utf8))
+        """.utf8)).status
         XCTAssertEqual(s.sha, "abc"); XCTAssertEqual(s.checks, .failed); XCTAssertTrue(s.draft)
         var ok = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE"); XCTAssertTrue(ok.tested)
         ok.draft = true; XCTAssertFalse(ok.tested, "a draft never merges by itself"); XCTAssertFalse(ok.canMerge)

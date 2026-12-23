@@ -88,6 +88,19 @@ public struct Live: Sendable, Equatable {
     public func whole(_ now: Date) -> Double { (Double(steps.firstIndex(of: step) ?? 0) + share(now)) / Double(max(1, steps.count)) }
 }
 
+/// One go at an issue: what it took and how it ended.
+public struct Try: Codable, Sendable, Equatable {
+    public enum End: String, Codable, Sendable { case merged, closed, person, failed }
+    public var at: Date
+    public var seconds: Double?
+    public var cost: Double?     // in dollars, the way Claude Code counts it, corrections and the last reading included
+    public var tokens: Int?
+    public var end: End?         // nil while it goes on, or when it was cut short
+}
+
+/// A fix that merged by itself, until the main branch has tested it.
+public struct Landing: Codable, Sendable, Equatable { public var pr: URL, sha: String, at: Date }
+
 /// What Trippy remembers about an issue between launches.
 public struct Record: Codable, Sendable, Equatable {
     public var fingerprint: String
@@ -101,6 +114,12 @@ public struct Record: Codable, Sendable, Equatable {
     public var ours: Bool?           // the pull request is on a tripwire/ branch, so it is Trippy's even with no patch kept
     public var partial: Bool?        // that pull request says it is only part of the issue
     public var held: String?         // why that reading said no
+    public var correctable: Bool?    // the no is about a mistake Trippy may correct. Anything else only a person can settle
+    public var twice: Landing?       // the commit whose tests were started a second time, and when
+    public var caught: Int?          // how often the main branch was brought into its pull request
+    public var landing: Landing?     // it merged by itself, and the main branch has not tested it yet
+    public var undo: URL?            // the merged pull request that the one in `pr` takes back
+    public var past: [Try]?          // every go at it, oldest first
     public var redone: Int?          // how often it was written again because the main branch moved
     public var later: Bool?          // a hard one, so it waits until the easy ones are done
     public var level: Int?           // how much model it needs, 1 to 3, when Trippy picks
@@ -118,4 +137,30 @@ public struct Record: Codable, Sendable, Equatable {
     public var packs: Int?           // how many shared pull requests it was taken out of
     public var left: URL?            // the last one of those, which GitHub's list may still show for a while
     public init(fingerprint: String) { self.fingerprint = fingerprint }
+
+    /// Held for a reason only a person can settle, so nothing touches it until they do.
+    public var stays: Bool { held != nil && correctable != true }
+    /// Forgets what was found out about a pull request, for when it is another one or has another change in it.
+    mutating func unread() { held = nil; correctable = nil; reviewed = nil; twice = nil; caught = nil }
+
+    /// Writes down how the last go ended when the issue moves to where that shows.
+    mutating func close(from was: Stage) {
+        guard stage != was, let n = past?.indices.last, past![n].end == nil else { return }
+        switch stage {
+        case .merged: past![n].end = closed != nil ? .closed : .merged
+        case .failed: past![n].end = .failed
+        case .person: past![n].end = was == .pr ? .closed : .person
+        case .open where was == .pr: past![n].end = .closed
+        default: break
+        }
+    }
+    /// What it took so far, in one line.
+    public var took: String? {
+        guard let past, let last = past.last else { return nil }
+        let s = past.compactMap(\.seconds).reduce(0, +), cost = past.compactMap(\.cost).reduce(0, +), tokens = past.compactMap(\.tokens).reduce(0, +)
+        let ends: [Try.End: String] = [.merged: "merged", .closed: "closed", .person: "left for you", .failed: "did not work"]
+        let parts = [past.count == 1 ? "1 try" : "\(past.count) tries", s > 0 ? (s < 90 ? "\(Int(s)) seconds" : "\(Int(s / 60 + 0.5)) minutes") : "",
+                     cost > 0 ? String(format: "$%.2f at API prices", cost) : "", tokens > 0 ? (tokens < 1_000_000 ? "\(max(1, tokens / 1000))k tokens" : String(format: "%.1fM tokens", Double(tokens) / 1_000_000)) : ""]
+        return parts.filter { !$0.isEmpty }.joined(separator: ", ") + (last.end.map { past.count == 1 ? ": \(ends[$0]!)" : ", the last one \(ends[$0]!)" } ?? "")
+    }
 }

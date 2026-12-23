@@ -172,6 +172,8 @@ struct Home: View {
 
     /// What you press most, under the thumb.
     var bar: some View {
+        VStack(spacing: 6) {
+        if board.mergeable > 0, let out = board.leftOutWords { Text(out).font(.footnote).foregroundColor(Look.sub) }
         HStack(spacing: 8) {
             Button { writing = true } label: { Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48).glass(Circle()) }
                 .buttonStyle(.plain).foregroundColor(Look.text).disabled(board.repos.isEmpty).accessibilityLabel("New issue")
@@ -180,6 +182,7 @@ struct Home: View {
                 .confirmationDialog(onGitHub ? "Send issues to the fixer in GitHub Actions?" : "Send issues to Trippy on your Mac?", isPresented: $asking, titleVisibility: .visible) {
                     ForEach([3, 10], id: \.self) { n in Button("Newest \(min(n, board.waiting(in: repo).count))") { Task { for i in board.waiting(in: repo).prefix(n) { await fix(i) } } } }
                 } message: { Text("Each one comes back as a pull request, or as a note on the issue saying why not.") }
+        }
         }
         .padding(.horizontal, 16).padding(.vertical, 8).floatingBar()
     }

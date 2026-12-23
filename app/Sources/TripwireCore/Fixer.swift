@@ -219,6 +219,30 @@ public struct Fixer: Sendable {
         }
     }
 
+    /// The last reader, with the pull request itself open in front of it. The same engine as for "it is done already": no shell, and nothing
+    /// it can change. One that can't look round in a folder gets the changed files in full.
+    func lastLook(_ pr: URL, sha: String, files: [String], prompt: (_ folder: Bool, _ whole: String) -> String) async throws -> String {
+        let head = try await github.head(pr), dir = Self.workRoot + "/\(Self.short(head.repo))-read-\(GitHub.number(of: pr))"
+        try? FileManager.default.removeItem(atPath: dir)
+        try FileManager.default.createDirectory(atPath: Self.workRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let at = try await Shelf.shared.checkout("https://github.com/\(head.repo).git", name: Self.short(head.repo), branch: head.branch, into: dir, git: Self.credential, env: gitEnv)
+        guard at == sha else { throw Trouble("The pull request changed in the meantime.") }
+        if engine.kind == .claude { return try await engine.look(prompt(true, ""), in: dir) { _ in } }
+        return try await engine.ask(prompt(false, Self.whole(files, in: dir, room: min(engine.room / 2, 60_000))), careful: true)
+    }
+    /// Only real files: a link in the project could point anywhere on this Mac.
+    static func whole(_ files: [String], in dir: String, room: Int) -> String {
+        var out = "", left = room
+        for f in files {
+            let at = dir + "/" + f
+            guard left > 0, let kind = try? FileManager.default.attributesOfItem(atPath: at)[.type] as? FileAttributeType, kind == .typeRegular,
+                  URL(fileURLWithPath: at).resolvingSymlinksInPath().path.hasPrefix(URL(fileURLWithPath: dir).resolvingSymlinksInPath().path + "/"), let t = try? String(contentsOfFile: at, encoding: .utf8) else { continue }
+            out += "<file path=\"\(f)\"\(t.count > left ? " cut_short=\"yes\"" : "")>\n\(t.prefix(left))\n</file>\n"; left -= t.count
+        }
+        return out.isEmpty ? "" : "The changed files as they are now:\n" + out
+    }
+
     static func title(_ issue: Issue, part: Bool = false) -> String {
         let t = issue.title.replacingOccurrences(of: "[tripwire] CI failing:", with: "CI:").replacing(/^\(Note "[^"]*"\)\s*/, with: "").trimmingCharacters(in: .whitespaces)
         return (part ? "Part of: " : "Fix: ") + (t.count > 90 ? String(t.prefix(87)) + "..." : t)

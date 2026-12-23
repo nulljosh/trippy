@@ -32,6 +32,7 @@ import Foundation
         }
         b.set(b.issues[2]) { $0.sent = Date().addingTimeInterval(-194) }
         b.set(b.issues[1]) { $0.pr = URL(string: "https://github.com/you/harbour/pull/16") }
+        b.records["you/harbour#9"]?.ours = true
         b.pulls["you/harbour#9"] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
         b.usage = Usage(five: .init(used: 0.42, resets: Date().addingTimeInterval(7800)), week: .init(used: 0.3, resets: Date().addingTimeInterval(500_000)))
         b.diffs["you/harbour#9"] = """
@@ -112,7 +113,7 @@ import Foundation
          }
         """
         pulls[i.id] = PullStatus(state: "OPEN", checks: .passed, mergeable: "MERGEABLE")
-        set(i) { $0.stage = .pr; $0.pr = URL(string: "https://github.com/\(i.repo)/pull/\(i.number + 20)"); $0.note = "This is a sample pull request." }
+        set(i) { $0.stage = .pr; $0.ours = true; $0.pr = URL(string: "https://github.com/\(i.repo)/pull/\(i.number + 20)"); $0.note = "This is a sample pull request." }
     }
 }
 
@@ -126,7 +127,7 @@ import Foundation
             for k in 0..<(12 - n / 3) {
                 let i = Issue(repo: "you/\(r)", number: k + 1, title: titles[(n + k) % titles.count], body: "", author: "you", updated: Date().addingTimeInterval(-Double(k) * 90_000))
                 b.issues.append(i); let s: [Stage] = [.open, .pr, .open, .person, .merged, .pr]; b.set(i) { $0.stage = s[(n + k) % 6]; if $0.stage == .person { $0.note = "Needs a real phone" } }
-                if b.stage(i) == .pr { b.pulls[i.id] = PullStatus(state: "OPEN", checks: [.running, .passed, .failed][k % 3], mergeable: "MERGEABLE") }
+                if b.stage(i) == .pr { b.records[i.id]?.ours = true; b.pulls[i.id] = PullStatus(state: "OPEN", checks: [.running, .passed, .failed][k % 3], mergeable: "MERGEABLE") }
             }
         }
         return b
