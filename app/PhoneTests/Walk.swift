@@ -30,7 +30,7 @@ final class Walk: XCTestCase {
         press(find("Pull requests"), "pull requests")
         press(find("Settings sheet cuts off"), "pull request"); app.swipeUp(velocity: .slow); look()
         press(app.buttons["Merge"], "Merge"); look(3)
-        XCTAssertTrue(find("Merged").waitForExistence(timeout: 10), "it did not merge")
+        XCTAssertTrue(find("Fixed").waitForExistence(timeout: 10) && !app.buttons["Merge"].exists, "it did not merge")   // the pill says Fixed
         back()
         app.navigationBars.buttons.element(boundBy: 0).tap()   // back to the sidebar
         press(find("Tests"), "tests"); look()
