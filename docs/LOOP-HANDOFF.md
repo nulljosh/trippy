@@ -1,6 +1,16 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-22 14:35. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
+Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
+
+## START HERE (2026-12-22 21:30)
+1. **Processor use.** Commit `f430f50` on branch `v1.5` (based on 2.4.0, not merged): the App Store page's tab row laid itself out without end, helpers run at low priority, and fixes slow down when the Mac is busy, hot or short of memory (`Load.swift`). Merge it with `main` as 2.5.1 after fixing what the review found:
+   - `allowed` and `hold` use the Mac's limit for engines that run on GitHub too. Only heat and memory should count there.
+   - Fix on one project says "Carrying on when there is room" and then empties `pullQueue`, so nothing carries on.
+   - `Meter` counts a local Ollama as another program, so Trippy slows itself down.
+   - The first `meter.read()` gives nothing: no limit for 15 seconds after the app opens.
+   - `Shell.run` puts clicked commands at low priority too, with the same time limits as before.
+2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed). Apple wants a recording from a real iPhone; only Joshua can make it. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.
+3. `docs/ROADMAP.md` and `docs/RESEARCH.md` are in the main folder, not committed. The merge hole they describe is closed since 2.5.0.
 
 ## 2.5.0
 - **Progress page** (`Tally.swift`, `ProgressPage.swift`): open issues and pull requests over the last 24 hours or 8 days, what was finished, and how long the rest takes at the pace of the last 24 hours (`Tally.days`, `Board.outlook`). History is in `progress.json`; hours the app was closed are asked from GitHub. Failing projects and apps have no history before this version.

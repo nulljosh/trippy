@@ -172,3 +172,4 @@ h1::selection { color: var(--bg); background: var(--t1); }
 .faq summary::after { content: "+"; color: var(--sub); }
 .faq details[open] summary::after { content: "\2212"; }
 .faq p { margin-top: var(--sp-3); color: var(--sub); }
+#progress .shot { max-width: min(1040px, calc(100% - 32px)); }
