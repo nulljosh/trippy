@@ -122,7 +122,17 @@ public struct Fixer: Sendable {
             log("Checking that it really is done")
             guard let reader = [engine.top, engine.proof?.engine].compactMap({ $0 }).first(where: { $0.kind == .claude }) else { return .person("It looks done already. \(why)") }
             let (close, words) = Brief.readDone(try await reader.look(Brief.done(issue, why: why, facts: facts), in: dir, log: log))
-            out = close ? .done(words) : .person("It looked done, but a second look says: \(words)")
+            if close { out = .done(words) }
+            else {
+                // The second look named what is missing, so write that rather than ask a person for it.
+                let top = engine.top
+                log("Not done yet: \(words)"); log("\(top.label) is writing the rest")
+                try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir); try await Shell.must("git", ["clean", "-fdq"], in: dir)
+                let gap = comments + ["A second reading of the code found this issue is not done. Still missing: \(words)"]
+                out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: gap, log: failing, facts: facts, room: top.room), in: dir, log: log), base: base)
+                if case .ready(var p) = out { p.by = top.label; out = .ready(p) }
+                if case .done = out { out = .person("It looked done, but a second look says: \(words)") }
+            }
         }
         if case .ready = out { keep = true }
         return out
