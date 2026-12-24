@@ -4,6 +4,11 @@ import XCTest
 #if os(macOS)
 /// The line for GitHub's machines.
 final class QueueTests: XCTestCase {
+    /// The line only counts with auto-merge off, and another test may have left it on.
+    private var was: Any?
+    override func setUp() { was = UserDefaults.standard.object(forKey: "autoMerge"); UserDefaults.standard.set(false, forKey: "autoMerge") }
+    override func tearDown() { UserDefaults.standard.set(was, forKey: "autoMerge") }
+
     @MainActor func testAProjectWithThreeFixesInLineWaitsAndTheOthersGoOn() {
         let b = Board(store: nil); b.session = .signedIn
         func add(_ r: String, _ n: Int, _ s: Stage, _ c: PullStatus.Checks? = nil, _ t: String = "Fix it") {

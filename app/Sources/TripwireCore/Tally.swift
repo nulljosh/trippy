@@ -100,27 +100,27 @@ public struct Left: Equatable, Sendable, Identifiable {
     public var time: String {
         if unread { return pile == .apps ? "Not signed in" : "Still reading" }
         guard count > 0 else { return "Done" }
-        guard count > yours else { return "Waits for you" }
+        guard count > yours else { return "Stuck" }
         return days.map { Tally.words($0, slow ?? $0).capitalizedFirst } ?? (counted ? "Can't tell yet" : "Still counting")
     }
     /// What that time depends on.
     public var why: String {
         guard count > 0 else { return "" }
-        return [yours > 0 ? "\(yours) \(yours == 1 ? "waits" : "wait") for you" : "", flow, quiet && count > yours ? "If nothing new comes in" : ""].filter { !$0.isEmpty }.joined(separator: ". ")
+        return [yours > 0 ? "\(yours) stuck" : "", flow, quiet && count > yours ? "If nothing new comes in" : ""].filter { !$0.isEmpty }.joined(separator: ". ")
     }
     public var note: String {
         if unread { return time }
         guard count > 0 else { return "Done" }
         var s: [String] = []
         if count > yours { s.append((quiet ? nil : days).map { Tally.words($0, slow ?? $0).capitalizedFirst + (yours > 0 ? " for the rest" : "") } ?? (counted ? "Not getting shorter" : "Estimate after three hours of counting")) }
-        if yours > 0 { s.insert("\(yours) \(yours == 1 ? "waits" : "wait") for you", at: 0) }
+        if yours > 0 { s.insert("\(yours) stuck", at: 0) }
         return (s + [more].filter { !$0.isEmpty }).joined(separator: ". ")
     }
-    /// The one part of the note that fits on a tile: what waits for you, then what is particular to it, then how long it takes.
+    /// The one part of the note that fits on a tile: what is stuck, then what is particular to it, then how long it takes.
     public var brief: String {
         if unread { return time }
         guard count > 0 else { return "Done" }
-        if yours > 0 { return "\(yours) \(yours == 1 ? "waits" : "wait") for you" }
+        if yours > 0 { return "\(yours) stuck" }
         if !more.isEmpty { return more.components(separatedBy: ", ")[0] }
         return (quiet ? nil : days).map { Tally.words($0, slow ?? $0).capitalizedFirst } ?? (counted ? "Not getting shorter" : "Still counting")
     }
@@ -197,9 +197,9 @@ public extension Board {
     nonisolated static func outlook(_ all: [Left]) -> (String, String) {
         func list(_ l: [Left]) -> String { ListFormatter.localizedString(byJoining: l.map { [.issues: "issues", .pulls: "pull requests", .tests: "tests", .apps: "the App Store"][$0.pile] ?? "" }) }
         let unread = all.filter(\.unread), open = all.filter { $0.count > $0.yours && !$0.unread }, yours = all.reduce(0) { $0 + $1.yours }
-        guard !open.isEmpty else { return yours > 0 ? ("The rest waits for you", "") : ("Everything is done", "") }
+        guard !open.isEmpty else { return yours > 0 ? ("The rest is stuck", "") : ("Everything is done", "") }
         let blind = open.filter { $0.days == nil }
         guard let quick = open.compactMap(\.days).max(), let slow = open.compactMap({ $0.days == nil ? nil : $0.slow ?? $0.days }).max(), !blind.contains(where: { $0.pile == .issues }) else { return ("No estimate yet", "") }
-        return ("Everything fixed in \(Tally.words(quick, slow))", [unread.isEmpty ? "" : "\(list(unread).capitalizedFirst) not read yet.", yours > 0 ? "Not counting \(yours) that \(yours == 1 ? "waits" : "wait") for you." : "", blind.isEmpty ? "" : "No time yet for \(list(blind))."].filter { !$0.isEmpty }.joined(separator: " "))
+        return ("Everything fixed in \(Tally.words(quick, slow))", [unread.isEmpty ? "" : "\(list(unread).capitalizedFirst) not read yet.", yours > 0 ? "Not counting \(yours) that \(yours == 1 ? "is" : "are") stuck." : "", blind.isEmpty ? "" : "No time yet for \(list(blind))."].filter { !$0.isEmpty }.joined(separator: " "))
     }
 }

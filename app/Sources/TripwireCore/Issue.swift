@@ -48,7 +48,7 @@ public enum Stage: String, Codable, Sendable {
         case .working: "Working"
         case .ready: "Ready to look at"
         case .pr: "Pull request open"
-        case .person: "Parked"
+        case .person: "Has a question"
         case .failed: "Did not work"
         case .merged: "Fixed"
         }
@@ -136,6 +136,9 @@ public struct Record: Codable, Sendable, Equatable {
     public var most: Int?            // with how many others at most it may share a pull request; 1 is alone
     public var packs: Int?           // how many shared pull requests it was taken out of
     public var left: URL?            // the last one of those, which GitHub's list may still show for a while
+    public var options: [String]?    // answers to press for the question in `note`
+    public var asked: Bool?          // `note` has been turned into a question, or could not be
+    public var answered: Bool?       // you just answered it, so it goes first
     public init(fingerprint: String) { self.fingerprint = fingerprint }
 
     /// Held for a reason only a person can settle, so nothing touches it until they do.
@@ -158,7 +161,7 @@ public struct Record: Codable, Sendable, Equatable {
     public var took: String? {
         guard let past, let last = past.last else { return nil }
         let s = past.compactMap(\.seconds).reduce(0, +), cost = past.compactMap(\.cost).reduce(0, +), tokens = past.compactMap(\.tokens).reduce(0, +)
-        let ends: [Try.End: String] = [.merged: "merged", .closed: "closed", .person: "left for you", .failed: "did not work"]
+        let ends: [Try.End: String] = [.merged: "merged", .closed: "closed", .person: "asked you something", .failed: "did not work"]
         let parts = [past.count == 1 ? "1 try" : "\(past.count) tries", s > 0 ? (s < 90 ? "\(Int(s)) seconds" : "\(Int(s / 60 + 0.5)) minutes") : "",
                      cost > 0 ? String(format: "$%.2f at API prices", cost) : "", tokens > 0 ? (tokens < 1_000_000 ? "\(max(1, tokens / 1000))k tokens" : String(format: "%.1fM tokens", Double(tokens) / 1_000_000)) : ""]
         return parts.filter { !$0.isEmpty }.joined(separator: ", ") + (last.end.map { past.count == 1 ? ": \(ends[$0]!)" : ", the last one \(ends[$0]!)" } ?? "")

@@ -73,4 +73,31 @@ final class MoneyTests: XCTestCase {
         XCTAssertFalse(SalesReports.settled("2026", now: now))
     }
     #endif
+
+    /// Only Stripe's own addresses count as Stripe, and its sign-in pages are not the dashboard.
+    func testStripeDoor() {
+        for h in ["stripe.com", "dashboard.stripe.com", ".stripe.com", "Dashboard.Stripe.com"] { XCTAssertTrue(StripeSession.stripe(h), h) }
+        for h in ["stripe.com.evil.io", "notstripe.com", "dashboard-stripe.com", ""] { XCTAssertFalse(StripeSession.stripe(h), h) }
+        for u in ["https://dashboard.stripe.com/dashboard", "https://dashboard.stripe.com/test/payments", "https://dashboard.stripe.com/acct_1/balance"] {
+            XCTAssertTrue(StripeSession.inside(URL(string: u)!), u)
+        }
+        for u in ["https://dashboard.stripe.com/", "https://dashboard.stripe.com", "https://dashboard.stripe.com/login", "https://dashboard.stripe.com/login?redirect=%2Fpayments", "https://dashboard.stripe.com/register", "https://dashboard.stripe.com/reset",
+                  "https://stripe.com/", "http://dashboard.stripe.com/", "https://dashboard.stripe.com.evil.io/", "about:blank"] {
+            XCTAssertFalse(StripeSession.inside(URL(string: u)!), u)
+        }
+    }
+
+    /// What is kept in the Keychain comes back as Stripe's cookies only, and never one that has run out.
+    func testStripeCookiesComeBack() {
+        func c(_ n: String, _ d: String, _ life: Double?) -> HTTPCookie {
+            var p: [HTTPCookiePropertyKey: Any] = [.name: n, .value: "v", .domain: d, .path: "/", .secure: "TRUE"]
+            if let life { p[.expires] = Date().addingTimeInterval(life) }
+            return HTTPCookie(properties: p)!
+        }
+        let back = StripeSession.cookies(StripeSession.text([c("a", ".stripe.com", 3600), c("b", "dashboard.stripe.com", nil), c("old", ".stripe.com", -60), c("x", ".apple.com", 3600), c("y", "stripe.com.evil.io", 3600)]))
+        XCTAssertEqual(back.map(\.name).sorted(), ["a", "b"])
+        XCTAssertTrue(back.allSatisfy(\.isSecure))
+        XCTAssertEqual(StripeSession.cookies("junk").count, 0)
+        XCTAssertEqual(AppleSession.cookies(StripeSession.text([c("a", ".stripe.com", 3600)])).count, 0)   // Apple's side takes none of them
+    }
 }

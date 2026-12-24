@@ -47,7 +47,7 @@ struct Home: View {
     static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("App Store", "bag"), ("Progress", "chart.xyaxis.line"), ("Money", "dollarsign.circle")]
     static let tests = "Tests"
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
-                                             ("To do", [.open]), ("Did not work", [.failed]), ("Parked", [.person])]
+                                             ("To do", [.open, .failed, .person])]
     var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/trippy" : fixer }
 
     /// The Mac has your Claude or Codex sign-in. GitHub Actions works with the Mac off, with the fixer repo's own keys.
@@ -244,7 +244,13 @@ struct PhoneDetail: View {
             VStack(alignment: .leading, spacing: 16) {
                 Text(issue.title).font(.title2.weight(.bold)).textSelection(.enabled)
                 HStack(spacing: 8) { StagePill(r.stage); if !issue.labels.isEmpty { Labels(issue.labels) }; if r.stage == .working, let t = r.sent { Clock(began: t) } }
-                if !r.note.isEmpty { Text(r.note) }
+                if let ask = board.ask(issue) {
+                    QuestionCard(ask) { text in
+                        guard await board.answer(issue, text) else { return false }
+                        if board.stage(issue) == .open { await fix() }
+                        return true
+                    }
+                } else if !r.note.isEmpty { Text(r.note) }
                 if let s, r.stage == .pr { ChecksLine(s) }
                 if let p = r.patch { Prose(p.summary); DiffView(p.diff, files: p.files) }
                 else if r.stage == .pr { if let d = board.diffs[issue.id] { DiffView(d) } else { ProgressView("Reading the change") } }

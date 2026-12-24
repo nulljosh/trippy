@@ -90,7 +90,7 @@ import SwiftUI
                 if r.stage == .queued || (r.stage == .working && r.sent == nil) { r.stage = r.patch?.tree != nil ? .ready : .open }
                 if r.stage == .ready, !FileManager.default.fileExists(atPath: r.patch?.dir ?? "") { r.stage = .open; r.patch = nil }
                 // Older versions set these aside without trying them.
-                if r.stage == .person, r.again == nil, r.done == nil, !["You turned", "Its pull request", "No pull request"].contains(where: r.note.hasPrefix) { r.stage = .open; r.later = true; r.note = "" }
+                if r.stage == .person, r.again == nil, r.done == nil, r.options == nil, r.asked == nil, !["You turned", "Its pull request", "No pull request"].contains(where: r.note.hasPrefix) { r.stage = .open; r.later = true; r.note = "" }
                 return r
             }
         }
@@ -143,6 +143,7 @@ import SwiftUI
             guard self.me?.id == me.id else { return }  // signed out while it was reading
             // An issue that was fixed this session stays visible, so a merge does not just vanish.
             if issues != fresh { issues = fresh }
+            var parked = 0
             for i in fresh {
                 if let r = records[i.id], r.fingerprint != i.fingerprint, ![.working, .queued, .ready].contains(r.stage) { records[i.id] = nil }
                 if let pr = fixes[i.id], records[i.id]?.left != pr { set(i) { if $0.pr != pr { $0.unread() }; $0.stage = .pr; $0.pr = pr; $0.ours = true } }
@@ -152,13 +153,17 @@ import SwiftUI
                 }
                 else if let r = records[i.id], r.stage == .pr, r.undo != nil { continue }   // a fix being taken back: checkPulls sees how that ends
                 else if let r = records[i.id], let shut = r.closed, began.timeIntervalSince(shut) < 900 { continue }   // GitHub's list runs a little behind
-                else if let r = records[i.id], r.stage == .merged, r.patch?.part ?? r.partial == true, (r.rounds ?? 0) < 4 {
-                    set(i) { $0.stage = .open; $0.later = true; $0.rounds = (r.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }   // the next part
-                } else if let r = records[i.id], r.stage == .pr, let pr = r.pr, await unsettled(pr) {
-                    continue   // still open, or GitHub did not answer
+                else if let r = records[i.id], r.stage == .merged, Self.more(r) { nextPart(i) }
+                else if let r = records[i.id], let pr = r.pr, r.stage == .pr || r.stage == .person && r.note == Self.oldParked && parked < 20 {
+                    if r.stage == .person { parked += 1 }   // up to 2.9 these were left for good; a few each time, so GitHub is not asked a hundred things at once
+                    guard let landed = await self.landed(pr) else { continue }   // still open, or GitHub did not answer
+                    if landed, Self.more(r) { nextPart(i) }   // someone merged it by hand, alone or together with others
+                    else {
+                        set(i) { $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : landed ? "Its pull request is merged and the issue is still open." : "Its pull request was closed without merging." }
+                    }
                 } else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
-                    // The issue is open with no open fix: the pull request was merged without closing it, or turned down.
-                    set(i) { $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : "Its pull request is closed and the issue is still open." }
+                    // The issue is open with no open fix: the pull request was merged without closing it.
+                    set(i) { $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : "Its pull request is merged and the issue is still open." }
                 } else if let r = records[i.id], r.stage == .working, let sent = r.sent, began.timeIntervalSince(sent) > 3600 {
                     set(i) { $0.stage = .person; $0.sent = nil; $0.note = "No pull request came back within an hour. The issue on GitHub says why." }
                 }
@@ -175,7 +180,7 @@ import SwiftUI
         }
     }
 
-    /// Parked issues get another go: a day later when something broke, a week later when it was stuck, then less and less often.
+    /// Nothing is left for good. An issue with a question is tried again without an answer too: a day later when something broke, a week later when it was stuck, then less and less often.
     func wake(_ now: Date) {
         for i in issues { if let r = records[i.id], [.person, .failed].contains(r.stage), let t = r.again, t <= now { set(i) { $0.stage = .open; $0.later = true; $0.again = nil } } }
     }
@@ -232,7 +237,8 @@ import SwiftUI
     public func waiting(in repo: String?) -> [Issue] {
         let all = issues(in: repo).filter { stage($0) == .open && $0.trusted && !$0.blocked }
         func quickFirst(_ l: [Issue]) -> [Issue] { l.filter { noMac.contains($0.repo) } + l.filter { !noMac.contains($0.repo) } }
-        return quickFirst(all.filter { !hard($0) }) + quickFirst(all.filter(hard))
+        let now = all.filter { record($0).answered == true }, rest = all.filter { record($0).answered != true }
+        return now + quickFirst(rest.filter { !hard($0) }) + quickFirst(rest.filter(hard))
     }
     func unsent(in repo: String?) -> [Issue] {
         issues(in: repo).filter { stage($0) == .ready && record($0).unsent == true && record($0).patch?.tree != nil && $0.trusted && !$0.blocked }
@@ -388,7 +394,7 @@ import SwiftUI
                 do {
                     let why = try await billed([i]) { try await fixer.mend(pr, branch: head.branch, sha: sha, for: i, failing: log, objection: objection, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } } }
                     set(i) {
-                        if let why { $0.mended = Self.mends; $0.held = $0.held ?? why; $0.correctable = nil; $0.reviewed = sha; $0.note = "Held for you: \($0.held ?? why)" }
+                        if let why { $0.mended = Self.mends; $0.held = $0.held ?? why; $0.correctable = nil; $0.reviewed = sha; $0.note = "Held: \($0.held ?? why)" }
                         else { $0.mended = tried + 1; $0.held = nil; $0.correctable = nil; $0.reviewed = nil; $0.note = ""; $0.reran = nil }   // the count stays, whatever the next reading says
                     }
                     if why == nil { pulls[id] = nil; green[id] = nil }
@@ -421,10 +427,23 @@ import SwiftUI
         return now.timeIntervalSince(first) >= 60
     }
 
-    /// Neither merged nor closed. No answer from GitHub counts as still open.
-    func unsettled(_ pr: URL) async -> Bool {
-        let state = try? await github?.status(pr).state
-        return state != "MERGED" && state != "CLOSED"
+    /// What 2.9 and before wrote on every issue whose pull request a person had merged or closed.
+    nonisolated static let oldParked = "Its pull request is closed and the issue is still open."
+    /// The fix that landed said it was only a part, and there is still a go left.
+    nonisolated static func more(_ r: Record) -> Bool { (r.patch?.part ?? r.partial) == true && (r.rounds ?? 0) < 4 }
+    func nextPart(_ i: Issue) {
+        set(i) { $0.stage = .open; $0.later = true; $0.rounds = ($0.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = ""; $0.options = nil; $0.asked = nil }
+    }
+    /// Did it reach the main branch, by itself or inside another one? Nil while it is open, or when GitHub did not answer.
+    func landed(_ pr: URL) async -> Bool? {
+        guard let github, let state = try? await github.status(pr).state else { return nil }
+        if state == "MERGED" { return true }
+        guard state == "CLOSED", let said = try? await github.comments(Issue(repo: GitHub.repo(of: pr), number: GitHub.number(of: pr), title: "", body: "")) else { return nil }
+        // Several put together by hand: each one is closed with "Merged as part of #12."
+        guard let n = said.reversed().lazy.compactMap({ $0.firstMatch(of: /Merged as part of #(\d+)/)?.output.1 }).first,
+              let whole = URL(string: "https://github.com/\(GitHub.repo(of: pr))/pull/\(n)") else { return false }
+        guard let its = try? await github.status(whole).state else { return nil }
+        return its == "OPEN" ? nil : its == "MERGED"
     }
 
     /// Did Trippy write the pull request on this issue?
@@ -470,7 +489,11 @@ import SwiftUI
         guard sweeping == nil, sweep == nil else { return }
         greenSweep = false
         paused = false; sweeping = plan.repo ?? "every repo"   // said here and not in the task, or a second call in the same moment starts a second sweep
-        sweep = Task { await Shell.$yielding.withValue(plan.only == nil) { await run(plan, engine: engine) } }   // a sweep waits its turn, a click does not
+        sweep = Task {
+            await Shell.$yielding.withValue(plan.only == nil) { await run(plan, engine: engine) }   // a sweep waits its turn, a click does not
+            // An answer given meanwhile about an issue this sweep was not for.
+            if trouble == nil, !Task.isCancelled, !paused, !quitting { workOnAnswers(engine, openPR: plan.openPRs) }
+        }
     }
 
     /// Whether running in the background should take up what is waiting. After a sweep it rests a little, and longer after trouble,
@@ -504,8 +527,12 @@ import SwiftUI
     public func fixOne(_ i: Issue, engine: Engine, openPR: Bool) {
         guard singles[i.id] == nil, !busy.contains(i.id), stage(i) != .working else { return }
         singles[i.id] = Task {
-            if let why = await engine.missing() { trouble = why } else { _ = await attempt(i, engine: engine, openPR: openPR) }
+            let why = await engine.missing()
+            var bad: Trouble?
+            if let why { trouble = why } else { bad = await attempt(i, engine: engine, openPR: openPR).1 }
             singles[i.id] = nil
+            // An answered one that could not start keeps its place, so going on here would only try it again at once.
+            if why == nil, bad?.stops != true, !Task.isCancelled { workOnAnswers(engine, openPR: openPR) }
         }
     }
 
@@ -522,7 +549,7 @@ import SwiftUI
                 let out = try await billed([i]) { try await Fixer(github: github, token: token, me: me, engine: engine.top).again(patch, for: i, note: note) { l in Task { @MainActor in self.log(id, l) } } }
                 set(i) {
                     $0.stage = .ready
-                    switch out { case .ready(let p): $0.patch = p; case .person(let why), .done(let why): $0.note = "The fix is as it was. \(why)" }
+                    switch out { case .ready(let p): $0.patch = p; case .person(let why), .done(let why): $0.note = "The fix is as it was. \(Ask(why).question)" }
                 }
             } catch { set(i) { $0.stage = .ready; $0.note = Task.isCancelled ? "" : error.localizedDescription } }
         }
@@ -546,6 +573,7 @@ import SwiftUI
                 if await openPR(i, engine: engine) == nil, stage(i) == .pr { fixed += 1; remember(plan, fixed: fixed) }
             }
         }
+        await writeQuestions(engine)
         var seen = Set<String>()
         while !stop, fixed < plan.limit, !Task.isCancelled {
             if line().contains(where: { !seen.contains($0.id) }), await allowed(engine, 1) == 0 { await rest(engine); continue }
@@ -567,6 +595,8 @@ import SwiftUI
                 while true {
                     let most = queue.isEmpty ? width : await allowed(engine, width)
                     if most == 0, busy == 0, !stop, !Task.isCancelled, fixed < plan.limit { await rest(engine); continue }
+                    // What you just answered goes next, also when it was tried earlier in this sweep.
+                    for a in line() where record(a).answered == true { queue.removeAll { $0 == a }; queue.insert(a, at: 0); seen.insert(a.id) }
                     while busy < most, !stop, !Task.isCancelled, fixed + busy < plan.limit, !queue.isEmpty {
                         let i = queue.removeFirst(); if plan.only == nil, jammed(i) { seen.remove(i.id); continue }; busy += 1
                         group.addTask { let (ok, bad) = await self.attempt(i, engine: engine, openPR: plan.openPRs, keep: plan.only == nil); return (i, ok, bad) }
@@ -575,7 +605,7 @@ import SwiftUI
                     let left = line().filter { !seen.contains($0.id) }.count + queue.count
                     total = done.count + min(left + busy, plan.limit - fixed)
                     let back = batch.map { stage($0) }, yours = back.filter { $0 == .person }.count, broke = back.filter { $0 == .failed }.count
-                    progress = ["\(fixed) fixed", yours > 0 ? "\(yours) parked" : "", broke > 0 ? "\(broke) did not work" : "", "\(busy) in progress", "\(left) waiting"].filter { !$0.isEmpty }.joined(separator: ", ")
+                    progress = ["\(fixed) fixed", yours > 0 ? "\(yours) asked something" : "", broke > 0 ? "\(broke) did not work" : "", "\(busy) in progress", "\(left) waiting"].filter { !$0.isEmpty }.joined(separator: ", ")
                     guard busy > 0, let (i, ok, bad) = await group.next() else { break }
                     busy -= 1
                     if ok { fixed += 1; remember(plan, fixed: fixed) }
@@ -590,7 +620,7 @@ import SwiftUI
                 }
             }
         }
-        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(line().count) left to try, \(waitingForMachines(in: plan.repo))\(issues(in: plan.repo).filter { stage($0) == .person }.count) parked."
+        progress = Task.isCancelled ? "Stopped. \(fixed) fixed." : "Done. \(fixed) fixed, \(line().count) left to try, \(waitingForMachines(in: plan.repo))\(issues(in: plan.repo).filter { stage($0) == .person }.count) with a question."
     }
 
     func waitingForMachines(in repo: String?) -> String { let n = waiting(in: repo).filter(jam()).count; return n == 0 ? "" : "\(n) waiting for GitHub's machines, " }
@@ -622,6 +652,8 @@ import SwiftUI
         guard live[i.id] == nil, claimed.insert(i.id).inserted else { return (false, nil) }   // two at once would share one folder
         defer { claimed.remove(i.id) }
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
+        let first = record(i).answered
+        set(i) { $0.answered = nil; $0.options = nil; $0.asked = nil }
         // Someone is on it already: a fix that waits for its tests, or several fixes sent together. A second one would only be in the way.
         if record(i).redone == nil, let pr = try? await github.fixing(i) {
             set(i) { $0.stage = .pr; $0.pr = pr; $0.patch = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }; pulls[i.id] = try? await github.status(pr)
@@ -661,15 +693,16 @@ import SwiftUI
                 return (true, nil)
             }
         } catch {
-            if Task.isCancelled || error is CancellationError { set(i) { $0.stage = .open }; return (false, nil) }
+            if Task.isCancelled || error is CancellationError { set(i) { $0.stage = .open; $0.answered = first }; return (false, nil) }
             let t = error as? Trouble ?? Trouble(error.localizedDescription)
-            if t.stops { set(i) { $0.stage = .open; $0.note = t.text } } else { park(i, t.text, broke: true) }
+            if t.stops { set(i) { $0.stage = .open; $0.note = t.text; $0.answered = first } } else { park(i, t.text, broke: true) }
             return (false, t)
         }
     }
 
     func park(_ i: Issue, _ why: String, broke: Bool) {
-        set(i) { let n = ($0.tries ?? 0) + 1; $0.stage = broke ? .failed : .person; $0.note = why; $0.tries = n; $0.again = Self.nextTry(n, broke: broke) }
+        let ask = Ask(why)
+        set(i) { let n = ($0.tries ?? 0) + 1; $0.stage = broke ? .failed : .person; $0.note = broke ? why : ask.question; $0.options = broke || ask.options.isEmpty ? nil : ask.options; $0.asked = nil; $0.tries = n; $0.again = Self.nextTry(n, broke: broke) }
     }
 
     /// Closes an issue that was settled before anyone got to it, saying what shows that.

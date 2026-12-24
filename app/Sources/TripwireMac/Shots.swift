@@ -13,6 +13,7 @@ import TripwireStore
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/window-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 900, 520, dark, "\(folder)/small-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12"), 900, 520, dark, "\(folder)/smallest-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#3"), 1160, 740, dark, "\(folder)/question-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/tests-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12", side: false), 1160, 740, dark, "\(folder)/noside-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")

@@ -16,6 +16,8 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `Green` | The Tests page: every project with its red workflows and red pull requests. Fix all tests runs a round a minute until nothing is failing or what is left needs a person. A red pull request gets a commit on its own branch, never by force, three goes each. A failure without a log never got a machine, so it is only started again |
 | `AppStore`, `StoreBoard` | App Store Connect: every app and version, what Apple said, the search words, and the issues that come out of a rejection |
 | `AppleSession` | The person's own sign-in, on Apple's page in a web view. `asc` is used when there is none |
+| `Ask` | The question on a stuck issue, its answers to press, and what an answer sets going |
+| `StripeSession` | The same for Stripe: its sign-in page, then its dashboard, inside the Money page. Only stripe.com fills the view. The totals and price buttons still need a restricted key |
 | `Engine`, `Ollama`, `Local` | The models: Claude Code and Codex, Samantha, and installing her |
 | `GitHub`, `SignIn` | The GitHub API and the sign-in |
 | `app/Sources/TripwireMac` | The Mac app. `Background` owns everything that runs with the window closed, and the menu bar item |

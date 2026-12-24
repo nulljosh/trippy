@@ -65,3 +65,4 @@
 .tr-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}.tr-tiles div{padding:12px;border-radius:8px;background:var(--surface)}.tr-tiles b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 @media (max-width:1000px){.tr-tabs button,.tr .tr-go,.tr .tr-quiet,.tr .tr-group{min-height:44px}.tr small,.tr .tr-group,.tr-menu small{font-size:12px}.tr code{font-size:12px}}
 @media (max-width:600px){.tr small,.tr .tr-pile,.tr .tr-group,.tr-menu small{font-size:13px}.tr code{font-size:12px}}
+.tr-asks{gap:8px;margin-top:4px}.tr-asks button{background:var(--raised);font-weight:600;padding:8px 14px}

@@ -26,16 +26,16 @@ import XCTest
         b.builds = [build("a/b", .running)]; XCTAssertEqual(b.verdict(), "Nothing is failing", "a run under way is not a failure")
         b.filed = [Board.mark(b.builds[0]): Date()]; XCTAssertNil(b.verdict(), "one Trippy started again has to come back first"); b.filed = [:]
         b.builds = [build("a/b", .stopped)]; XCTAssertNil(b.verdict())
-        b.filed = [Board.mark(b.builds[0]): Date(timeIntervalSinceNow: -3600)]; XCTAssertEqual(b.verdict(), "What is left needs you", "stopped twice"); b.filed = [:]
+        b.filed = [Board.mark(b.builds[0]): Date(timeIntervalSinceNow: -3600)]; XCTAssertEqual(b.verdict(), "What is left is stuck", "stopped twice"); b.filed = [:]
         b.builds = [build("a/b", .failed, again: true)]; XCTAssertNil(b.verdict(), "a newer run may settle it")
         b.builds = [build("a/b", .failed)]
         let i = issue(3, "[tripwire] CI failing: Tests #7"); b.issues = [i]
         b.set(i) { $0.stage = .pr }; XCTAssertNil(b.verdict(), "its fix waits for its tests")
-        b.set(i) { $0.stage = .ready }; XCTAssertEqual(b.verdict(), "What is left needs you", "held for a look")
+        b.set(i) { $0.stage = .ready }; XCTAssertEqual(b.verdict(), "What is left is stuck", "held for a look")
         b.set(i) { $0.unsent = true }; XCTAssertNil(b.verdict())
-        b.set(i) { $0.stage = .person }; XCTAssertEqual(b.verdict(), "What is left needs you")
+        b.set(i) { $0.stage = .person }; XCTAssertEqual(b.verdict(), "What is left is stuck")
         b.issues = []; b.filed = [Board.mark(b.builds[0]): Date()]; XCTAssertNil(b.verdict(), "the fix just went in")
-        XCTAssertEqual(b.verdict(now: Date().addingTimeInterval(3600)), "What is left needs you", "one failure is never filed over and over")
+        XCTAssertEqual(b.verdict(now: Date().addingTimeInterval(3600)), "What is left is stuck", "one failure is never filed over and over")
     }
 
     /// A background sweep of hundreds of issues says nothing about the tests.
@@ -60,7 +60,7 @@ import XCTest
     func testARedPullRequestGetsThreeGoes() {
         let b = board(); b.redPulls = [pull()]
         XCTAssertNil(b.verdict())
-        b.pullTries["a/b#9"] = Board.mends; XCTAssertEqual(b.verdict(), "What is left needs you")
+        b.pullTries["a/b#9"] = Board.mends; XCTAssertEqual(b.verdict(), "What is left is stuck")
         b.redPulls = []; b.goingPulls = ["a/b#9"]; XCTAssertNil(b.verdict(), "corrected, and its tests still run")
         b.goingPulls = []; XCTAssertEqual(b.verdict(), "Nothing is failing")
         for p in [pull(conflicts: true), pull(own: false)] { XCTAssertFalse(b.workable(p)) }
