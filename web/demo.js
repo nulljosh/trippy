@@ -1,5 +1,5 @@
 // The hero is Trippy's own window at work, under a short headline. Without scripts the plain headline and picture stay.
-// Left alone it goes round by itself: issues, red tests, App Store, money. A click takes over. Pick issues, press Sweep, merge. Tests has the red ones, App Store the app Apple turned down. Made-up projects, nothing leaves the page.
+// Left alone it goes round by itself: issues, red tests, App Store, money. A click takes over. Press Start, merge. Tests has the red ones, App Store the app Apple turned down. Made-up projects, nothing leaves the page.
 (() => {
   const box = document.querySelector('#demo'), home = document.querySelector('.hero-copy'); if (!box || !home) return
   const issue = ([repo, n, title, file, diff, why]) => ({ repo, n, title, file, diff, why, stage: file ? 'open' : 'person', step: 0, lines: 0, t: 0 })
@@ -66,7 +66,7 @@
     const red = rowsOf(show)?.filter(r => r.state === 'red').length
     head.append(el('b', '', show), el('small', '', show === 'Money' ? 'Made-up numbers' : red == null ? `${L.filter(i => i.stage !== 'merged').length} open, ${left} to try` : red ? `${red} ${said[show].red.toLowerCase()}` : show === 'Tests' ? 'Nothing is failing' : 'Nothing is rejected'))
     const go = timer ? btn('tr-quiet', 'Stop', stop) : green && !left ? btn('tr-go', `Merge ${green}`, () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); draw() })
-      : left ? btn('tr-go', 'Sweep', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; at = null; look = null; app.classList.remove('open'); draw() })
+      : left ? btn('tr-go', 'Start', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; at = null; look = null; app.classList.remove('open'); draw() })
     go.dataset.k = 'go'; if (thin || !side.offsetParent) thin && head.prepend(hide); else dots.append(hide)
     top.append(head); if (red == null) show === 'Progress' || show === 'Money' || top.append(go); else if (red > 1 || show === 'Tests' && red) { const all = btn('tr-go', `Fix ${red}`, () => fixAll(rowsOf(show))); all.dataset.k = 'all'; top.append(all) }
     const bar0 = el('div', 'tr-bar'); if (timer && red == null) { const f = el('i'); f.style.width = todo.filter(i => i.stage !== 'open' && i.stage !== 'working').length / (todo.length || 1) * 100 + '%'; bar0.append(f) }
@@ -90,7 +90,7 @@
         b.dataset.k = i.repo + i.n; t.append(el('small', '', `${i.repo} #${i.n}`)); b.append(t); if (stage === 'working') b.append(el('small', 'wait', clock(i))); rows.append(b)
       }
     }
-    if (!rows.children.length) rows.append(el('small', '', 'Nothing here yet. Press Sweep.'))
+    if (!rows.children.length) rows.append(el('small', '', 'Nothing here yet. Press Start.'))
     list.replaceChildren(top, bar0, tabs, rows)
     app.classList.toggle('home', !at)
     if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); menu(); into = live; show === 'Progress' ? progress() : show === 'Money' ? money() : look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
