@@ -1,0 +1,19 @@
+Trippy puts every open issue on your GitHub account in one list, and helps you clear it.
+
+See what is open across all your projects, sorted by what needs a look. Open an issue and press Fix: the free Trippy app on your Mac, or a workflow in your own copy of Trippy on GitHub, writes the change and opens a pull request. Read the code on your phone, see whether the checks passed, and merge.
+
+- All your issues in one place, by project and by stage
+- Send one issue, or the newest ten, to be fixed
+- See which projects have failing tests, and what went wrong
+- Read the whole change before you merge it
+- Merge only when the checks have passed
+- Write a new issue wherever you are
+- iPhone and iPad, light and dark
+
+Sign in with GitHub. Your sign-in stays in the Keychain on your device and goes only to GitHub. There is no Trippy account, no ads and no tracking.
+
+Want to see it first? Tap Look Around With Sample Issues on the first screen.
+
+To have fixes written, you need the free Trippy app for Mac, or your own copy of the free, open source fixer on GitHub. The steps are at trippy.jaybulb.com.
+
+Trippy is not made by or connected with GitHub.

@@ -26,12 +26,17 @@ jobs:
         run: |
           mkdir -p film; xcrun simctl boot "$id" || true; xcrun simctl bootstatus "$id" -b > /dev/null
           xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100
-          xcodebuild test-without-building -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination "id=$id" -derivedDataPath dd -resultBundlePath film/walk.xcresult > film/log.txt 2>&1 & test=$!
-          until grep -q "FILM FROM HERE" film/log.txt || ! kill -0 $test 2>/dev/null; do sleep 0.5; done
-          xcrun simctl io "$id" recordVideo --codec h264 --force film/trippy.mp4 & rec=$!
-          bad=0; wait $test || bad=1
-          kill -INT $rec; wait $rec || true
-          tail -30 film/log.txt; exit $bad
+          for take in 1 2 3; do   # a slow Mac can spoil a take. Film again here, the line for another Mac is long
+            rm -rf film/walk.xcresult film/log.txt film/trippy.mp4; xcrun simctl uninstall "$id" "$(sed -n 's/.*PRODUCT_BUNDLE_IDENTIFIER: *//p' project.yml | head -1)" || true
+            xcodebuild test-without-building -project TripwirePhone.xcodeproj -scheme TripwirePhone -destination "id=$id" -derivedDataPath dd -resultBundlePath film/walk.xcresult > film/log.txt 2>&1 & test=$!
+            until grep -q "FILM FROM HERE" film/log.txt || ! kill -0 $test 2>/dev/null; do sleep 0.5; done
+            xcrun simctl io "$id" recordVideo --codec h264 --force film/trippy.mp4 & rec=$!
+            bad=0; wait $test || bad=1
+            kill -INT $rec || true; wait $rec || true
+            grep -E "error:|Test Case" film/log.txt || true; [ $bad = 0 ] && exit 0
+            echo "take $take failed"; mkdir -p film/failed; cp film/trippy.mp4 "film/failed/$take.mp4" || true
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: film, path: app/film, if-no-files-found: ignore }
