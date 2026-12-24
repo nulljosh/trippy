@@ -1,21 +1,21 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-23 19:55. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
+Updated 2026-12-23 20:40. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
 
-## START HERE (2026-12-23 19:55)
-Now: 297 issues and 82 pull requests open. The Progress page says 1 to 7 days for everything, not counting what is marked as waiting for Joshua.
+## START HERE (2026-12-23 20:40)
+Now: 290 issues and 88 pull requests open.
 
-1. **Film for Apple** (iPhone app 6850742030, 2.8.0, everything else on Apple's page is ready). `record.yml` on branch `film-three-takes` films it in the iOS Simulator, three tries per run. Runs: 51494106920 has the real fix (the slow first start happens before the camera), 51487702610, 51487707147 and 51487711462 only wait longer. Earlier takes failed because the app showed "Reading your issues" for about 90 seconds on GitHub's Intel Macs.
-2. When a take passes: put the title card on it, which says it is a simulator, shorten the waits, look at every step, send it to Joshua, attach it to the review details and resubmit.
-3. Then restart the Mac jobs cancelled for the film (39, all but the film's own and Talli's screenshots), and merge `film-three-takes` into main.
-4. **Release 2.9.0.** It is on the local branch `money-cache` in `~/.local/src/trippy-main`, not pushed. Joshua's Mac runs an unsigned copy of it for now. Tests pass (191).
-5. About 80 of the issues marked as waiting for Joshua only need another try: 72 say "Its pull request is closed and the issue is still open".
-6. After Apple approves the iPhone app: a subscription with a monthly allowance, and fixes that run on our side (`service/`, not live).
+1. **iPhone app 2.8.0 (6850742030) is Waiting for Review**, sent again 2026-12-23 20:35 with the simulator film, which says on its first picture that it is one. The film came from `record.yml` run 51498331136. To send again after a rejection: attach the file, `asc review items update --id ITEM --resolved true`, then `asc review submissions-submit`. Without the middle step Apple only says "try again later".
+2. **Release 2.9.0**, on the local branch `money-cache` in `~/.local/src/trippy-main`. Joshua's Mac runs an unsigned copy of it. The iPhone half waits for Apple's answer on 2.8.0.
+3. The Mac jobs cancelled for the film were started again at 20:37 (`~/.local/state/trippy-film/rerun.log`).
+4. After Apple approves: a subscription with a monthly allowance, and fixes that run on our side (`service/`, not live).
 
 Turing: another session owns the branch `everywhere`. Hold Turing pull requests that touch web/, app/tools.py, harness.py, eval/laws.py, docs/SAFETY.md or test.yml until it lands, and leave #182 to it.
 
 ## 2.9.0 (not released)
 - **Progress page**: one time for everything, and a time and a day for each part (`Tally.flow`, `Left.time`, `Board.outlook`). A part that is growing shows how long it takes if nothing new comes in. The App Store time, 1 to 7 days, is a guess at Apple's review time.
+- **Start and Stop**: one button for the whole loop on Issues, Pull requests, Tests, App Store and the menu bar (`Keeper.startLoop`, `RunButton`). It replaces Sweep and Merge all; its options are in Settings, Fixing. Merging still follows the auto-merge setting. On the iPhone it puts the label `trippy-start` or `trippy-stop` on one of your own issues and the Mac takes it off (`Board.askLoop`, `takeSwitch`).
+- **iPhone**: App Store and Money pages (`Phone/StorePages.swift`, `MoneyPage.swift` now in Core). Apple sales are only read on the Mac.
 - **Settings**: Automatic, Light or Dark, on the Mac and the iPhone (`Appearance.swift`). Not looked at on a real iPhone yet.
 
 ## 2.7.0
