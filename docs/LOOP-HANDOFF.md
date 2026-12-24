@@ -1,18 +1,21 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-23 20:40. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
+Updated 2026-12-23 23:50. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start.
 
-## START HERE (2026-12-23 20:40)
-Now: 290 issues and 88 pull requests open.
+## START HERE (2026-12-23 23:50, stopped for the night by Joshua)
+262 issues and 60 pull requests open, from 290 and 88 at 20:40. Start with `/trippy`.
 
-1. **iPhone app 2.8.0 (6850742030) is Waiting for Review**, sent again 2026-12-23 20:35 with the simulator film, which says on its first picture that it is one. The film came from `record.yml` run 51498331136. To send again after a rejection: attach the file, `asc review items update --id ITEM --resolved true`, then `asc review submissions-submit`. Without the middle step Apple only says "try again later".
-2. **Release 2.9.0**, on the local branch `money-cache` in `~/.local/src/trippy-main`. Joshua's Mac runs an unsigned copy of it. The iPhone half waits for Apple's answer on 2.8.0.
-3. The Mac jobs cancelled for the film were started again at 20:37 (`~/.local/state/trippy-film/rerun.log`).
-4. After Apple approves: a subscription with a monthly allowance, and fixes that run on our side (`service/`, not live).
+1. **iPhone app 2.8.0 (6850742030) is Waiting for Review** since 2026-12-23 20:35, with the simulator film, which says it is one. To send again after a rejection: attach the file, `asc review items update --id ITEM --resolved true`, then `asc review submissions-submit`. Without the middle step Apple only says "try again later".
+2. **iPhone pages**: pictures of the fixed Progress, Money, App Store and Tests pages come from `app.yml` run 51505289897 (branch `phone-pages`, `phone` input). Look at them (`gh run download`), fix what is off, then release the iPhone app once Apple has approved 2.8.0.
+3. **Epiphany is merged but not live** (`cf95d73`, tests green, price unchanged, page looks the same with the new icon). `npm run build && npx wrangler deploy`. The first try was blocked by auto mode.
+4. **Not live yet either**: Mailbag's worker (after mailbag#33 merges). Ergot test 2 is written up on the branch `test-2-result`, not merged: run `sh scripts/check.sh`, merge, then `./deploy.sh`.
+5. **Nimble**: deploy its worker just before nimble#141 merges, and that waits for #151.
+6. Davey's landing leaves out the Pro line until 55.7.0 is in the App Store (note in Davey's own handoff).
+7. After Apple approves: a subscription with a monthly allowance, and fixes that run on our side (`service/`, not live). Then Product Hunt, in `docs/ROADMAP.md`.
 
-Turing: another session owns the branch `everywhere`. Hold Turing pull requests that touch web/, app/tools.py, harness.py, eval/laws.py, docs/SAFETY.md or test.yml until it lands, and leave #182 to it.
+Waiting for Joshua: kernel#185 and #186 (Pro offer), melete#154, nimble#134, echo#67 and #72 (free or Pro), plain#37, duke#74. The Cloudflare key on GitHub for eponym, kernel, temida and davey needs "Pages: Edit", or their sites only go live from this Mac. brain#4 needs two commands on the Mac Mini. Melete's Apple listing still says Thinkpond.
 
-## 2.9.0 (not released)
+## 2.9.0 (released on GitHub 2026-12-23, Mac)
 - **Progress page**: one time for everything, and a time and a day for each part (`Tally.flow`, `Left.time`, `Board.outlook`). A part that is growing shows how long it takes if nothing new comes in. The App Store time, 1 to 7 days, is a guess at Apple's review time.
 - **Start and Stop**: one button for the whole loop on Issues, Pull requests, Tests, App Store and the menu bar (`Keeper.startLoop`, `RunButton`). It replaces Sweep and Merge all; its options are in Settings, Fixing. Merging still follows the auto-merge setting. On the iPhone it puts the label `trippy-start` or `trippy-stop` on one of your own issues and the Mac takes it off (`Board.askLoop`, `takeSwitch`).
 - **iPhone**: App Store and Money pages (`Phone/StorePages.swift`, `MoneyPage.swift` now in Core). Apple sales are only read on the Mac.
