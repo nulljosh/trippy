@@ -10,7 +10,7 @@ Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned do
 
 ## START HERE (2026-12-22 21:30)
 1. **Processor use** shipped in 2.6.1: the App Store page no longer redraws itself without end, a sweep nobody clicked runs at low priority, and fixes slow down when the Mac is busy, hot or short of memory (`Load.swift`, Settings, Limits). The endless redraw was never reproduced, so watch that page.
-2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed). Apple wants a recording from a real iPhone; only Joshua can make it. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.
+2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed), and 2.8.0 was turned down the same way (issue 6). Apple wants a recording from a real iPhone; only Joshua can make it. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.
 3. `docs/ROADMAP.md` says what comes next (2.6 in it is red pull requests; the version number 2.6 went to the iPhone layout instead).
 
 ## 2.6.0

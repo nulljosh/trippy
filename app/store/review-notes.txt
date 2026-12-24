@@ -2,7 +2,7 @@ HOW TO REVIEW, NO SIGN-IN NEEDED
 Open the app and tap "Look Around With Sample Issues" on the first screen. Every screen works there with made-up issues. Fix and Merge show what happens, and nothing is sent anywhere. No demo account is needed.
 
 1. SCREEN RECORDING
-Attached: trippy-ios-simulator.mp4. It was recorded in the iOS Simulator, not on a physical iPhone. We do not have a physical-device recording to send. It shows this version from the Home Screen: opening the app, the GitHub sign-in and its code, the sample issues, sending an issue to be fixed, reading and merging a pull request, the test results, Settings and signing out.
+No recording from a physical iPhone is attached yet. A recording made in the iOS Simulator (trippy-ios-simulator.mp4) is not from a physical device. It shows this version from the Home Screen: opening the app, the GitHub sign-in and its code, the sample issues, sending an issue to be fixed, reading and merging a pull request, the test results, Settings and signing out.
 
 2. PURPOSE AND AUDIENCE
 Trippy is for people who write software and keep it on GitHub. Bug reports, failing tests and waiting changes pile up over many projects, and GitHub's own pages show them one project at a time. Trippy puts them in one list. A person can send an issue to be fixed, either by the free Trippy app on their own Mac or by a workflow in their own GitHub repository, read the change that comes back on the phone, and merge it when its tests pass. Nothing is merged unless the person presses Merge.
