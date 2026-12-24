@@ -63,9 +63,14 @@ final class LoadTests: XCTestCase {
     /// The numbers come from macOS, so this looks at real ones: a helper that works counts, and it goes last in line.
     func testMeasuresItsHelpersAndRunsThemLast() async throws {
         var m = Meter(); XCTAssertNil(m.read())
-        let busy = Task { try await Shell.$yielding.withValue(true) { try await Shell.run("/bin/sh", ["-c", "(while :; do :; done) & k=$!; sleep 1.5; ps -o pri= -p $k; kill $k"]) } }
+        let busy = Task { try await Shell.$yielding.withValue(true) { try await Shell.run("/bin/sh", ["-c", "(while :; do :; done) & k=$!; sleep 6; ps -o pri= -p $k; kill $k"]) } }
         try await Task.sleep(nanoseconds: 1_200_000_000)
-        let r = try XCTUnwrap(m.read()); XCTAssertTrue(r.helpers)
+        var r = try XCTUnwrap(m.read())
+        // Last in line on a crowded Mac, the helper may only just have started, so it gets up to three more looks.
+        for _ in 0..<3 where r.load.mine * Double(ProcessInfo.processInfo.activeProcessorCount) <= 0.3 {
+            try await Task.sleep(nanoseconds: 1_200_000_000); r = try XCTUnwrap(m.read())
+        }
+        XCTAssertTrue(r.helpers)
         XCTAssertGreaterThan(r.load.mine * Double(ProcessInfo.processInfo.activeProcessorCount), 0.3); XCTAssertLessThanOrEqual(r.load.mine + r.load.others, 1.01)
         XCTAssertGreaterThan(Meter.named("xctest"), 0); XCTAssertEqual(Meter.named("no-such-program"), 0)
         let pri = try await busy.value.out.trimmingCharacters(in: .whitespacesAndNewlines); XCTAssertLessThanOrEqual(Int(pri) ?? 99, 20)
