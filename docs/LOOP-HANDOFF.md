@@ -13,6 +13,8 @@ Updated 2026-12-23 23:50. Goal: no open issues in any repo and nothing turned do
 6. Davey's landing leaves out the Pro line until 55.7.0 is in the App Store (note in Davey's own handoff).
 7. After Apple approves: a subscription with a monthly allowance, and fixes that run on our side (`service/`, not live). Then Product Hunt, in `docs/ROADMAP.md`.
 
+**The film, graded 2026-12-23 (Joshua: "you decide"): B+.** It shows what Apple asked to see and stays in the submission; pulling it would lose the place in line. The next one (after a rejection, or for 2.9) must fix: the test runner's icon next to Trippy on the Home Screen, a white screen and then "No open issues" before the sign-in page (the second is a bug in the app), Safari's Start Page card where GitHub's page should be, sign-in cancelled instead of finished, no Progress page, and no closing picture.
+
 Waiting for Joshua: kernel#185 and #186 (Pro offer), melete#154, nimble#134, echo#67 and #72 (free or Pro), plain#37, duke#74. The Cloudflare key on GitHub for eponym, kernel, temida and davey needs "Pages: Edit", or their sites only go live from this Mac. brain#4 needs two commands on the Mac Mini. Melete's Apple listing still says Thinkpond.
 
 ## 2.9.0 (released on GitHub 2026-12-23, Mac)
