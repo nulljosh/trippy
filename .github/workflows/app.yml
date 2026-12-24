@@ -2,9 +2,9 @@ name: App
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/app.yml']
+    paths: ['app/**', '!app/store/**', '.github/workflows/app.yml']
   pull_request:
-    paths: ['app/**', '.github/workflows/app.yml']
+    paths: ['app/**', '!app/store/**', '.github/workflows/app.yml']
   workflow_dispatch:
     inputs:
       phone: { description: 'Only the pictures of the iPhone, on this kind of Mac', default: '' }
