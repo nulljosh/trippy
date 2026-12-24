@@ -14,6 +14,7 @@ final class Quit: NSObject, NSApplicationDelegate {
     @MainActor static var board: Board? = Keeper.shared.board
     @MainActor func applicationWillFinishLaunching(_ note: Notification) {
         if Keeper.idling { Check.hide(); return }
+        Appearance.saved().apply()
         // Opened by macOS at login: straight to the menu bar.
         let e = NSAppleEventManager.shared().currentAppleEvent
         let login = e?.eventID == AEEventID(kAEOpenApplication) && e?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)

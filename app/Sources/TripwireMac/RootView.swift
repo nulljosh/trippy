@@ -704,6 +704,7 @@ struct SettingsView: View {
             Text("Every fix follows them.").font(.callout).foregroundColor(Look.sub)
             TextField("White pages, never beige. No new logos.", text: $prefs.rules, axis: .vertical).lineLimit(2...6).padding(.top, 4)
         }
+        Line("Appearance") { AppearancePicker().labelsHidden() }
         Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
         Text("Trippy \(appVersion)").font(.caption).foregroundColor(Look.sub).textSelection(.enabled)
     }

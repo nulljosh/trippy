@@ -21,6 +21,7 @@ import TripwireCore
                 else if board.session == .out { SignInPage(board: board, tour: { tour = .sample() }) } else { Home(board: board) { board.signOut() } }
             }
             .tint(Look.accent)
+            .onAppear { Appearance.saved().apply() }
             .task { guard !demo else { return }; board.tokens = KeychainStore(); await board.refresh(); await board.keepFresh() }
         }
     }
@@ -196,6 +197,7 @@ struct Home: View {
                 if onGitHub {
                 Section { TextField(target, text: $fixer).textInputAutocapitalization(.never).autocorrectionDisabled() } header: { Text("Fixer repo") } footer: { Text("The repo whose fix.yml workflow writes the fixes. Fork nulljosh/trippy to have your own.") }
                 }
+                Section { AppearancePicker() } header: { Text("Appearance") }
                 Section { Button("Sign Out", role: .destructive) { settings = false; signOut() } } footer: { Text(board.me.map { "Signed in as \($0.login)" } ?? "") }
             }.navigationTitle("Settings").navigationBarTitleDisplayMode(.inline).toolbar { Button("Done") { settings = false } }
         }
