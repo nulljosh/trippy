@@ -18,7 +18,8 @@ final class Walk: XCTestCase {
 
     func testWalk() {
         continueAfterFailure = false
-        app.launch(); look(4); app.terminate()   // the first start on a new simulator is slow; the one on film is the second
+        app.launch()   // the first start on a new simulator can take minutes, so let it get all the way to the sign-in off camera
+        XCTAssertTrue(app.buttons["Sign In with GitHub"].waitForExistence(timeout: 300), "no sign-in on the first start"); look(3); app.terminate()
         XCUIDevice.shared.press(.home); look(3)
         print("FILM FROM HERE"); look(6)
         let icon = home.icons["Trippy"].firstMatch
