@@ -7,7 +7,7 @@ Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned do
 
 1. **2.10.0 is out** (Mac, GitHub, site) and runs on the iMac. It was cut from the branch `stripe-sign-in`; merge #14 when its two Mac checks are green.
 2. **Stripe sign-in** has not been tried with a real account. Joshua: Money, Sign In to Stripe.
-3. **2.10.1**: an answer such as "Leave it as is" must close the issue (today only `Ask.close` does), so give the question writer one fixed answer for that. The iPhone does not see the Mac's questions yet, because they live in the Mac's `state.json`.
+3. **2.10.1** (branch `answers-that-close`): an answer that ends in "close the issue" closes it (`Ask.ends`). Still open: the iPhone does not see the Mac's questions, because they live in the Mac's `state.json`.
 4. **Waiting for a GitHub Mac**: echo#73, eponym#42, keyrate#52, mailbag#33, #37, #38, stormy#16. Talli's click test has a fix on the branch `mac-shots/first-start`.
 5. **Deploys that fail with Cloudflare error 10000**: davey, eponym, kernel, temida need a key with Pages: Edit.
 
@@ -26,7 +26,7 @@ Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned do
 
 Waiting for Joshua: kernel#185 and #186 (Pro offer), melete#154, nimble#134, echo#67 and #72 (free or Pro), plain#37, duke#74. The Cloudflare key on GitHub for eponym, kernel, temida and davey needs "Pages: Edit", or their sites only go live from this Mac. brain#4 needs two commands on the Mac Mini. Melete's Apple listing still says Thinkpond.
 
-## 2.10.0 (Mac)
+## 2.10.0 and 2.10.1 (Mac)
 - **Stripe sign-in** (`StripeSession.swift`): the Money page no longer opens with a key field. "Sign In to Stripe" shows Stripe's own page inside Trippy, and after that the dashboard. Cookies live in the Keychain (`stripe-web`). Stripe's API does not take a dashboard sign-in, so the totals and price buttons on the Money page still need a restricted key, now behind a small link. Doing that without a key means Stripe Connect or a Stripe App, with our own server holding the secret.
 - **Questions instead of "needs you"** (`Ask.swift`): the Parked pile is gone and stuck issues sit in To do. Each one has a question with two or three answers to press, or a box for your own. The answer goes on the issue as a comment ("Answer from the owner"), the issue goes to the front of the line, and the page moves on to the next question. The model writes the question when it gets stuck (`OPTION:` lines), and `writeQuestions` does the older ones, thirty at a time, when a sweep starts.
 - **A part merged by hand goes on** (`Board.landed`, `nextPart`): 2.9 only went on to the next part when Trippy had merged the pull request itself, so 111 of 260 open issues were parked for good. A pull request closed with "Merged as part of #N." counts as merged when #N is. The old ones are looked at again, twenty each time the list loads.

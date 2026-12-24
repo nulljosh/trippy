@@ -19,7 +19,11 @@ public struct Ask: Sendable, Equatable {
     public static let close = "It is finished, close it"
     /// For what was a yes or no and the answer is no.
     public static let leave = "Leave it, close the issue"
-    static func ends(_ answer: String) -> Bool { [close, leave].contains { $0.caseInsensitiveCompare(answer) == .orderedSame } }
+    /// The model also writes it its own way: "Approved, close the issue".
+    static func ends(_ answer: String) -> Bool {
+        let a = answer.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        return ["close it", "close the issue", "close this issue"].contains(where: a.hasSuffix) && !["not ", "n't", "n\u{2019}t", "never"].contains(where: a.contains)
+    }
     /// The answers for a question that came without any.
     static func usual(_ r: Record) -> [String] {
         if r.done != nil { return [close, "It is not done, keep going"] }

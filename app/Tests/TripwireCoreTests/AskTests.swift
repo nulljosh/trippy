@@ -59,6 +59,11 @@ import XCTest
         XCTAssertTrue(FakeGitHub.asked.contains { $0.body["state"] as? String == "closed" })
     }
 
+    func testWhichAnswersCloseTheIssue() {
+        for yes in [Ask.close, Ask.leave, "Approved, close the issue", "Keep it and close this issue."] { XCTAssertTrue(Ask.ends(yes), yes) }
+        for no in ["Done, try again", "Do not close it", "Don't close the issue", "Close the menu", "Close it when the tests pass"] { XCTAssertFalse(Ask.ends(no), no) }
+    }
+
     func testReadsQuestionsWrittenTogether() {
         let q = Brief.readAsk("Sure: [{\"n\":2,\"question\":\"Which?\",\"options\":[\"A\",\"B\"]},{\"n\":1,\"question\":\"One?\",\"options\":[\"A\"]},{\"n\":7,\"question\":\"x\",\"options\":[\"A\",\"B\"]}]", count: 2)
         XCTAssertEqual(q, [1: Ask("Which?", ["A", "B"])], "one answer is no choice, and 7 was never asked"); XCTAssertEqual(Brief.readAsk("no", count: 2), [:])
