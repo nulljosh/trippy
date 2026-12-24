@@ -47,16 +47,31 @@ import TripwireCore
         }.store(in: &hearing)
     }
 
+    /// Start and Stop: one switch for everything. While it is on, Trippy goes round and round: issues, failing tests, what Apple turned
+    /// down, and merging when Settings allows it. It stays on after a restart.
+    var on: Bool { on(board) }
+    /// The pictures have a board of their own, which only knows whether it is working.
+    func on(_ b: Board) -> Bool { b.sweeping != nil || b.greening || (b === board && !b.paused && (prefs.loop || prefs.background)) }
+    func startLoop() {
+        guard board.session == .signedIn else { return }
+        prefs.loop = true; board.carryOn()
+        if prefs.gather, board.projects.contains(where: { $0.pile == .failing }) { board.startGreen(width: prefs.width, openPRs: prefs.openPRs) }
+        carryOn()
+        Task { await board.refresh(); carryOn() }
+    }
+    func stopLoop() { prefs.loop = false; board.stopGreen(); board.stop() }
+
     /// What the iPhone asked for goes first, then whatever else is waiting.
     func takeAsked() async {
+        if let want = await board.takeSwitch() { if want { startLoop() } else { stopLoop() } }
         await board.takeAsked(width: prefs.width, openPRs: prefs.openPRs, engine: prefs.engine)
         carryOn()
     }
 
-    /// In the background, whatever is waiting gets taken up without anyone pressing Sweep.
+    /// Whatever is waiting gets taken up, as long as Trippy is on.
     func carryOn() {
         board.resumeGreen(width: prefs.width, openPRs: prefs.openPRs)
-        guard prefs.background, board.shouldCarryOn() else { return }
+        guard prefs.background || prefs.loop, board.shouldCarryOn() else { return }
         board.start(.init(repo: nil, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine)
     }
 
@@ -80,8 +95,8 @@ import TripwireCore
             if awake == nil { awake = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Fixing issues") }
         } else {
             if let awake { ProcessInfo.processInfo.endActivity(awake) }; awake = nil
-            if !prefs.background { NSApp.requestUserAttention(.informationalRequest) }
-            Notes.say("Sweep finished", board.trouble ?? board.progress)
+            if !prefs.background, !prefs.loop { NSApp.requestUserAttention(.informationalRequest) }
+            Notes.say(on ? "Finished a round" : "Trippy stopped", board.trouble ?? board.progress)
         }
     }
 
@@ -208,16 +223,25 @@ struct MenuPanel: View {
     var buttons: some View {
         HStack(spacing: 8) {
             Button("Open Trippy", action: show).buttonStyle(MainButton())
-            if board.sweeping != nil { Button("Pause") { board.stop() }.buttonStyle(QuietButton()) }
-            else if board.session != .out { Button(board.paused ? "Carry On" : "Check Now", action: check).buttonStyle(QuietButton()) }
+            if board.session != .out { RunButton(board: board, prefs: prefs, main: false) }
             Spacer(minLength: 0)
             Menu { Button("Settings...") { openSettings() }; Button("Quit Trippy") { NSApp.terminate(nil) } } label: { Image(systemName: "ellipsis").frame(width: 28, height: 28) }
                 .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().foregroundColor(Look.sub).accessibilityLabel("More")
         }
     }
-    func check() {
-        board.carryOn(); Keeper.shared.carryOn()
-        Task { await board.refresh(); Keeper.shared.carryOn() }
+}
+
+/// The one button that runs Trippy. The same on every page and in the menu bar.
+struct RunButton: View {
+    @ObservedObject var board: Board
+    @ObservedObject var prefs: Prefs
+    var main = true
+    var body: some View {
+        if Keeper.shared.on(board) { Button("Stop") { Keeper.shared.stopLoop() }.buttonStyle(QuietButton()).help("Stop everything Trippy is doing") }
+        else {
+            let b = Button("Start") { Keeper.shared.startLoop() }.disabled(board.session != .signedIn).help("Fix issues, failing tests and App Store rejections until nothing is left")
+            if main { b.buttonStyle(MainButton()) } else { b.buttonStyle(QuietButton()) }
+        }
     }
 }
 

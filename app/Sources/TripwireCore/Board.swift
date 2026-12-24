@@ -749,7 +749,32 @@ import SwiftUI
         do { try await github.label(i, Self.macLabel, on: true); set(i) { $0.stage = .queued; $0.note = "Waiting for Trippy on your Mac." } }
         catch { trouble = error.localizedDescription }
     }
+    /// Start and Stop on the iPhone are for the whole loop on the Mac: issues, tests, the App Store, and merging when that is allowed there.
+    /// The phone has no line to the Mac, so it leaves a label on one issue of yours, and the Mac takes it off again.
+    public static let startLabel = "trippy-start", stopLabel = "trippy-stop"
+    /// Only on your own projects, so nobody you share a project with can start your Mac.
+    nonisolated static func mine(_ i: Issue, _ login: String?) -> Bool { i.trusted && login.map { i.repo.lowercased().hasPrefix($0.lowercased() + "/") } == true }
+    /// iPhone: true when the label is on GitHub.
+    public func askLoop(_ on: Bool) async -> Bool {
+        if isSample, github == nil { if on, let i = waiting(in: nil).first { Task { await sampleFix(i) } }; return true }
+        guard let github, let i = issues.first(where: { Self.mine($0, me?.login) }) else { trouble = "Trippy needs one open issue in a project of yours to reach your Mac."; return false }
+        do { try await github.label(i, on ? Self.startLabel : Self.stopLabel, on: true) } catch { trouble = error.localizedDescription; return false }
+        for l in issues where l.id == i.id && l.labels.contains(on ? Self.stopLabel : Self.startLabel) { try? await github.label(l, on ? Self.stopLabel : Self.startLabel, on: false) }
+        return true
+    }
     #if os(macOS)
+    /// Mac: what the phone's Start or Stop asked for, nil when it asked nothing. Stop wins.
+    public func takeSwitch() async -> Bool? {
+        guard let github else { return nil }
+        var on: Bool?
+        for i in issues where Self.mine(i, me?.login) {
+            for l in [Self.startLabel, Self.stopLabel] where i.labels.contains(l) {
+                do { try await github.label(i, l, on: false) } catch { continue }   // still there next time, so do nothing yet
+                on = l == Self.stopLabel ? false : on ?? true
+            }
+        }
+        return on
+    }
     /// Mac: what the phone asked for. The label comes off first, so one ask is one try.
     public func takeAsked(width: Int, openPRs: Bool, engine: Engine) async {
         guard let github, sweep == nil, sweeping == nil else { return }

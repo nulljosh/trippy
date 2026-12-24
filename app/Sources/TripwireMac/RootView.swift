@@ -32,7 +32,6 @@ struct RootView: View {
     @Environment(\.openWindow) private var openWindow
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
-    @Binding var showSweep: Bool
     @Binding var showNew: Bool
     @State var filter = Filter.all
     @State var picked: String?
@@ -70,7 +69,7 @@ struct RootView: View {
             } else { Group {
                 if filter == .tests { TestList(board: board, prefs: prefs, picked: $picked) }
                 else if filter == .apps { AppsList(board: board, prefs: prefs, app: $app, picked: $picked) }
-                else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query, showSweep: $showSweep) }
+                else { IssueList(board: board, prefs: prefs, filter: filter, sections: sections, picked: $picked, query: $query) }
             }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1).environment(\.underButtons, !shown)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
@@ -91,7 +90,6 @@ struct RootView: View {
         .foregroundColor(Look.text).tint(Look.accent)
         .ignoresSafeArea(edges: .top)
         .onReceive(Keeper.shared.$go) { f in if let f { filter = f; Keeper.shared.go = nil } }
-        .sheet(isPresented: $showSweep) { SweepSheet(board: board, prefs: prefs, repo: filter.repo) { showSweep = false } }
         .sheet(isPresented: $showNew) { NewIssue(board: board, repo: filter.repo) { i in showNew = false; if let i { picked = i.id } }.frame(width: 480) }
         .overlay { if board.session == .out { SignInPage(board: board) } }
         .background(WindowFinder(window: $window))
@@ -302,7 +300,6 @@ struct IssueList: View {
     let sections: [(String, [Issue])]
     @Binding var picked: String?
     @Binding var query: String
-    @Binding var showSweep: Bool
     @FocusState private var searching: Bool
     @AppStorage("shutPiles") private var closed = Fold.usual
     var repo: String? { filter.repo }
@@ -329,12 +326,7 @@ struct IssueList: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             ListHead(filter.title, line(count, waiting)) {
-                if filter == .pulls { if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(MainButton()).help("Merge every pull request of Trippy's whose tests passed. " + (board.leftOutWords ?? "None is left out")) } }
-                else if board.sweeping != nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
-                else {
-                    let sweep = Button("Sweep") { showSweep = true }.disabled(waiting == 0).help("Work through every issue here")
-                    if picked == nil { sweep.buttonStyle(MainButton()) } else { sweep.buttonStyle(QuietButton()) }   // an open issue has the main button
-                }
+                RunButton(board: board, prefs: prefs, main: picked == nil)   // an open issue has the main button
             } more: {
                 if board.sweeping != nil, filter != .pulls {
                     Button { picked = nil } label: { SweepBar(board: board).padding(.vertical, 4).contentShape(Rectangle()) }.buttonStyle(.plain).help("Watch the work")
@@ -397,8 +389,7 @@ struct TestList: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             ListHead("Tests", bad == 0 ? "Nothing is failing" : "\(bad) of \(all.count) projects failing") {
-                if board.greening { Button("Stop") { board.stopGreen() }.buttonStyle(QuietButton()).help("Stop fixing tests") }
-                else if bad > 0 { Button("Fix all tests") { board.startGreen(width: prefs.width, openPRs: prefs.openPRs) }.buttonStyle(MainButton()).help("Fix every failing test, and go on until nothing is failing") }
+                RunButton(board: board, prefs: prefs)
             } more: {
                 if !board.greenNote.isEmpty, board.greening || bad > 0 { Text(board.greenNote).font(.callout).foregroundColor(Look.sub).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
                 if let t = board.trouble { Trouble(t) { board.trouble = nil } }
@@ -522,9 +513,9 @@ struct Nothing: View {
     @ObservedObject var board: Board
     var filter = Filter.all
     var body: some View {
-        if filter == .tests, !board.projects.isEmpty { !board.projects.contains { $0.pile == .failing } ? Blank("Nothing is failing") : board.greening ? Blank("Fixing your tests", "Trippy goes on until nothing is failing.") : Blank("Press Fix all tests", "Trippy finds out why each one fails, fixes it, and goes on until nothing is failing.") }
+        if filter == .tests, !board.projects.isEmpty { !board.projects.contains { $0.pile == .failing } ? Blank("Nothing is failing") : board.greening ? Blank("Fixing your tests", "Trippy goes on until nothing is failing.") : Blank("Press Start", "Trippy finds out why each one fails, fixes it, and goes on until nothing is failing.") }
         else if filter == .pulls { Blank("Pick a pull request") }
-        else if !board.issues.isEmpty { Blank("Pick an issue, or press Sweep", board.progress) }
+        else if !board.issues.isEmpty { Blank("Pick an issue, or press Start", board.progress) }
         else if board.loadedAt != nil { Blank("No open issues", "Press Command N to write one.") }
         else { Blank("Trippy", board.session == .offline ? "You are offline. Your issues show up when you are back." : "") }
     }
@@ -615,42 +606,6 @@ struct Detail: View {
     }
 }
 
-struct SweepSheet: View {
-    @ObservedObject var board: Board
-    @ObservedObject var prefs: Prefs
-    let repo: String?
-    let close: () -> Void
-    @State private var limit = 10
-
-    var body: some View {
-        let n = board.waiting(in: repo).count, where_ = repo.map { String($0.split(separator: "/").last ?? "") } ?? "every project"
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Sweep \(where_)").font(.title2.weight(.bold))
-                Text("\(n) open \(n == 1 ? "issue" : "issues"), the easy ones first.").foregroundColor(Look.sub)
-            }
-            VStack(alignment: .leading, spacing: 12) {
-                Line("When it is fixed") { Picker("", selection: $prefs.after) { Text("Show me first").tag(Prefs.After.hold); Text("Open the pull request").tag(Prefs.After.send); Text("Merge when tests pass").tag(Prefs.After.merge) }.labelsHidden() }
-                Line("Stop after") { Picker("", selection: $limit) { Text("5 fixes").tag(5); Text("10 fixes").tag(10); Text("25 fixes").tag(25); Text("All of them").tag(Int.max) }.labelsHidden() }
-                DisclosureGroup("More") {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Line("At once") { Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden() }
-                        if repo == nil { Line("Tests and Apple too") { Toggle("", isOn: $prefs.gather).labelsHidden().toggleStyle(.switch).controlSize(.small) } }
-                        Line("Tell me when done") { Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
-                    }.padding(.top, 12)
-                }
-            }
-            Text(prefs.after == .merge ? "A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful waits for you." : "Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
-            HStack {
-                Spacer()
-                Button("Cancel", action: close).buttonStyle(QuietButton()).keyboardShortcut(.cancelAction)
-                Button("Start") { board.start(.init(repo: repo, limit: limit, width: prefs.width, openPRs: prefs.openPRs), engine: prefs.engine); close() }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction)
-            }
-        }
-        .padding(24).frame(width: 440).background(Glass(.sheet)).foregroundColor(Look.text).tint(Look.accent)
-    }
-}
-
 struct SettingsView: View {
     @ObservedObject var prefs: Prefs
     @ObservedObject var board: Board
@@ -664,9 +619,9 @@ struct SettingsView: View {
 
     /// Three short pages instead of one long one.
     enum Page: String, CaseIterable, Identifiable {
-        case general = "General", model = "Model", limits = "Limits"
+        case general = "General", fixing = "Fixing", model = "Model", limits = "Limits"
         var id: String { rawValue }
-        var icon: String { switch self { case .general: "gearshape"; case .model: "cpu"; case .limits: "gauge.medium" } }
+        var icon: String { switch self { case .general: "gearshape"; case .fixing: "hammer"; case .model: "cpu"; case .limits: "gauge.medium" } }
     }
     var only: Page?   // for the pictures
     @AppStorage("settingsPage") private var page = Page.general
@@ -681,7 +636,7 @@ struct SettingsView: View {
     }
 
     func sheet(_ p: Page) -> some View {
-        VStack(alignment: .leading, spacing: 20) { switch p { case .general: general; case .model: who; case .limits: limits } }
+        VStack(alignment: .leading, spacing: 20) { switch p { case .general: general; case .fixing: fixing; case .model: who; case .limits: limits } }
             .textFieldStyle(.roundedBorder)
             .padding(24).frame(width: 480, alignment: .leading).coolGlass().foregroundColor(Look.text).tint(Look.accent)
     }
@@ -707,6 +662,20 @@ struct SettingsView: View {
         Line("Appearance") { AppearancePicker().labelsHidden() }
         Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
         Text("Trippy \(appVersion)").font(.caption).foregroundColor(Look.sub).textSelection(.enabled)
+    }
+
+    // MARK: fixing
+
+    /// What Start does.
+    @ViewBuilder var fixing: some View {
+        Text("Start works through your issues, the easy ones first, and goes on until you press Stop.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            Line("When it is fixed") { Picker("", selection: $prefs.after) { Text("Show me first").tag(Prefs.After.hold); Text("Open the pull request").tag(Prefs.After.send); Text("Merge when tests pass").tag(Prefs.After.merge) }.labelsHidden() }
+            Line("At once") { Picker("", selection: $prefs.width) { Text("1").tag(1); Text("2").tag(2); Text("3").tag(3) }.pickerStyle(.segmented).labelsHidden() }
+            Line("Tests and Apple too") { Toggle("", isOn: $prefs.gather).labelsHidden().toggleStyle(.switch).controlSize(.small) }
+            Line("Tell me when done") { Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
+        }
+        Text(prefs.after == .merge ? "A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful waits for you." : "Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: model

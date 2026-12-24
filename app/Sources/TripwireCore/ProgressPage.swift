@@ -73,9 +73,9 @@ public struct ProgressPage: View, Equatable {
             VStack(alignment: .leading, spacing: 4) {
                 Text(l.pile.name).font(.callout).foregroundColor(Look.sub)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("\(l.count)").font(.title.weight(.bold)).monospacedDigit()
+                    Text(l.unread ? "\u{2013}" : "\(l.count)").font(.title.weight(.bold)).monospacedDigit()
                     // Fewer is good, and the arrow says it without the colour.
-                    if change != 0 {
+                    if change != 0, !l.unread {
                         Text("\(change < 0 ? "\u{2193}" : "\u{2191}") \(abs(change))").font(.callout.monospacedDigit()).foregroundColor(change < 0 ? Look.live : Look.wait)
                             .accessibilityLabel("\(abs(change)) \(change < 0 ? "fewer" : "more") than \(span.rawValue) ago")
                     }

@@ -10,42 +10,41 @@ import TripwireStore
         let board = Board.sample(), prefs = Prefs(), was = prefs.kind; defer { prefs.kind = was }; prefs.kind = .claude
         for dark in [false, true] {
             let tag = dark ? "dark" : "light"
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/window-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 900, 520, dark, "\(folder)/small-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 900, 520, dark, "\(folder)/smallest-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/tests-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12", side: false), 1160, 740, dark, "\(folder)/noside-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 1160, 665, dark, "\(folder)/progress-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .money), 1160, 860, dark, "\(folder)/money-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .money), 900, 640, dark, "\(folder)/money-small-\(tag).png")
-            shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .progress), 900, 520, dark, "\(folder)/progress-small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12"), 1160, 740, dark, "\(folder)/window-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .repo("you/harbour"), picked: "you/harbour#9"), 900, 520, dark, "\(folder)/small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12"), 900, 520, dark, "\(folder)/smallest-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/tests-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12", side: false), 1160, 740, dark, "\(folder)/noside-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/apps-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .progress), 1160, 665, dark, "\(folder)/progress-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .money), 1160, 860, dark, "\(folder)/money-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .money), 900, 640, dark, "\(folder)/money-small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .progress), 900, 520, dark, "\(folder)/progress-small-\(tag).png")
             shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 560, 860, dark, "\(folder)/progress-week-\(tag).png")
             // For the site on a phone.
             shot(MoneyPage(sample: true).background(Look.bg), 440, 760, dark, "\(folder)/money-phone-\(tag).png")
             shot(ProgressPage(tallies: board.tallies, left: board.left).background(Look.bg), 440, 760, dark, "\(folder)/progress-phone-\(tag).png")
-            StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
+            StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)
-            shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
-            shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")
-            shot(RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/testing-\(tag).png")
+            shot(RootView(board: busy, prefs: prefs, showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
+            shot(RootView(board: busy, prefs: prefs, showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")
+            shot(RootView(board: busy, prefs: prefs, showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/testing-\(tag).png")
             shot(NewIssue(board: board, repo: nil) { _ in }, 480, 420, dark, "\(folder)/new-\(tag).png")
-            shot(SweepSheet(board: board, prefs: prefs, repo: nil) {}, 440, nil, dark, "\(folder)/sweep-\(tag).png")
             prefs.kind = .ollama; shot(SettingsView(prefs: prefs, board: board, only: .model), 480, nil, dark, "\(folder)/settings-samantha-\(tag).png"); prefs.kind = .claude
             shot(MenuPanel(board: busy, prefs: prefs).background(Look.bg), 320, nil, dark, "\(folder)/menu-\(tag).png")
             shot(MenuPanel(board: board, prefs: prefs).background(Look.bg), 320, nil, dark, "\(folder)/menu-idle-\(tag).png")
             for p in SettingsView.Page.allCases { shot(SettingsView(prefs: prefs, board: board, only: p), 480, nil, dark, "\(folder)/settings-\(p.rawValue.lowercased())-\(tag).png") }
             let full = Board.crowd()
-            shot(RootView(board: full, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/full-\(tag).png")
-            shot(RootView(board: full, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: .pulls), 1160, 740, dark, "\(folder)/pulls-\(tag).png")
+            shot(RootView(board: full, prefs: prefs, showNew: .constant(false)), 1160, 740, dark, "\(folder)/full-\(tag).png")
+            shot(RootView(board: full, prefs: prefs, showNew: .constant(false), filter: .pulls), 1160, 740, dark, "\(folder)/pulls-\(tag).png")
         }
         for dark in [false, true] {
             let out = Board(store: nil); out.session = .out
-            shot(RootView(board: out, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, dark, "\(folder)/signin-\(dark ? "dark" : "light").png")
+            shot(RootView(board: out, prefs: prefs, showNew: .constant(false)), 1160, 740, dark, "\(folder)/signin-\(dark ? "dark" : "light").png")
         }
         let code = SignInFlow(); code.code = .sample
         shot(SignInPage(board: Board(store: nil), flow: code), 860, 520, false, "\(folder)/signin-code.png")
-        shot(RootView(board: Board(store: nil), prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1160, 740, false, "\(folder)/empty.png")
+        shot(RootView(board: Board(store: nil), prefs: prefs, showNew: .constant(false)), 1160, 740, false, "\(folder)/empty.png")
         prefs.kind = was; exit(0)
     }
 
@@ -62,7 +61,7 @@ import TripwireStore
         print(board.outlook.0, "|", board.outlook.1); for l in board.left { print(l.count, l.pile, l.note) }
         for dark in [false, true] {
             for (f, name) in [(Filter.progress, "progress"), (.tests, "tests")] {
-                shot(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: f), 1440, 1520, dark, "\(folder)/mine-\(name)-\(dark ? "dark" : "light").png")
+                shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: f), 1440, 1520, dark, "\(folder)/mine-\(name)-\(dark ? "dark" : "light").png")
             }
         }
         shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 800, 1000, true, "\(folder)/mine-week.png")
@@ -84,12 +83,11 @@ import TripwireStore
             try? p.run(); p.waitUntilExit(); win.orderOut(nil)
         }
         for dark in [false, true] {
-            look(RootView(board: board, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: "you/harbour#12"), 1000, 680, dark, "window")
-            look(SweepSheet(board: board, prefs: prefs, repo: nil) {}, 440, nil, dark, "sweep")
+            look(RootView(board: board, prefs: prefs, showNew: .constant(false), picked: "you/harbour#12"), 1000, 680, dark, "window")
             look(MenuPanel(board: board, prefs: prefs).background(Look.bg), 320, nil, dark, "menu")
         }
         for dark in [false, true] { look(SignInPage(board: out), 860, 520, dark, "signin-alone") }
-        for dark in [false, true] { look(RootView(board: out, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)), 1000, 680, dark, "signin") }
+        for dark in [false, true] { look(RootView(board: out, prefs: prefs, showNew: .constant(false)), 1000, 680, dark, "signin") }
         prefs.kind = was; exit(0)
     }
 
@@ -154,7 +152,7 @@ import TripwireStore
             b.live[id] = l
         }
         scene(0)
-        let window = stage(RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), picked: id), 1160, 740, dark)
+        let window = stage(RootView(board: b, prefs: prefs, showNew: .constant(false), picked: id), 1160, 740, dark)
         // The panel gets shorter when an issue is done, so it sits on a page of its first height.
         let tall = ceil(NSHostingView(rootView: MenuPanel(board: b, prefs: prefs).frame(width: 320)).fittingSize.height)
         let menu = stage(VStack(spacing: 0) { MenuPanel(board: b, prefs: prefs); Spacer(minLength: 0) }.frame(width: 320, height: tall).background(Look.bg), 320, tall, dark)
@@ -182,7 +180,7 @@ import TripwireStore
             }
             host.window?.contentView = nil; from += frames
         }
-        func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showSweep: .constant(false), showNew: .constant(false), filter: f, picked: picked) }
+        func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showNew: .constant(false), filter: f, picked: picked) }
         film(root(.pulls, "you/harbour#9"), 20) { _ in }
         film(root(.tests), 20) { _ in }
         film(root(.progress), 24) { _ in }
@@ -211,7 +209,7 @@ import TripwireStore
         // Last, the menu bar panel, over the window it belongs to.
         let busy = Board.sample(sweeping: true)
         film(ZStack(alignment: .topTrailing) {
-            RootView(board: busy, prefs: prefs, showSweep: .constant(false), showNew: .constant(false)).overlay(Color.black.opacity(dark ? 0.45 : 0.18))
+            RootView(board: busy, prefs: prefs, showNew: .constant(false)).overlay(Color.black.opacity(dark ? 0.45 : 0.18))
             MenuPanel(board: busy, prefs: prefs).frame(width: 320).background(Look.bg).clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous)).shadow(color: .black.opacity(0.35), radius: 24, y: 8).padding(20)
         }, 26) { _ in }
     }

@@ -6,6 +6,8 @@ on:
   pull_request:
     paths: ['app/**', '.github/workflows/app.yml']
   workflow_dispatch:
+    inputs:
+      phone: { description: 'Only the pictures of the iPhone, on this kind of Mac', default: '' }
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -16,6 +18,7 @@ jobs:
   # Liquid Glass needs the newest Xcode. Intel, because GitHub is short of its Apple silicon Macs: on 2026-12-22 a job waited
   # 25 minutes for one and was dropped, while an Intel one started in seconds. Two jobs, so the iPhone does not wait for the Mac.
   app:
+    if: ${{ !inputs.phone }}
     runs-on: macos-26-intel
     timeout-minutes: 40
     defaults: { run: { working-directory: app } }
@@ -37,7 +40,7 @@ jobs:
         with: { name: mac, path: app/shots, if-no-files-found: ignore }
 
   phone:
-    runs-on: macos-15-intel   # its line was the only one moving on 2026-12-22
+    runs-on: ${{ inputs.phone || 'macos-15-intel' }}   # its line was the only one moving on 2026-12-22
     timeout-minutes: 60
     defaults: { run: { working-directory: app } }
     steps:
@@ -57,8 +60,8 @@ jobs:
             xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Trippy.app
             for look in light dark; do
               xcrun simctl ui "$id" appearance $look
-              for s in list tests issue pull signin; do
-                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=(); [ $s = tests ] && args+=(-pile Tests)
+              for s in list tests issue pull signin apps app progress money; do
+                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=(); case $s in tests) args+=(-pile Tests);; apps) args+=(-pile 'App Store');; app) args+=(-pile 'App Store' -app 1);; progress) args+=(-pile Progress);; money) args+=(-pile Money);; esac
                 xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
                 was=0
                 for try in $(seq 15); do   # an empty page is under 110 KB, and two pictures of the same size mean the opening animation is over
@@ -77,7 +80,7 @@ jobs:
             xcrun simctl shutdown "$id"
           }
           shoot iphone '^iPhone 1[67] Pro Max$'   # the sizes the App Store asks for
-          shoot ipad '^iPad Pro 13'
+          [ -n "${{ inputs.phone }}" ] || shoot ipad '^iPad Pro 13'
           exit ${blank:-0}
       - uses: actions/upload-artifact@v4
         if: always()

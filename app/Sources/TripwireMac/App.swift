@@ -42,13 +42,12 @@ struct TripwireApp: App {
     @ObservedObject private var keeper = Keeper.shared
     @ObservedObject private var board = Keeper.shared.board
     @ObservedObject private var prefs = Keeper.shared.prefs
-    @State private var sweeping = false
     @State private var writing = false
     @AppStorage("sidebar") private var sidebar = true
 
     var body: some Scene {
         Window("Trippy", id: "main") {
-            RootView(board: board, prefs: prefs, showSweep: $sweeping, showNew: $writing)
+            RootView(board: board, prefs: prefs, showNew: $writing)
                 .frame(minWidth: 900, minHeight: 520)
         }
         .defaultSize(width: 1160, height: 740)
@@ -64,8 +63,9 @@ struct TripwireApp: App {
             CommandGroup(replacing: .newItem) {
                 Button("New Issue...") { writing = true }.keyboardShortcut("n").disabled(board.repos.isEmpty)
                 Button("Refresh") { Task { await board.refresh(all: true); await board.loadBuilds(); await board.loadApps() } }.keyboardShortcut("r")
-                Button("Sweep...") { sweeping = true }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(board.sweeping != nil)
-                Button("Stop Sweep") { board.stop() }.keyboardShortcut(".").disabled(board.sweeping == nil)
+                Button("Start") { keeper.startLoop() }.keyboardShortcut(.return, modifiers: [.command, .shift]).disabled(keeper.on || board.session != .signedIn)
+                Button("Stop") { keeper.stopLoop() }.keyboardShortcut(".").disabled(!keeper.on)
+                Button("Merge Everything That Passed") { Task { await board.mergeAll() } }.disabled(board.mergeable == 0)
             }
         }
         Settings { SettingsView(prefs: prefs, board: board) }
@@ -94,6 +94,7 @@ struct TripwireApp: App {
     var gather: Bool { get { !gatherOff } set { gatherOff = !newValue } }
     @AppStorage("openPRs") var openPRs = false   // the free model is small, so look before it posts
     @AppStorage("autoMerge") var autoMerge = false
+    @AppStorage("loop") var loop = false   // Start was pressed, and Stop was not
     init() {
         // Trippy used to start on the free model. Whoever has used it that way stays there rather than starting to spend a plan.
         let d = UserDefaults.standard

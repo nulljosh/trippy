@@ -31,6 +31,9 @@ struct Home: View {
     @ObservedObject var board: Board
     let signOut: () -> Void
     @State private var query = ""
+    @State private var app: String? = UserDefaults.standard.string(forKey: "app")
+    @State private var signing = false
+    @AppStorage("loopAsked") private var running = false   // what this phone asked the Mac last
     @State private var asking = false
     @State private var picked: String? = UserDefaults.standard.string(forKey: "open")
     @AppStorage("fixer") private var fixer = ""
@@ -41,7 +44,7 @@ struct Home: View {
     var repo: String? { page.flatMap { $0.hasPrefix("repo:") ? String($0.dropFirst(5)) : nil } }
     var pile: String { repo == nil ? page ?? "Issues" : "Issues" }
     @State private var writing = false
-    static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("Progress", "chart.xyaxis.line")]
+    static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("App Store", "bag"), ("Progress", "chart.xyaxis.line"), ("Money", "dollarsign.circle")]
     static let tests = "Tests"
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open]), ("Did not work", [.failed]), ("Parked", [.person])]
@@ -56,20 +59,26 @@ struct Home: View {
         } content: {
             Group {
                 if page == "Progress" {
-                    ProgressPage(tallies: board.tallies, left: board.left) { page = $0 == .issues ? "Issues" : $0 == .pulls ? "Pull requests" : $0 == .tests ? "Tests" : "Progress" }
+                    ProgressPage(tallies: board.tallies, left: board.left) { page = $0 == .issues ? "Issues" : $0 == .pulls ? "Pull requests" : $0 == .tests ? "Tests" : "App Store" }
                         .background(Look.bg).navigationTitle("Progress")
                         .task { await board.tally(olderThan: 60) }
-                } else { list }
+                } else if page == "App Store" { PhoneStore(board: board, picked: $app, signing: $signing) }
+                else if page == "Money" { MoneyPage(sample: board.isSample).background(Look.bg).navigationTitle("Money").navigationBarTitleDisplayMode(.inline) }
+                else { list }
             }
             .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 440)
         } detail: {
-            if let i = board.issues.first(where: { $0.id == picked }) { PhoneDetail(board: board, issue: i) { await fix(i) }.id(i.id) }
+            if page == "App Store", picked == nil, let a = board.apps.first(where: { $0.id == app }) { PhoneApp(board: board, app: a, open: { picked = $0.id }) { await fix($0) }.id(a.id) }
+            else if let i = board.issues.first(where: { $0.id == picked }) { PhoneDetail(board: board, issue: i) { await fix(i) }.id(i.id) }
             else { Blank(board.issues.isEmpty ? "Trippy" : "Pick an issue").frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg) }
         }
         .navigationSplitViewStyle(.balanced)
         .onChange(of: board.issues) { l in if let picked, !l.contains(where: { $0.id == picked }) { self.picked = nil } }  // closed somewhere else
         .sheet(isPresented: $writing) { ScrollView { NewIssue(board: board, repo: repo) { i in writing = false; if let i { picked = i.id } } }.background(Look.bg) }
         .sheet(isPresented: $settings) { setup }
+        .sheet(isPresented: $signing, onDismiss: { Task { await board.loadApps() } }) { AppleSignIn { signing = false } }
+        .onChange(of: page) { _ in picked = nil; app = nil }
+        .onChange(of: app) { _ in picked = nil }
         .task { if UserDefaults.standard.bool(forKey: "film") { await film() } }
     }
 
@@ -151,6 +160,7 @@ struct Home: View {
         case "Issues": board.issues.filter { board.stage($0) != .merged }.count
         case "Pull requests": board.issues.filter { board.stage($0) == .pr }.count
         case "Tests": board.red.count
+        case "App Store": board.turned.count
         default: 0
         }
     }
@@ -171,21 +181,23 @@ struct Home: View {
         }
     }
 
-    /// What you press most, under the thumb.
+    /// What you press most, under the thumb: Start and Stop for the whole loop. Trippy on the Mac does the work, so this is a switch.
     var bar: some View {
-        VStack(spacing: 6) {
-        if board.mergeable > 0, let out = board.leftOutWords { Text(out).font(.footnote).foregroundColor(Look.sub) }
-        HStack(spacing: 8) {
-            Button { writing = true } label: { Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48).glass(Circle()) }
-                .buttonStyle(.plain).foregroundColor(Look.text).disabled(board.repos.isEmpty).accessibilityLabel("New issue")
-            if board.mergeable > 0 { Button("Merge \(board.mergeable)") { Task { await board.mergeAll() } }.buttonStyle(QuietButton(height: 48)) }
-            Button { asking = true } label: { Text("Sweep").frame(maxWidth: .infinity) }.buttonStyle(MainButton(height: 48)).disabled(board.waiting(in: repo).isEmpty)
-                .confirmationDialog(onGitHub ? "Send issues to the fixer in GitHub Actions?" : "Send issues to Trippy on your Mac?", isPresented: $asking, titleVisibility: .visible) {
-                    ForEach([3, 10], id: \.self) { n in Button("Newest \(min(n, board.waiting(in: repo).count))") { Task { for i in board.waiting(in: repo).prefix(n) { await fix(i) } } } }
-                } message: { Text("Each one comes back as a pull request, or as a note on the issue saying why not.") }
-        }
+        VStack(spacing: 8) {
+            if running { Text(onGitHub ? "Sent to GitHub Actions." : "Trippy on your Mac works through everything. It hears you within two minutes.").font(.footnote).foregroundColor(Look.sub).multilineTextAlignment(.center) }
+            HStack(spacing: 8) {
+                Button { writing = true } label: { Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48).glass(Circle()) }
+                    .buttonStyle(.plain).foregroundColor(Look.text).disabled(board.repos.isEmpty).accessibilityLabel("New issue")
+                if running { Button { Task { await loop(false) } } label: { Text("Stop").frame(maxWidth: .infinity) }.buttonStyle(QuietButton(height: 48)).disabled(asking) }
+                else { Button { Task { await loop(true) } } label: { Text("Start").frame(maxWidth: .infinity) }.buttonStyle(MainButton(height: 48)).disabled(asking) }
+            }
         }
         .padding(.horizontal, 16).padding(.vertical, 8).floatingBar()
+    }
+    func loop(_ on: Bool) async {
+        asking = true; defer { asking = false }
+        if onGitHub { if on { for i in board.waiting(in: nil).prefix(5) { await fix(i) } }; running = on; return }   // no switch there, so five at a time
+        if await board.askLoop(on) { running = on }
     }
 
     var setup: some View {

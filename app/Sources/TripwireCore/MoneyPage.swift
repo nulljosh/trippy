@@ -1,10 +1,9 @@
 import Charts
 import SwiftUI
-import TripwireCore
 
 /// The numbers. The last ones read are shown at once, and read again behind them when they are a few minutes old.
-@MainActor final class MoneyBook: ObservableObject {
-    static let shared = MoneyBook()
+@MainActor public final class MoneyBook: ObservableObject {
+    public static let shared = MoneyBook()
     @Published var sales: Sales?
     @Published var stripe: StripeMoney?
     @Published var rates: [String: Double] = [:]
@@ -18,13 +17,13 @@ import TripwireCore
     private var at = Date.distantPast, sample = false
 
     /// The kept numbers, put up before anything slow: no Keychain, no network. Called when Trippy opens, so the page never waits.
-    func show(_ c: MoneyCache? = MoneyCache.read()) {
+    public func show(_ c: MoneyCache? = MoneyCache.read()) {
         guard !sample, sales == nil, stripe == nil, let c else { return }
         sales = c.sales; stripe = c.stripe; rates = c.rates; asOf = c.at
         connected = c.stripe != nil
     }
 
-    func load(sample: Bool, force: Bool = false) async {
+    public func load(sample: Bool, force: Bool = false) async {
         self.sample = sample
         if sample { return fill() }
         show()
@@ -33,10 +32,14 @@ import TripwireCore
         defer { reading = false; at = Date() }
         connected = !(keys.read() ?? "").isEmpty
         if !connected { stripe = nil }
+        #if os(macOS)
         noVendor = SalesReports.vendor() == nil
+        #endif
         async let web: Void = readStripe()
         async let world: Void = readRates()
+#if os(macOS)
         if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v); keep(fresh: true) } catch { trouble = error.localizedDescription } }
+        #endif
         _ = await (web, world)
         keep(fresh: trouble == nil)
     }
@@ -68,8 +71,10 @@ import TripwireCore
     func price(_ a: AppMoney, _ usd: String) async {
         done = nil; trouble = nil
         if sample { done = "This is a sample, so nothing changed."; return }
+        #if os(macOS)
         do { try await SalesReports.setPrice(app: a.appID, usd: usd); done = "\(a.name) is now \(Self.usd(usd)). The store can take a few hours to show it." }
         catch { trouble = error.localizedDescription }
+        #endif
     }
 
     func price(_ p: StripePrice, cents: Int) async {
@@ -98,10 +103,11 @@ import TripwireCore
 }
 
 /// What the apps have made and how many people got them, with the prices one press away.
-struct MoneyPage: View {
+public struct MoneyPage: View {
     @ObservedObject var book = MoneyBook.shared
     let sample: Bool
     var under = false
+    public init(sample: Bool, under: Bool = false) { self.sample = sample; self.under = under }
     @State private var key = ""
     @State private var vendor = ""
     @State private var editing: String?
@@ -109,9 +115,15 @@ struct MoneyPage: View {
     @State private var asked: Change?
 
     struct Change: Identifiable { let id = UUID(); let title, note: String; let go: () async -> Void }
+    /// Apple hands its sales reports to the asc tool, which only runs on a Mac.
+    #if os(macOS)
+    static let elsewhere: String? = nil
+    #else
+    static let elsewhere: String? = "In Trippy on your Mac"
+    #endif
     static let prices = ["0", "0.99", "1.99", "2.99", "4.99", "9.99"]
 
-    var body: some View {
+    public var body: some View {
         // A narrow window, or a phone's picture of it: two tiles a row, and only what was made.
         GeometryReader { g in page(narrow: g.size.width < 620) }
         .foregroundColor(Look.text)
@@ -138,8 +150,8 @@ struct MoneyPage: View {
                 if let t = book.trouble { Text(t).foregroundColor(Look.wait).textSelection(.enabled) }
                 if let d = book.done { Text(d).foregroundColor(Look.live) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
-                    tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" })
-                    tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" })
+                    tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" } ?? Self.elsewhere)
+                    tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" } ?? Self.elsewhere)
                     tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? "Stripe is not connected")
                     tile("Every month", book.stripe.map { words($0.monthly) }, book.stripe.map { "\($0.subscribers) subscribers" })
                 }
@@ -153,7 +165,7 @@ struct MoneyPage: View {
                     }
                 }
                 if book.noVendor { vendorField }
-                if let s = book.sales { apps(s, narrow) } else if book.reading { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
+                if let s = book.sales { apps(s, narrow) } else if book.reading, Self.elsewhere == nil { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
                 web
             }.padding(24).padding(.top, under ? 20 : 0).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
         }
@@ -195,7 +207,7 @@ struct MoneyPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text("Web prices").font(.headline); Spacer(); if book.connected && !sample { Button("Disconnect Stripe") { Task { await book.connect("") } } } }
             if !book.connected {
-                Text("Paste a restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in this Mac's Keychain and only goes to Stripe.").font(.callout).foregroundColor(Look.sub)
+                Text("Paste a restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in the Keychain here and only goes to Stripe.").font(.callout).foregroundColor(Look.sub)
                 HStack { SecureField("rk_live_…", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = key; key = ""; Task { await book.connect(k) } }.buttonStyle(QuietButton(height: 28)).disabled(key.isEmpty) }
             }
             ForEach(book.stripe?.prices ?? []) { p in

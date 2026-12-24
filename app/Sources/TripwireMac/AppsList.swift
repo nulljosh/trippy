@@ -13,7 +13,6 @@ struct AppsList: View {
     @AppStorage("shutPiles") private var closed = Fold.usual
 
     var body: some View {
-        let fixable = board.turned.filter { a in board.home(a) != nil && board.rejections[a.id]?.answered != true && !board.waitsForBuild(a) && (board.issue(for: a).map { [.open, .person, .failed].contains(board.stage($0)) } ?? true) }
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
                 ForEach(board.shelves, id: \.name) { s in
@@ -37,7 +36,7 @@ struct AppsList: View {
         }
         .safeAreaInset(edge: .top, spacing: 0) {
             ListHead("App Store", board.turned.isEmpty ? "Nothing is rejected" : "\(board.turned.count) rejected") {
-                if fixable.count > 1 { Button("Fix \(fixable.count)") { Task { await fix(fixable, show: false) } }.buttonStyle(MainButton()).help("Turn every rejection into an issue and fix it") }
+                RunButton(board: board, prefs: prefs)
             }
         }
         .background(Look.bg)
