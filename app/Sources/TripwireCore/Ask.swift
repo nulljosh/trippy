@@ -96,10 +96,12 @@ extension Board {
 
     /// Gives every waiting issue its own question and answers. Only words are read, so one short call does thirty of them.
     func writeQuestions(_ engine: Engine) async {
+        let reader = engine.proof?.engine ?? engine
+        guard !reader.onGitHub else { return }   // that machine's logs are public, and some of these projects are not
         while !Task.isCancelled {
             let batch = Array(issues.filter { let r = record($0); return r.stage == .person && $0.trusted && r.options == nil && r.done == nil && r.asked == nil && !r.note.isEmpty && r.note != Self.oldParked }.prefix(30))
             guard !batch.isEmpty, !spent(engine) else { return }
-            guard let said = try? await (engine.proof?.engine ?? engine).ask(Brief.ask(batch.map { ($0, record($0).note) })) else { return }
+            guard let said = try? await reader.ask(Brief.ask(batch.map { ($0, record($0).note) })) else { return }
             let all = Brief.readAsk(said, count: batch.count)
             for (n, i) in batch.enumerated() where stage(i) == .person { set(i) { $0.asked = true; if let a = all[n] { $0.note = a.question; $0.options = a.options } } }
         }

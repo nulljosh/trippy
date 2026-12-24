@@ -37,6 +37,19 @@ import XCTest
         let empty = await b.answer(one, "  "); XCTAssertFalse(empty)
     }
 
+    func testAnAnswerKeepsItsPlaceWhenNothingCanStart() async {
+        let b = board(2), i = b.issues[1], e = Engine(kind: .ollama, model: "m", host: Ollama.github)
+        b.set(i) { $0.answered = true }; FakeGitHub.reply = { _, _ in .init(code: 401) }
+        let (ok, bad) = await b.attempt(i, engine: e, openPR: false)
+        XCTAssertFalse(ok); XCTAssertEqual(bad?.stops, true); XCTAssertEqual(b.stage(i), .open); XCTAssertEqual(b.waiting(in: nil).first, i)
+    }
+
+    func testAPublicMachineNeverReadsTheIssuesToAskAbout() async {
+        let b = board(), i = b.issues[0]; b.park(i, "needs a login", broke: false); FakeGitHub.asked = []
+        await b.writeQuestions(Engine(kind: .ollama, model: "m", host: Ollama.github))
+        XCTAssertTrue(FakeGitHub.asked.isEmpty); XCTAssertNil(b.record(i).asked); XCTAssertEqual(b.ask(i)?.options.count, 3)
+    }
+
     func testClosingFromTheCardClosesTheIssue() async {
         let b = board(), i = b.issues[0]; b.set(i) { $0.stage = .person; $0.note = "It looks done already."; $0.done = "x" }
         let ok = await b.answer(i, Ask.close); XCTAssertTrue(ok); XCTAssertEqual(b.stage(i), .merged)

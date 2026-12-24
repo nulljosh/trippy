@@ -489,7 +489,11 @@ import SwiftUI
         guard sweeping == nil, sweep == nil else { return }
         greenSweep = false
         paused = false; sweeping = plan.repo ?? "every repo"   // said here and not in the task, or a second call in the same moment starts a second sweep
-        sweep = Task { await Shell.$yielding.withValue(plan.only == nil) { await run(plan, engine: engine) } }   // a sweep waits its turn, a click does not
+        sweep = Task {
+            await Shell.$yielding.withValue(plan.only == nil) { await run(plan, engine: engine) }   // a sweep waits its turn, a click does not
+            // An answer given meanwhile about an issue this sweep was not for.
+            if trouble == nil, !Task.isCancelled, !paused, !quitting { workOnAnswers(engine, openPR: plan.openPRs) }
+        }
     }
 
     /// Whether running in the background should take up what is waiting. After a sweep it rests a little, and longer after trouble,
@@ -524,9 +528,11 @@ import SwiftUI
         guard singles[i.id] == nil, !busy.contains(i.id), stage(i) != .working else { return }
         singles[i.id] = Task {
             let why = await engine.missing()
-            if let why { trouble = why } else { _ = await attempt(i, engine: engine, openPR: openPR) }
+            var bad: Trouble?
+            if let why { trouble = why } else { bad = await attempt(i, engine: engine, openPR: openPR).1 }
             singles[i.id] = nil
-            if why == nil { workOnAnswers(engine, openPR: openPR) }
+            // An answered one that could not start keeps its place, so going on here would only try it again at once.
+            if why == nil, bad?.stops != true, !Task.isCancelled { workOnAnswers(engine, openPR: openPR) }
         }
     }
 
@@ -645,8 +651,9 @@ import SwiftUI
     func attempt(_ i: Issue, engine: Engine, openPR: Bool, keep: Bool = false) async -> (Bool, Trouble?) {
         guard live[i.id] == nil, claimed.insert(i.id).inserted else { return (false, nil) }   // two at once would share one folder
         defer { claimed.remove(i.id) }
-        set(i) { $0.answered = nil; $0.options = nil; $0.asked = nil }
         guard let github, let me else { return (false, Trouble("Not signed in to GitHub.", stops: true)) }
+        let first = record(i).answered
+        set(i) { $0.answered = nil; $0.options = nil; $0.asked = nil }
         // Someone is on it already: a fix that waits for its tests, or several fixes sent together. A second one would only be in the way.
         if record(i).redone == nil, let pr = try? await github.fixing(i) {
             set(i) { $0.stage = .pr; $0.pr = pr; $0.patch = nil; $0.ours = nil; $0.partial = nil; $0.note = "" }; pulls[i.id] = try? await github.status(pr)
@@ -686,9 +693,9 @@ import SwiftUI
                 return (true, nil)
             }
         } catch {
-            if Task.isCancelled || error is CancellationError { set(i) { $0.stage = .open }; return (false, nil) }
+            if Task.isCancelled || error is CancellationError { set(i) { $0.stage = .open; $0.answered = first }; return (false, nil) }
             let t = error as? Trouble ?? Trouble(error.localizedDescription)
-            if t.stops { set(i) { $0.stage = .open; $0.note = t.text } } else { park(i, t.text, broke: true) }
+            if t.stops { set(i) { $0.stage = .open; $0.note = t.text; $0.answered = first } } else { park(i, t.text, broke: true) }
             return (false, t)
         }
     }
