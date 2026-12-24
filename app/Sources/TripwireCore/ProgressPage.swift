@@ -113,7 +113,7 @@ public struct ProgressPage: View, Equatable {
     func day(_ l: Left) -> String? {
         guard l.count > l.yours, let d = l.slow ?? l.days, l.days != nil, d < 300 else { return nil }
         let t = now.addingTimeInterval(d * 86_400)
-        return "by " + (Calendar.current.isDate(t, inSameDayAs: now) ? "today" : t.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
+        return Calendar.current.isDate(t, inSameDayAs: now) ? "today" : "by " + t.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }
 
     /// Both charts have the same clock and the same margin, so an hour is in the same place in each.

@@ -60,9 +60,9 @@ struct Home: View {
             Group {
                 if page == "Progress" {
                     ProgressPage(tallies: board.tallies, left: board.left) { page = $0 == .issues ? "Issues" : $0 == .pulls ? "Pull requests" : $0 == .tests ? "Tests" : "App Store" }
-                        .background(Look.bg).navigationTitle("Progress")
+                        .background(Look.bg).navigationTitle("Progress").navigationBarTitleDisplayMode(.inline)
                         .task { await board.tally(olderThan: 60) }
-                } else if page == "App Store" { PhoneStore(board: board, picked: $app, signing: $signing) }
+                } else if page == "App Store" { PhoneStore(board: board, picked: $app, signing: $signing).bottomBar { if !board.apps.isEmpty { bar } } }
                 else if page == "Money" { MoneyPage(sample: board.isSample).background(Look.bg).navigationTitle("Money").navigationBarTitleDisplayMode(.inline) }
                 else { list }
             }
@@ -110,10 +110,10 @@ struct Home: View {
             else if board.issues.isEmpty { if board.loading || board.session == .checking { ProgressView("Reading your issues") } else { Blank("No open issues", "Pull down to look again.") } }
             else if shown.isEmpty { Text(query.isEmpty ? "Nothing here" : "No issue matches").foregroundColor(Look.sub) }
         }
-        .bottomBar { if query.isEmpty, !board.issues.isEmpty, pile != Self.tests { bar } }
+        .bottomBar { if query.isEmpty, !board.issues.isEmpty { bar } }
         .searchable(text: $query, prompt: pile == Self.tests ? "Search tests" : "Search issues")
         .refreshable { if pile == Self.tests { await board.loadBuilds() } else { await board.refresh(all: true) } }
-        .navigationTitle(repo.map { String($0.split(separator: "/").last ?? "") } ?? pile)
+        .navigationTitle(repo.map { String($0.split(separator: "/").last ?? "") } ?? pile).navigationBarTitleDisplayMode(.inline)
     }
 
     @ViewBuilder func sections(_ shown: [Issue]) -> some View {

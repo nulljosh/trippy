@@ -67,7 +67,7 @@ jobs:
                 for try in $(seq 15); do   # an empty page is under 110 KB, and two pictures of the same size mean the opening animation is over
                   sleep 5; xcrun simctl io "$id" screenshot "shots/$1-$s-$look.png"
                   now=$(stat -f%z "shots/$1-$s-$look.png"); off=$(( now > was ? now - was : was - now )); was=$now
-                  [ "$now" -gt 150000 ] && [ $(( off * 50 )) -lt "$now" ] && continue 2
+                  [ "$now" -gt 125000 ] && [ $(( off * 50 )) -lt "$now" ] && continue 2
                 done
                 echo "::error::$1 $s $look never settled"; blank=1
               done

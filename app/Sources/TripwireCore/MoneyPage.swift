@@ -128,6 +128,7 @@ public struct MoneyPage: View {
         GeometryReader { g in page(narrow: g.size.width < 620) }
         .foregroundColor(Look.text)
         .task { await book.load(sample: sample) }
+        .refreshable { await book.load(sample: sample, force: true) }
         .alert(asked?.title ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { c in
             Button("Change the Price") { Task { await c.go() } }
             Button("Cancel", role: .cancel) {}
@@ -139,13 +140,17 @@ public struct MoneyPage: View {
             VStack(alignment: .leading, spacing: 24) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Money").font(.title.weight(.bold))
+                        #if os(macOS)
+                        Text("Money").font(.title.weight(.bold))   // the iPhone has it in the bar
+                        #endif
                         Text(book.rates.isEmpty ? "What your apps have made, as of yesterday." : "What your apps have made, roughly, in \(Locale.current.localizedString(forCurrencyCode: Cash.home) ?? Cash.home).").font(.callout).foregroundColor(Look.sub)
                         if let t = book.asOf { Text("Read \(t.formatted(date: Calendar.current.isDateInToday(t) ? .omitted : .abbreviated, time: .shortened))").font(.caption).foregroundColor(Look.sub) }
                     }
                     Spacer(minLength: 16)
                     if book.reading { ProgressView().controlSize(.small).accessibilityLabel("Reading the reports") }
+                    #if os(macOS)
                     Button("Refresh") { Task { await book.load(sample: sample, force: true) } }.buttonStyle(QuietButton(height: 28)).disabled(book.reading)
+                    #endif
                 }
                 if let t = book.trouble { Text(t).foregroundColor(Look.wait).textSelection(.enabled) }
                 if let d = book.done { Text(d).foregroundColor(Look.live) }
@@ -183,7 +188,11 @@ public struct MoneyPage: View {
 
     func apps(_ s: Sales, _ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("Apps").font(.headline); Spacer(); Group { if !narrow { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing) }; Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub); Color.clear.frame(width: 90, height: 1) }
+            HStack { Text("Apps").font(.headline); Spacer(); Group { if !narrow { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing) }; Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub)
+                #if os(macOS)
+                Color.clear.frame(width: 90, height: 1)
+                #endif
+            }
                 .padding(.bottom, 8)
             ForEach(s.apps) { a in
                 Divider()
@@ -191,6 +200,7 @@ public struct MoneyPage: View {
                     Text(a.name).lineLimit(1)
                     Spacer()
                     Group { if !narrow { Text(a.lately.formatted()).frame(width: 70, alignment: .trailing); Text(a.downloads.formatted()).frame(width: 80, alignment: .trailing) }; Text(words(a.income)).frame(width: 110, alignment: .trailing) }.monospacedDigit()
+                    #if os(macOS)   // the price is set through asc, which only runs on a Mac
                     Menu("Price") {
                         ForEach(Self.prices, id: \.self) { p in
                             Button(p == "0" ? "Free" : "US$\(p)") {
@@ -198,6 +208,7 @@ public struct MoneyPage: View {
                             }
                         }
                     }.frame(width: 90).disabled(a.appID.isEmpty)
+                    #endif
                 }.frame(minHeight: 32)
             }
         }

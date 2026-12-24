@@ -38,7 +38,7 @@ struct PhoneStore: View {
                 } else { Text("No apps on this account").foregroundColor(Look.sub) }
             }
         }
-        .navigationTitle("App Store")
+        .navigationTitle("App Store").navigationBarTitleDisplayMode(.inline)
         .refreshable { await board.loadApps() }
         .task { await board.loadApps(olderThan: 300) }
     }
