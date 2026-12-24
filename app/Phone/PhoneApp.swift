@@ -247,7 +247,7 @@ struct PhoneDetail: View {
                 if let ask = board.ask(issue) {
                     QuestionCard(ask) { text in
                         guard await board.answer(issue, text) else { return false }
-                        if text != Ask.close { await fix() }
+                        if board.stage(issue) == .open { await fix() }
                         return true
                     }
                 } else if !r.note.isEmpty { Text(r.note) }

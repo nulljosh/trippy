@@ -42,7 +42,7 @@ public enum Brief {
     RESULT: part - <what is left>
     RESULT: done - <the file and lines that show all of it was settled already; change nothing>
     RESULT: stuck - <nothing in this repo can move it along: one question to the owner, or what they must do first, under 20 words; change nothing>
-    After stuck only, two or three lines: OPTION: <an answer to press, under 9 words; "Done, try again" if they must do something>
+    After stuck only, two or three lines: OPTION: <an answer to press, under 9 words; "Done, try again" if they must do something, "\(Ask.leave)" to drop it>
     """
 
     public static func fix(_ issue: Issue, comments: [String], log: String?, facts: String? = nil, room: Int = .max) -> String {

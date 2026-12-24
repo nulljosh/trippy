@@ -1,8 +1,17 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-23 23:50. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start.
+Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start.
 
-## START HERE (2026-12-23 23:50, stopped for the night by Joshua)
+## START HERE (2026-12-24 13:45, stopped by Joshua's /save)
+260 issues open and about 23 pull requests, from 265 and 63 in the morning. Start with `/trippy`.
+
+1. **2.10.0 is out** (Mac, GitHub, site) and runs on the iMac. It was cut from the branch `stripe-sign-in`; merge #14 when its two Mac checks are green.
+2. **Stripe sign-in** has not been tried with a real account. Joshua: Money, Sign In to Stripe.
+3. **2.10.1**: an answer such as "Leave it as is" must close the issue (today only `Ask.close` does), so give the question writer one fixed answer for that. The iPhone does not see the Mac's questions yet, because they live in the Mac's `state.json`.
+4. **Waiting for a GitHub Mac**: echo#73, eponym#42, keyrate#52, mailbag#33, #37, #38, stormy#16. Talli's click test has a fix on the branch `mac-shots/first-start`.
+5. **Deploys that fail with Cloudflare error 10000**: davey, eponym, kernel, temida need a key with Pages: Edit.
+
+## Before that (2026-12-23 23:50)
 262 issues and 60 pull requests open, from 290 and 88 at 20:40. Start with `/trippy`.
 
 1. **iPhone app 2.8.0 (6850742030) is Waiting for Review** since 2026-12-23 20:35, with the simulator film, which says it is one. To send again after a rejection: attach the file, `asc review items update --id ITEM --resolved true`, then `asc review submissions-submit`. Without the middle step Apple only says "try again later".

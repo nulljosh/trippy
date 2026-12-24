@@ -54,6 +54,9 @@ import XCTest
         let b = board(), i = b.issues[0]; b.set(i) { $0.stage = .person; $0.note = "It looks done already."; $0.done = "x" }
         let ok = await b.answer(i, Ask.close); XCTAssertTrue(ok); XCTAssertEqual(b.stage(i), .merged)
         XCTAssertTrue(FakeGitHub.asked.contains { $0.body["state"] as? String == "closed" })
+        let c = board(), j = c.issues[0]; c.park(j, "Should it look like that site?\n- Yes\n- \(Ask.leave)", broke: false); FakeGitHub.asked = []
+        let left = await c.answer(j, Ask.leave.lowercased()); XCTAssertTrue(left); XCTAssertEqual(c.stage(j), .merged)
+        XCTAssertTrue(FakeGitHub.asked.contains { $0.body["state"] as? String == "closed" })
     }
 
     func testReadsQuestionsWrittenTogether() {
