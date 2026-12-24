@@ -2,13 +2,15 @@ name: Record
 # A film of the iPhone app being used, for App Review. It is a simulator, so say that when it is sent.
 on:
   workflow_dispatch:
+    inputs:
+      mac: { description: 'Which Mac to use. When one kind is short, try another', default: macos-15-intel }
   push:
     branches: [record]
 permissions:
   contents: read
 jobs:
   record:
-    runs-on: macos-15-intel
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 60
     defaults: { run: { working-directory: app } }
     steps:

@@ -4,12 +4,14 @@ name: TestFlight build
 # Secrets: IOS_CERT_P12 (base64) and IOS_CERT_PASSWORD, the Apple Distribution identity; IOS_PROFILE (base64), "Trippy App Store".
 on:
   workflow_dispatch:
+    inputs:
+      mac: { description: 'Which Mac to use. When one kind is short, try another', default: macos-15-intel }
 permissions:
   contents: read
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
-    runs-on: macos-15-intel   # its line was the only one moving on 2026-12-22
+    runs-on: ${{ inputs.mac || 'macos-15-intel' }}
     timeout-minutes: 30
     defaults: { run: { working-directory: app } }
     env: { TEAM: QMM486NPYC, BUNDLE: com.nulljosh.tripwire }
