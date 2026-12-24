@@ -86,6 +86,13 @@ public struct Left: Equatable, Sendable, Identifiable {
         if yours > 0 { s.insert("\(yours) \(yours == 1 ? "waits" : "wait") for you", at: 0) }
         return (s + [more].filter { !$0.isEmpty }).joined(separator: ". ")
     }
+    /// The one part of the note that fits on a tile: what waits for you, then what is particular to it, then how long it takes.
+    public var brief: String {
+        guard count > 0 else { return "Done" }
+        if yours > 0 { return "\(yours) \(yours == 1 ? "waits" : "wait") for you" }
+        if !more.isEmpty { return more.components(separatedBy: ", ")[0] }
+        return days.map { Tally.words($0, slow ?? $0).capitalizedFirst } ?? (counted ? "Not getting shorter" : "Still counting")
+    }
 }
 extension String { var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() } }
 

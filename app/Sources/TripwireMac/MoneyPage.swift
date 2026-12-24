@@ -13,31 +13,49 @@ import TripwireCore
     @Published var noVendor = false
     @Published var trouble: String?
     @Published var done: String?
+    @Published var asOf: Date?
     private let keys = KeychainStore("stripe")
     private var at = Date.distantPast, sample = false
+
+    /// The kept numbers, put up before anything slow: no Keychain, no network. Called when Trippy opens, so the page never waits.
+    func show(_ c: MoneyCache? = MoneyCache.read()) {
+        guard !sample, sales == nil, stripe == nil, let c else { return }
+        sales = c.sales; stripe = c.stripe; rates = c.rates; asOf = c.at
+        connected = c.stripe != nil
+    }
 
     func load(sample: Bool, force: Bool = false) async {
         self.sample = sample
         if sample { return fill() }
-        connected = !(keys.read() ?? "").isEmpty
-        if sales == nil, stripe == nil, let c = MoneyCache.read() { sales = c.sales; stripe = c.stripe; rates = c.rates }
-        if !connected { stripe = nil }
+        show()
         guard !reading, force || Date().timeIntervalSince(at) > 300 else { return }
         reading = true; trouble = nil
         defer { reading = false; at = Date() }
+        connected = !(keys.read() ?? "").isEmpty
+        if !connected { stripe = nil }
         noVendor = SalesReports.vendor() == nil
-        async let fresh = Cash.rates()
         async let web: Void = readStripe()
-        if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v) } catch { trouble = error.localizedDescription } }
-        await web
-        let r = await fresh
-        if !r.isEmpty { rates = r }
-        if !self.sample { MoneyCache(sales: sales, stripe: stripe, rates: rates).write() }
+        async let world: Void = readRates()
+        if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v); keep(fresh: true) } catch { trouble = error.localizedDescription } }
+        _ = await (web, world)
+        keep(fresh: trouble == nil)
+    }
+
+    /// Each part is kept as soon as it is read, so quitting halfway loses nothing. The time only moves when Apple or Stripe answered.
+    private func keep(fresh: Bool) {
+        guard !sample, sales != nil || stripe != nil else { return }
+        if fresh { asOf = Date() }
+        MoneyCache(sales: sales, stripe: stripe, rates: rates, at: asOf).write()
+    }
+
+    private func readRates() async {
+        let r = await Cash.rates()
+        if !r.isEmpty { rates = r; keep(fresh: false) }
     }
 
     private func readStripe() async {
         guard connected, let k = keys.read() else { return }
-        do { stripe = try await Stripe(k).money() } catch { trouble = error.localizedDescription }
+        do { stripe = try await Stripe(k).money(); keep(fresh: false) } catch { trouble = error.localizedDescription }
     }
 
     func connect(_ key: String) async {
@@ -110,7 +128,8 @@ struct MoneyPage: View {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Money").font(.title.weight(.bold))
-                        Text(book.rates.isEmpty ? "What your apps have made, as of yesterday." : "What your apps have made, roughly, in Canadian dollars.").font(.callout).foregroundColor(Look.sub)
+                        Text(book.rates.isEmpty ? "What your apps have made, as of yesterday." : "What your apps have made, roughly, in \(Locale.current.localizedString(forCurrencyCode: Cash.home) ?? Cash.home).").font(.callout).foregroundColor(Look.sub)
+                        if let t = book.asOf { Text("Read \(t.formatted(date: Calendar.current.isDateInToday(t) ? .omitted : .abbreviated, time: .shortened))").font(.caption).foregroundColor(Look.sub) }
                     }
                     Spacer(minLength: 16)
                     if book.reading { ProgressView().controlSize(.small).accessibilityLabel("Reading the reports") }
@@ -140,7 +159,7 @@ struct MoneyPage: View {
         }
     }
 
-    func words(_ m: [String: Double]) -> String { m.isEmpty ? Cash.words(["CAD": 0]) : Cash.words(m, rates: book.rates) }
+    func words(_ m: [String: Double]) -> String { Cash.words(m, rates: book.rates) }
 
     func tile(_ name: String, _ value: String?, _ note: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {

@@ -28,8 +28,13 @@ final class MoneyTests: XCTestCase {
     }
 
     func testMoneyInOneCurrency() {
-        XCTAssertEqual(Cash.total(["CAD": 2, "USD": 3], rates: ["USD": 0.75])!, 6, accuracy: 0.001)
-        XCTAssertNil(Cash.total(["EUR": 1], rates: [:]))
+        XCTAssertEqual(Cash.total(["CAD": 2, "USD": 3], rates: ["USD": 0.75], in: "CAD")!, 6, accuracy: 0.001)
+        XCTAssertEqual(Cash.total(["CAD": 2, "USD": 3], rates: ["USD": 0.75], in: "USD")!, 4.5, accuracy: 0.001)
+        XCTAssertEqual(Cash.total(["CAD": 2, "USD": 3], rates: ["USD": 0.75, "EUR": 0.6], in: "EUR")!, 3.6, accuracy: 0.001)
+        XCTAssertEqual(Cash.total(["EUR": 5], rates: [:], in: "EUR"), 5, "no rates needed for your own money")
+        XCTAssertNil(Cash.total(["CAD": 1], rates: ["USD": 0.75], in: "JPY"), "never a number in the wrong currency")
+        XCTAssertEqual(Cash.total([:], rates: [:], in: "JPY"), 0)
+        XCTAssertNil(Cash.total(["EUR": 1], rates: [:], in: "CAD"))
     }
 
     func testStripe() {
@@ -51,6 +56,10 @@ final class MoneyTests: XCTestCase {
                               stripe: StripeMoney(monthly: ["CAD": 5], subscribers: 2), rates: ["USD": 0.7])
         kept.write(file)
         XCTAssertEqual(MoneyCache.read(file), kept)
+        XCTAssertNil(kept.at)   // a copy from before the time was kept still opens
+        let timed = MoneyCache(sales: kept.sales, stripe: nil, rates: [:], at: Date(timeIntervalSince1970: 1_800_000_000))
+        timed.write(file)
+        XCTAssertEqual(MoneyCache.read(file)?.at, timed.at)
     }
 
     #if os(macOS)

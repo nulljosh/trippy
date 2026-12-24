@@ -88,7 +88,8 @@ public struct Sales: Equatable, Codable, Sendable {
 /// The last numbers read, kept on disk so the page has them at once while it reads new ones.
 public struct MoneyCache: Equatable, Codable, Sendable {
     public var sales: Sales?, stripe: StripeMoney?, rates: [String: Double]
-    public init(sales: Sales?, stripe: StripeMoney?, rates: [String: Double]) { self.sales = sales; self.stripe = stripe; self.rates = rates }
+    public var at: Date?   // when they were read; a copy from before 2.7.3 has none
+    public init(sales: Sales?, stripe: StripeMoney?, rates: [String: Double], at: Date? = nil) { self.sales = sales; self.stripe = stripe; self.rates = rates; self.at = at }
     public static var file: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tripwire/money.json") }
     public static func read(_ from: URL = file) -> MoneyCache? { (try? Data(contentsOf: from)).flatMap { try? JSONDecoder().decode(MoneyCache.self, from: $0) } }
     public func write(_ to: URL = file) {
@@ -97,15 +98,22 @@ public struct MoneyCache: Equatable, Codable, Sendable {
     }
 }
 
-/// Money in words. With rates it is one number in Canadian dollars, without them each currency by itself.
+/// Money in words. With rates it is one number in the currency of where this Mac is, without them each currency by itself.
 public enum Cash {
-    public static func total(_ m: [String: Double], rates: [String: Double]) -> Double? {
+    /// The currency of the region in System Settings.
+    public static var home: String { Locale.current.currency?.identifier ?? "USD" }
+    /// The rates say what one Canadian dollar buys, so money goes through that on its way. All in the home currency needs no rates.
+    public static func total(_ m: [String: Double], rates: [String: Double], in home: String = home) -> Double? {
         var sum = 0.0
-        for (c, v) in m where v != 0 { guard let r = c == "CAD" ? 1 : rates[c], r > 0 else { return nil }; sum += v / r }
+        for (c, v) in m where v != 0 {
+            if c == home { sum += v; continue }
+            guard let from = c == "CAD" ? 1 : rates[c], let to = home == "CAD" ? 1 : rates[home], from > 0, to > 0 else { return nil }
+            sum += v / from * to
+        }
         return sum
     }
-    public static func words(_ m: [String: Double], rates: [String: Double] = [:]) -> String {
-        if let t = total(m, rates: rates) { return t.formatted(.currency(code: "CAD")) }
+    public static func words(_ m: [String: Double], rates: [String: Double] = [:], in home: String = home) -> String {
+        if let t = total(m, rates: rates, in: home) { return t.formatted(.currency(code: home)) }
         return m.filter { abs($0.value) >= 0.005 }.sorted { $0.value > $1.value }.map { $0.value.formatted(.currency(code: $0.key)) }.joined(separator: " + ")
     }
     /// How much of each currency one Canadian dollar buys. The address carries nothing about you.

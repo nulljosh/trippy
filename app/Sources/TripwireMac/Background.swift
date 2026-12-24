@@ -22,6 +22,8 @@ import TripwireCore
         if Self.checking { listen(); if Self.idling { board.session = .signedIn }; Task { if Self.idling { await Check.idle() } else { await Check.run() } }; return }
         board.mac.localModel = { [prefs] in prefs.engine.kind == .ollama && !prefs.engine.onGitHub }
         board.mac.start(prefs.share)
+        MoneyBook.shared.show()   // the Money page has its last numbers before anyone opens it
+        Task { await MoneyBook.shared.load(sample: false) }
         board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; board.engineNow = { [prefs] in prefs.engine }
         Task { await board.refresh(); sweepIfAsked(); await takeAsked(); await board.keepFresh { [weak self] in Task { await self?.takeAsked() } } }
         Task {   // open pull requests change on GitHub while the app just sits there

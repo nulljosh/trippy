@@ -21,8 +21,8 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(Tally.words(4.0 / 24, 9.0 / 24), "about 4 to 9 hours")
         XCTAssertEqual(Tally.words(1.0 / 24, 5.0 / 24), "about 1 to 5 hours")
         XCTAssertNil(Tally.range(.issues, left: 60, [t(24, 30), t(0, 60)], now: now))
-        let burn = ProgressPage.burn([Tally(at: now.addingTimeInterval(-3600), issues: 10, pulls: 2, closed: 5, merged: 1), Tally(at: now, issues: 9, pulls: 3, closed: 8, merged: 2)])
-        XCTAssertEqual(burn.last?.done, 4); XCTAssertEqual(burn.last?.left, 12); XCTAssertEqual(burn.first?.done, 0)
+        let hour = [Tally(at: now.addingTimeInterval(-3600), issues: 10, pulls: 2, closed: 5, merged: 1), Tally(at: now, issues: 9, pulls: 3, closed: 8, merged: 2)]
+        XCTAssertEqual(ProgressPage.sentence(hour, .day), "4 finished and 4 new in the last 24 hours.")
         let week = Tally.range(.issues, left: 10, [t(100, 900), t(24, 30), t(0, 20)], now: now)!
         XCTAssertEqual(week.0, 10 / 211.2, accuracy: 0.001, "the eight days were quick")
         XCTAssertEqual(week.1, 1, accuracy: 0.001, "the last day was slow")
@@ -38,6 +38,8 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(Board.outlook([l(.issues, 0, 0)]).0, "Everything is done")
         XCTAssertEqual(l(.issues, 9, yours: 4, 2).note, "4 wait for you. About 2 days for the rest")
         XCTAssertEqual(l(.issues, 0, 0).note, "Done")
+        XCTAssertEqual(l(.issues, 9, yours: 4, 2).brief, "4 wait for you"); XCTAssertEqual(l(.tests, 9, 2).brief, "About 2 days"); XCTAssertEqual(l(.tests, 9, nil).brief, "Not getting shorter")
+        XCTAssertEqual(Left(pile: .apps, count: 3, yours: 0, days: 5, more: "1 turned down, 1 not sent").brief, "1 turned down")
     }
 
     func testWhatWasFinishedInEachHour() {

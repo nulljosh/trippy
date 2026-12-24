@@ -115,9 +115,9 @@ import XCTest
         b.pulls[i.id] = try await status(b); await b.settle([i], pr, engine: engine)
         XCTAssertEqual(asked("/merge"), 0); XCTAssertEqual(asked("/update-branch"), 1); XCTAssertEqual(FakeGitHub.asked.last?.body["expected_head_sha"] as? String, "s1"); XCTAssertEqual(b.heard, [], "it is read when it is up to date"); XCTAssertEqual(b.pulls[i.id]?.checks, .running)
         b.set(i) { $0.caught = Board.catches }; await b.settle([i], pr, engine: engine); XCTAssertTrue(b.record(i).stays, "not for ever"); XCTAssertEqual(asked("/update-branch"), 1)
-        let c = board("MERGE", 2), other = c.issues[1]; c.pulls[other.id] = PullStatus(checks: .running); c.set(other) { $0.pr = URL(string: "https://github.com/a/b/pull/8"); $0.shared = nil }
-        c.pulls[i.id] = try await status(c); await c.settle([c.issues[0]], pr, engine: engine); XCTAssertEqual(asked("/update-branch"), 1, "one at a time in a project")
-        let n = FakeGitHub.asked.count; await c.settle([c.issues[0]], pr, engine: engine); XCTAssertEqual(FakeGitHub.asked.count, n)
+        let c = board("MERGE", 2), first = c.issues[0], other = c.issues[1]; c.pulls[other.id] = PullStatus(checks: .running); c.set(other) { $0.pr = URL(string: "https://github.com/a/b/pull/8"); $0.shared = nil }
+        c.pulls[i.id] = try await status(c); await c.settle([first], pr, engine: engine); XCTAssertEqual(asked("/update-branch"), 1, "one at a time in a project")
+        let n = FakeGitHub.asked.count; await c.settle([first], pr, engine: engine); XCTAssertEqual(FakeGitHub.asked.count, n)
         w.update = 422; serve(w); let d = board(); await d.settle([i], pr, engine: engine); XCTAssertTrue(d.record(i).note.contains("behind the main branch"), d.record(i).note)
     }
 
