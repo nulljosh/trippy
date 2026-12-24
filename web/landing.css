@@ -64,10 +64,10 @@ h3 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -.02e
 .band-copy h2 { font-size: clamp(48px, 8vw, 128px); line-height: .95; }
 .band-copy p:last-child { margin: var(--sp-6) auto 0; max-width: 480px; color: var(--band-sub); }
 .frows { border-top: 1px solid var(--band-line); }
-.cells { display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid var(--band-line); }
+.cells { display: grid; grid-template-columns: repeat(4, 1fr); border-top: 1px solid var(--band-line); }
 .cell { padding: var(--sp-6) var(--sp-6) var(--sp-7); border-right: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); }
-.cell:nth-child(3n) { border-right: 0; }
-.cell:nth-last-child(-n+3) { border-bottom: 0; }
+.cell:nth-child(4n) { border-right: 0; }
+.cell:nth-last-child(-n+4) { border-bottom: 0; }
 .cell .label { margin-bottom: var(--sp-5); }
 .cell p:last-child { margin-top: var(--sp-3); color: var(--band-sub); font-size: 15px; line-height: 22px; }
 
@@ -77,7 +77,7 @@ h3 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -.02e
 @media (max-width: 900px) {
   .band-copy { margin-top: -14vw; }
   .cells { grid-template-columns: 1fr 1fr; }
-  .cell, .cell:nth-child(3n), .cell:nth-last-child(-n+3) { border-right: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); }
+  .cell, .cell:nth-child(4n), .cell:nth-last-child(-n+4) { border-right: 1px solid var(--band-line); border-bottom: 1px solid var(--band-line); }
   .cell:nth-child(2n) { border-right: 0; }
   .cell:nth-last-child(-n+2) { border-bottom: 0; }
 }
@@ -86,7 +86,7 @@ h3 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -.02e
   .wrap { padding: 0 var(--sp-4); }
   .hero { padding-top: var(--sp-8); }
   .cells { grid-template-columns: 1fr; }
-  .cell, .cell:nth-child(2n), .cell:nth-child(3n), .cell:nth-last-child(-n+2) { border-right: 0; border-bottom: 1px solid var(--band-line); padding: var(--sp-5); }
+  .cell, .cell:nth-child(2n), .cell:nth-child(4n), .cell:nth-last-child(-n+4) { border-right: 0; border-bottom: 1px solid var(--band-line); padding: var(--sp-5); }
   .cell:last-child { border-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
