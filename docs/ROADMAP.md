@@ -77,7 +77,7 @@ What Trippy's own records said on 2026-12-22: 343 open issues. 139 were parked f
 - [ ] Split Apple's message into single requests (`Rejection.asks`). For each one: a draft with the file it came from, a change to the code, or "only you": a recording from a real phone, a demo account, a contract `[opus]`
 - [ ] When Apple only asks for information, no issue is filed for the code. It goes to Needs you as a checklist (`Board.report`, `ResolveView`) `[sonnet]`
 - [ ] Send stays off until every "only you" item is there. Words like "attached", "tested on" and "recorded" are checked against what is really attached or ticked `[opus]`
-- [ ] A row for 2.1 "information needed" in `Fixes.swift` `[haiku]`
+- [x] A row for 2.1 "information needed" in `Fixes.swift` `[haiku]`
 - [ ] The same list before sending: demo account, notes, contact, a recording when hardware is involved. It sits next to `asc validate` in `Checklist.swift` `[sonnet]`
 - [ ] Tell me when an app changes state. `Board.news` sees it already and only has to tell the Mac app, which has `Notes` for this. Then take out `Watch.poll`, which never starts `[sonnet]`
 - [ ] Refresh is quick: the on-sale question goes out for six apps at a time, after the list is on screen (`StoreBoard.loadApps` asks one by one) `[sonnet]`

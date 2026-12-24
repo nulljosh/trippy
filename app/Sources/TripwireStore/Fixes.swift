@@ -8,6 +8,12 @@ let fixTable = #"""
       ],
       "fix": "Store keychain items in the data protection keychain: add kSecUseDataProtectionKeychain: true to every SecItem query. On the Mac the default login keychain asks for a password, and App Review stops there. (Machaon 2.3.5, 2026-10-25)",
       "reply": "The Mac app now stores its keychain items in the data protection keychain, so it no longer asks for a password at launch. This is in build [build number]."
+    },
+    {
+      "words": [
+        "information needed"
+      ],
+      "fix": "Apple asked for information, not a code change. The answers are written in app/store/review-notes.txt. Item 1 is a screen recording from a real iPhone on the latest iOS that starts with launching the app. Only the owner can make it, so say it is attached only once it is. Items 2 to 7 are already written there. (Trippy iPhone 2.2.3, 2026-12-22)"
     }
   ],
   "5.1.1(ix)": [
