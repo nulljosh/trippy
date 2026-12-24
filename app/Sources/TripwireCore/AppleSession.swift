@@ -78,10 +78,11 @@ import WebKit
         let l = all.map { c in ["n": c.name, "v": c.value, "d": c.domain, "p": c.path, "s": c.isSecure ? "1" : "", "e": c.expiresDate.map { String($0.timeIntervalSince1970) } ?? ""] }
         return (try? JSONEncoder().encode(l)).map { String(decoding: $0, as: UTF8.self) } ?? ""
     }
-    nonisolated static func cookies(_ s: String, now: Date = Date()) -> [HTTPCookie] {
+    /// `mine` says whose cookies these are: a kept cookie for any other site is dropped. StripeSession keeps its own the same way.
+    nonisolated static func cookies(_ s: String, now: Date = Date(), mine: (String) -> Bool = apple) -> [HTTPCookie] {
         let l = (try? JSONDecoder().decode([[String: String]].self, from: Data(s.utf8))) ?? []
         return l.compactMap { c in
-            guard let d = c["d"], apple(d) else { return nil }
+            guard let d = c["d"], mine(d) else { return nil }
             var p: [HTTPCookiePropertyKey: Any] = [.name: c["n"] ?? "", .value: c["v"] ?? "", .domain: d, .path: c["p"] ?? "/"]
             if c["s"] == "1" { p[.secure] = "TRUE" }
             if let e = c["e"].flatMap(Double.init) { if e < now.timeIntervalSince1970 { return nil }; p[.expires] = Date(timeIntervalSince1970: e) }

@@ -17,6 +17,9 @@ Updated 2026-12-23 23:50. Goal: no open issues in any repo and nothing turned do
 
 Waiting for Joshua: kernel#185 and #186 (Pro offer), melete#154, nimble#134, echo#67 and #72 (free or Pro), plain#37, duke#74. The Cloudflare key on GitHub for eponym, kernel, temida and davey needs "Pages: Edit", or their sites only go live from this Mac. brain#4 needs two commands on the Mac Mini. Melete's Apple listing still says Thinkpond.
 
+## 2.10.0 (Mac)
+- **Stripe sign-in** (`StripeSession.swift`): the Money page no longer opens with a key field. "Sign In to Stripe" shows Stripe's own page inside Trippy, and after that the dashboard. Cookies live in the Keychain (`stripe-web`). Stripe's API does not take a dashboard sign-in, so the totals and price buttons on the Money page still need a restricted key, now behind a small link. Doing that without a key means Stripe Connect or a Stripe App, with our own server holding the secret.
+
 ## 2.9.0 (released on GitHub 2026-12-23, Mac)
 - **Progress page**: one time for everything, and a time and a day for each part (`Tally.flow`, `Left.time`, `Board.outlook`). A part that is growing shows how long it takes if nothing new comes in. The App Store time, 1 to 7 days, is a guess at Apple's review time.
 - **Start and Stop**: one button for the whole loop on Issues, Pull requests, Tests, App Store and the menu bar (`Keeper.startLoop`, `RunButton`). It replaces Sweep and Merge all; its options are in Settings, Fixing. Merging still follows the auto-merge setting. On the iPhone it puts the label `trippy-start` or `trippy-stop` on one of your own issues and the Mac takes it off (`Board.askLoop`, `takeSwitch`).

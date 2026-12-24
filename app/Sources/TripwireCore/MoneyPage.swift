@@ -105,6 +105,7 @@ import SwiftUI
 /// What the apps have made and how many people got them, with the prices one press away.
 public struct MoneyPage: View {
     @ObservedObject var book = MoneyBook.shared
+    @ObservedObject var stripe = StripeSession.shared
     let sample: Bool
     var under = false
     public init(sample: Bool, under: Bool = false) { self.sample = sample; self.under = under }
@@ -113,6 +114,8 @@ public struct MoneyPage: View {
     @State private var editing: String?
     @State private var amount = ""
     @State private var asked: Change?
+    @State private var inStripe = false   // Stripe's own pages fill the page: its sign-in, then the dashboard
+    @State private var withKey = false
 
     struct Change: Identifiable { let id = UUID(); let title, note: String; let go: () async -> Void }
     /// Apple hands its sales reports to the asc tool, which only runs on a Mac.
@@ -125,7 +128,10 @@ public struct MoneyPage: View {
 
     public var body: some View {
         // A narrow window, or a phone's picture of it: two tiles a row, and only what was made.
-        GeometryReader { g in page(narrow: g.size.width < 620) }
+        Group {
+            if inStripe { StripeDashboard(under: under) { inStripe = false } }
+            else { GeometryReader { g in page(narrow: g.size.width < 620) } }
+        }
         .foregroundColor(Look.text)
         .task { await book.load(sample: sample) }
         .refreshable { await book.load(sample: sample, force: true) }
@@ -157,7 +163,7 @@ public struct MoneyPage: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
                     tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" } ?? Self.elsewhere)
                     tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" } ?? Self.elsewhere)
-                    tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? "Stripe is not connected")
+                    tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? (stripe.known ? "In your Stripe dashboard" : "Sign in to Stripe below"))
                     tile("Every month", book.stripe.map { words($0.monthly) }, book.stripe.map { "\($0.subscribers) subscribers" })
                 }
                 if let s = book.sales, !s.days.isEmpty {
@@ -216,10 +222,18 @@ public struct MoneyPage: View {
 
     var web: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack { Text("Web prices").font(.headline); Spacer(); if book.connected && !sample { Button("Disconnect Stripe") { Task { await book.connect("") } } } }
+            HStack { Text(book.connected ? "Web prices" : "Stripe").font(.headline); Spacer(); if book.connected && !sample { Button("Disconnect Stripe") { Task { await book.connect("") } } } }
             if !book.connected {
-                Text("Paste a restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in the Keychain here and only goes to Stripe.").font(.callout).foregroundColor(Look.sub)
-                HStack { SecureField("rk_live_…", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = key; key = ""; Task { await book.connect(k) } }.buttonStyle(QuietButton(height: 28)).disabled(key.isEmpty) }
+                Text(stripe.known ? "Your Stripe dashboard opens here, in Trippy." : "Sign in on Stripe's own page and your dashboard opens here, in Trippy. No key to copy, and Trippy never sees your password.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                Button(stripe.known ? "Open Stripe" : "Sign In to Stripe") { inStripe = true }.buttonStyle(QuietButton())
+                // The totals above and the price buttons need Stripe's API, which a sign-in does not give. A key is the only way to those, so it stays, out of the way.
+                Button(withKey ? "Hide the key field" : "Change prices from here with a key") { withKey.toggle() }.buttonStyle(.plain).font(.callout).foregroundColor(Look.sub).underline()
+                if withKey {
+                    Text("A restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in the Keychain here and only goes to Stripe.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                    HStack { SecureField("rk_live_…", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = key; key = ""; Task { await book.connect(k) } }.buttonStyle(QuietButton(height: 28)).disabled(key.isEmpty) }
+                }
+            } else if !sample {
+                Button("Open Stripe") { inStripe = true }.buttonStyle(QuietButton(height: 28))
             }
             ForEach(book.stripe?.prices ?? []) { p in
                 Divider()

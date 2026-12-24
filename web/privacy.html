@@ -26,7 +26,7 @@ h1{font-size:34px;line-height:41px;letter-spacing:-.022em;margin:24px 0 4px}
 <li><strong>Your Apple sign-in</strong>, if you use the App Store page, happens on Apple's own page. Trippy never sees the password. The session stays in the Keychain on your device and goes only to Apple, and Sign Out deletes it.</li>
 <li><strong>Your issues</strong> are kept in a file on your device, so the list is there when you open the app. Signing out deletes it.</li>
 <li><strong>Your code</strong> goes to the model you pick. Samantha on your own Mac: it never leaves the Mac. Samantha on GitHub: it runs in your own fork's Actions, on public repos only. Claude Code or Codex: it goes to Anthropic or OpenAI, on your own account and their terms.</li>
-<li><strong>Money</strong>: your app sales are read from Apple by the asc tool on your Mac, with your own App Store Connect key. A Stripe key, if you add one, stays in the Keychain on your Mac and goes only to Stripe. Exchange rates come from open.er-api.com, which is sent nothing about you.</li>
+<li><strong>Money</strong>: your app sales are read from Apple by the asc tool on your Mac, with your own App Store Connect key. If you sign in to Stripe, you do it on Stripe's own page inside Trippy: Trippy never sees your password, and the sign-in is kept in the Keychain on your device and goes only to Stripe. A Stripe key, if you add one, stays in the Keychain on your Mac and goes only to Stripe. Exchange rates come from open.er-api.com, which is sent nothing about you.</li>
 <li><strong>The website</strong> counts visits with Cloudflare Web Analytics. No cookies, no tracking across sites.</li>
 </ul>
 <p>No ads, and nothing is sold.</p>
