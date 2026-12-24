@@ -96,6 +96,7 @@ extension Board {
         return true
     }
 
+    #if os(macOS)
     /// Outside a sweep, answered issues are done one after the other, so ten quick answers do not start ten models. A sweep takes them first by itself.
     public func workOnAnswers(_ engine: Engine, openPR: Bool) {
         guard sweeping == nil, singles.isEmpty, !spent(engine), let i = issues.first(where: { record($0).answered == true && stage($0) == .open }) else { return }
@@ -114,6 +115,7 @@ extension Board {
             for (n, i) in batch.enumerated() where stage(i) == .person { set(i) { $0.asked = true; if let a = all[n] { $0.note = a.question; $0.options = a.options } } }
         }
     }
+    #endif
 }
 
 /// The question on an issue's page: a few answers to press, or your own words.
