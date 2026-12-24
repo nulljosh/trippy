@@ -15,8 +15,9 @@ import Foundation
         add("harbour", 15, "Add Command R to refresh", .open, body: "Every other app on the Mac does this. Ours does nothing.")
         add("ferry", 33, "Crash when the list is empty", .open, trusted: false)
         add("lantern", 4, "Export button does nothing in Safari", .open)
-        add("lantern", 2, "New App Store screenshots", .person, "Needs new screenshots from a phone")
-        add("harbour", 3, "Pick a better name", .person, "The name is yours to pick")
+        add("lantern", 2, "New App Store screenshots", .person, "Can the new pictures come from a simulator?")
+        add("harbour", 3, "Pick a better name", .person, "Which name should the app have?")
+        for i in b.issues where b.stage(i) == .person { b.set(i) { $0.options = i.number == 3 ? ["Keep Harbour", "Tideline", "You decide"] : ["Yes, use the simulator", "I took them, try again"] } }
         b.set(b.issues[0]) {
             $0.seconds = 140
             $0.patch = Patch(dir: "", files: ["Sources/Tides.swift"], diff: """
@@ -47,7 +48,7 @@ import Foundation
         """
         b.logs["you/ferry#31"] = ["Getting the code", "Read Sources/Search.swift", "Edited Sources/Search.swift"]
         if sweeping {
-            b.sweeping = "every repo"; b.progress = "2 fixed, 1 parked, 4 in progress, 5 waiting"
+            b.sweeping = "every repo"; b.progress = "2 fixed, 1 asked something, 4 in progress, 5 waiting"
             b.logs["you/ferry#31"] = ["Getting the code", "Picked 3 files: Sources/Search.swift, Sources/Index.swift, Tests/SearchTests.swift", "Read Sources/Index.swift", "Edited Sources/Search.swift", "Opus 5.6 is checking it"]
             b.total = 12; b.done = ["you/ferry#28", "you/harbour#9", "you/lantern#2"]
             for (id, step, ago, at) in [("you/ferry#31", "Opus 5.6 is checking it", 194.0, Live.Step.check), ("you/harbour#15", "Read Sources/Menu.swift", 62, .write), ("you/lantern#4", "Edited web/export.js", 735, .write), ("you/harbour#3", "Getting the code", 3, .code)] {

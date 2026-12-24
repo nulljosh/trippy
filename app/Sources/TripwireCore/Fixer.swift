@@ -94,7 +94,7 @@ public struct Fixer: Sendable {
             case .person(let why), .done(let why):
                 if engine.onGitHub { Bench.note(hit: false) }
                 // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
-                log("\(engine.label) could not do it: \(why)"); log("\(name) is taking over")
+                log("\(engine.label) could not do it: \(Ask(why).question)"); log("\(name) is taking over")
                 try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir)
                 out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: proof.room), in: dir, log: log), base: base)
                 step(.check)
@@ -104,7 +104,7 @@ public struct Fixer: Sendable {
         // Trippy picked a smaller model and it did not get there, so Opus has the last word. It starts clean.
         if engine.climbs, case .person(let why) = out {
             let top = engine.top
-            log("\(engine.label) could not do it: \(why)"); log("\(top.label) is taking over")
+            log("\(engine.label) could not do it: \(Ask(why).question)"); log("\(top.label) is taking over")
             try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir); try await Shell.must("git", ["clean", "-fdq"], in: dir)
             out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: top.room), in: dir, log: log), base: base)
             if case .ready(var p) = out { p.by = top.label; out = .ready(p) }

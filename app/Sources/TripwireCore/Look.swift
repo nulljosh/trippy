@@ -109,7 +109,7 @@ public struct StageMark: View {
     public init(_ s: Stage) { stage = s }
     public var body: some View {
         Image(systemName: ["open": "smallcircle.filled.circle", "queued": "clock", "working": "hammer.fill", "ready": "eye.fill", "pr": "arrow.triangle.pull",
-                           "person": "moon.zzz.fill", "failed": "exclamationmark.triangle.fill", "merged": "arrow.triangle.merge"][stage.rawValue]!)
+                           "person": "questionmark.circle", "failed": "exclamationmark.triangle.fill", "merged": "arrow.triangle.merge"][stage.rawValue]!)
             .foregroundColor(Look.stage(stage)).accessibilityLabel(stage.words)
     }
 }

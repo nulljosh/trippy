@@ -73,7 +73,7 @@ struct RootView: View {
             }.frame(minWidth: 352, maxWidth: 380).layoutPriority(1).environment(\.underButtons, !shown)
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
-                if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i).id(i.id) }
+                if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i) { if let n = sections.flatMap(\.1).first(where: { $0.id != i.id && board.ask($0) != nil }) { picked = n.id } }.id(i.id) }
                 else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
                     StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
                 }
@@ -221,7 +221,7 @@ struct ListHead<B: View, More: View>: View {
 struct Fold: View {
     let name: String, count: Int, shut: Bool, go: () -> Void
     /// What starts folded: whatever needs nothing from you.
-    static let usual = "Fixed\nLive\nOff sale\nParked\nPassing\nNo tests\nPull requests"
+    static let usual = "Fixed\nLive\nOff sale\nPassing\nNo tests\nPull requests"
     static func set(_ s: String) -> Set<String> { Set(s.split(separator: "\n").map(String.init)) }
     static func flip(_ name: String, in s: String) -> String { var all = set(s); if all.remove(name) == nil { all.insert(name) }; return all.sorted().joined(separator: "\n") }
     var body: some View {
@@ -288,7 +288,7 @@ struct IssueRow: View {
         if r.stage == .pr, r.held != nil || r.undo != nil { return "\(at), \(r.note)" }
         if r.stage == .pr, let s = board.pulls[i.id] { return "\(at), \(s.words.prefix(1).lowercased() + s.words.dropFirst())" }
         if !i.trusted { return "\(at), from \(i.author), not swept" }
-        if i.blocked && r.stage == .open { return "\(at), waits for you" }
+        if i.blocked && r.stage == .open { return "\(at), blocked" }
         return r.note.isEmpty ? at : "\(at), \(r.note)"
     }
 }
@@ -304,7 +304,7 @@ struct IssueList: View {
     @AppStorage("shutPiles") private var closed = Fold.usual
     var repo: String? { filter.repo }
 
-    static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("To do", [.open]), ("Pull requests", [.pr]), ("Parked", [.failed, .person]), ("Fixed", [.merged])]
+    static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("To do", [.open, .failed, .person]), ("Pull requests", [.pr]), ("Fixed", [.merged])]
 
     var body: some View {
         let count = sections.filter { $0.0 != "Fixed" }.map(\.1.count).reduce(0, +), waiting = board.waiting(in: repo).count
@@ -525,6 +525,7 @@ struct Detail: View {
     @ObservedObject var board: Board
     @ObservedObject var prefs: Prefs
     let issue: Issue
+    var next: () -> Void = {}   // on to the next question
     @State private var note = ""
 
     var body: some View {
@@ -538,7 +539,12 @@ struct Detail: View {
                         if let l = board.live[issue.id] { Clock(began: l.began) }
                     }.font(.callout).foregroundColor(Look.sub)
                 }
-                if !r.note.isEmpty { Text(r.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
+                if let ask = board.ask(issue) {
+                    QuestionCard(ask) { text in
+                        guard await board.answer(issue, text) else { return false }
+                        board.workOnAnswers(prefs.engine, openPR: prefs.openPRs); next(); return true
+                    }
+                } else if !r.note.isEmpty { Text(r.note).textSelection(.enabled).fixedSize(horizontal: false, vertical: true) }
                 if let t = r.took { Text(t).font(.callout).foregroundColor(Look.sub) }
                 if let s = board.pulls[issue.id], r.stage == .pr, prefs.autoMerge, s.tested, r.held == nil { Text("It is read once more and tested once more, then merges by itself.").foregroundColor(Look.sub) }
                 if let l = board.live[issue.id] {
@@ -550,7 +556,7 @@ struct Detail: View {
                     DiffView(p.diff, files: p.files)
                 } else if r.stage == .pr, let d = board.diffs[issue.id] { DiffView(d) }
                 else if r.stage == .working, let d = board.live[issue.id]?.diff, !d.isEmpty { DiffView(d) }
-                if r.stage == .person, let t = r.again { Text("Tried again \(t.formatted(.dateTime.month(.wide).day())), or when the issue changes.").foregroundColor(Look.sub) }
+                if r.stage == .person, let t = r.again { Text("Without an answer it is tried again \(t.formatted(.dateTime.month(.wide).day())), or when the issue changes.").foregroundColor(Look.sub) }
                 if r.patch == nil || r.stage != .ready, !issue.body.isEmpty { Prose(issue.body) }
                 if !issue.trusted { Text("\(issue.author) cannot push to this repo, so a sweep skips this issue. Read it before you press Fix: its words go to the model.").font(.callout).foregroundColor(Look.wait) }
             }
@@ -600,8 +606,7 @@ struct Detail: View {
         case .working, .queued: if board.sweeping == nil { Button("Stop") { board.stop() }.buttonStyle(QuietButton()) }
         case .merged: EmptyView()
         case .open, .person, .failed:
-            if let why = r.done, r.stage == .person { Button("Close Issue") { Task { await board.finish(issue, why) } }.buttonStyle(QuietButton()) }
-            Button(r.stage == .open ? "Fix" : "Try It Anyway") { board.fixOne(issue, engine: prefs.engine, openPR: prefs.openPRs) }.buttonStyle(MainButton())
+            Button(r.stage == .open ? "Fix" : "Try Again") { board.fixOne(issue, engine: prefs.engine, openPR: prefs.openPRs) }.buttonStyle(MainButton())
         }
     }
 }
@@ -675,7 +680,7 @@ struct SettingsView: View {
             Line("Tests and Apple too") { Toggle("", isOn: $prefs.gather).labelsHidden().toggleStyle(.switch).controlSize(.small) }
             Line("Tell me when done") { Toggle("", isOn: $prefs.notify).labelsHidden().toggleStyle(.switch).controlSize(.small).onChange(of: prefs.notify) { on in if on { Notes.ask() } } }
         }
-        Text(prefs.after == .merge ? "A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful waits for you." : "Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+        Text(prefs.after == .merge ? "A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful is held for a look." : "Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
     }
 
     // MARK: model

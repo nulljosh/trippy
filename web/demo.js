@@ -10,7 +10,7 @@
     ['harbour', 15, 'Add Command R to refresh', 'Sources/Menu.swift', [' Button("Refresh") { board.refresh() }', '+  .keyboardShortcut("r")'], 'The menu item has its shortcut.'],
     ['cedar', 8, 'Dark mode flashes white when a page opens', 'web/theme.js', ['-addEventListener("load", setTheme)', '+// before the first paint, not after it', '+setTheme()'], 'The theme is set before the page is drawn.'],
     ['anchor', 21, 'Export keeps the old name after a rename', 'src/export.py', [' def path(note):', '-    return FOLDER / note.saved_name', '+    return FOLDER / f"{note.title}.md"'], 'The file takes the title the note has now.'],
-    ['harbour', 3, 'Pick a better name', 0, 0, 'The name is yours to pick, so Trippy parks this one.']
+    ['harbour', 3, 'Pick a better name', 0, 0, 'Which name should the app have?']
   ].map(issue).map((i, n) => Object.assign(i, [{ stage: 'working', step: 1, lines: 3, t: 31 }, { stage: 'working', step: 1, lines: 1, t: 12 }][n]))   // it opens in the middle of a sweep
   const testRows = () => [
     { id: 't1', repo: 'lantern', name: 'Tests', state: 'red', log: ['✓ exports a page', '✗ exports an empty page', '  expected 0 files, got undefined'], fix: ['lantern', 41, 'Tests are failing on main', 'web/export.js', [' export function files(page) {', '-  return page.parts.map(save)', '+  return (page.parts ?? []).map(save)', ' }'], 'An empty page has no parts, so the export stopped. It now gives an empty list, and the test passes.'] },
@@ -35,13 +35,13 @@
     TestFlight: [['Friends', '12 testers, build 88'], ['Mara', '“The widget is late by a minute.”'], ['Public link', 'On, 40 places left']],
     Reviews: [['★★★★★ Right every time', 'Canada, 2.3'], ['★★★☆☆ Wants a widget', 'France, 2.3']]
   }
-  const words = { open: 'To do', working: 'Working', pr: 'Pull request open', merged: 'Merged', person: 'Parked' }
+  const words = { open: 'To do', working: 'Working', pr: 'Pull request open', merged: 'Merged', person: 'Has a question' }
   const steps = ['Get the code', 'Write the fix', 'Check it', 'Pull request']
   const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e }
   const btn = (cls, text, go, on) => { const b = el('button', cls, text); b.type = 'button'; b.onclick = go; if (on != null) b.setAttribute('aria-pressed', on); return b }
   const app = el('div', 'tr'), side = el('div', 'tr-side'), list = el('div', 'tr-list'), page = el('div', 'tr-page')
   app.setAttribute('role', 'group'); app.setAttribute('aria-label', 'A working sample of Trippy'); app.append(side, list, page)
-  let into = null, show = 'Issues', at = null, look = null, timer, todo = [], folded = new Set(['Fixed', 'Parked']), touched = false, rest = 0, leg = 0
+  let into = null, show = 'Issues', at = null, look = null, timer, todo = [], folded = new Set(['Fixed']), touched = false, rest = 0, leg = 0
   const live = el('div', 'tr-live'); home.append(live)
   const said = { Tests: { red: 'Failing', running: 'Running', green: 'Passing' }, 'App Store': { red: 'Rejected', running: 'With Apple', green: 'Live' } }
   const icons = { Money: '<circle cx="8" cy="8" r="6.3"/><path d="M9.8 6.2c-.4-.6-1-.9-1.8-.9-1 0-1.7.5-1.7 1.3 0 1.8 3.5.9 3.5 2.8 0 .8-.8 1.4-1.8 1.4-.9 0-1.6-.4-1.9-1M8 4.2v1.1M8 10.8v1"/>', Issues: '<circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/>', 'Pull requests': '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M7 3.5h3a2 2 0 0 1 2 2v5.3"/>', Tests: '<circle cx="8" cy="8" r="6.3"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>', 'App Store': '<path d="M3 5.5h10l.7 8.5H2.3zM5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.500"/>', Progress: '<path d="M2 2v12h12"/><path d="m4.500 10.500 3-3 2.200 1.800L13.500 5"/>' }
@@ -82,8 +82,8 @@
     else if (show === 'Settings') rows.append(settings())
     else if (show === 'Money') for (const [name, made] of MADE) { const r = el('div', 'tr-row'); r.append(el('span', '', name), el('b', '', made)); rows.append(r) }
     else if (show === 'Progress') for (const [k, name, n] of piles()) { const b = btn('tr-row', null, () => { show = k; look = null; at = rowsOf(k)?.[0] || null; draw() }); b.dataset.k = 'pile ' + k; b.append(el('span', '', name), el('b', '', n)); rows.append(b) }
-    else for (const [name, stage] of [['Working', 'working'], ['To do', 'open'], ['Pull requests', 'pr'], ['Parked', 'person'], ['Fixed', 'merged']]) {
-      const group = L.filter(i => i.stage === stage && pick(i)); if (!group.length) continue
+    else for (const [name, stage] of [['Working', 'working'], ['To do', 'open person'], ['Pull requests', 'pr'], ['Fixed', 'merged']]) {
+      const group = L.filter(i => stage.split(' ').includes(i.stage) && pick(i)); if (!group.length) continue
       const shut = folded.has(name), h = btn('tr-group', `${name} `, () => { shut ? folded.delete(name) : folded.add(name); draw() }); h.dataset.k = 'group ' + name; h.setAttribute('aria-expanded', !shut); h.append(el('small', '', group.length)); rows.append(h)
       if (!shut) for (const i of group) {
         const b = btn('tr-row', null, () => { at = i; app.classList.add('open'); draw() }, at === i), t = el('span', '', i.title)
@@ -101,8 +101,15 @@
     if (at.lines) page.append(diff(at))
     page.append(el('p', '', at.stage === 'open' ? 'Trippy has not tried this one yet.' : at.stage === 'working' ? 'The code shows up here as it is written.' : at.why))
     if (at.stage === 'open' && !timer) page.append(btn('tr-go', 'Fix', () => start(at)))
+    if (at.stage === 'person') { const row = el('div', 'tr-tabs on tr-asks'), i = at; row.append(...['Keep Harbour', 'Tideline', 'You decide'].map(k => { const b = btn('', k, () => answer(i, k)); b.dataset.k = 'answer ' + k; return b })); page.append(row) }
     if (at.stage === 'pr') page.append(btn('tr-go', 'Merge', () => { merge(at); draw() }))
     keep(was, tops)
+  }
+  // An answer is all it was waiting for: the issue goes to work like any other.
+  function answer(i, k) {
+    const name = k === 'Tideline' || k === 'You decide' ? 'Tideline' : 'Harbour'
+    Object.assign(i, { file: 'Sources/App.swift', diff: [' struct Main: App {', '-  let name = "Untitled"', `+  let name = "${name}"`], why: `The app is called ${name} everywhere.`, stage: 'open' })
+    if (timer) { todo.unshift(i); draw() } else start(i)
   }
   const face = r => { const f = el('i', 'tr-face ' + r.repo, r.name[0]); f.setAttribute('aria-hidden', 'true'); return f }
   const limits = () => [['5-hour limit', 42, 'resets 5:19 PM'], ['Weekly limit', 30, 'resets Monday']].map(([name, n, when]) => { const l = el('div', 'tr-limit'), b = el('i'), f = el('i'); f.style.width = n + '%'; b.append(f); l.append(el('span', '', name), el('small', '', `${n}%, ${when}`), b); return l })

@@ -19,6 +19,8 @@ Waiting for Joshua: kernel#185 and #186 (Pro offer), melete#154, nimble#134, ech
 
 ## 2.10.0 (Mac)
 - **Stripe sign-in** (`StripeSession.swift`): the Money page no longer opens with a key field. "Sign In to Stripe" shows Stripe's own page inside Trippy, and after that the dashboard. Cookies live in the Keychain (`stripe-web`). Stripe's API does not take a dashboard sign-in, so the totals and price buttons on the Money page still need a restricted key, now behind a small link. Doing that without a key means Stripe Connect or a Stripe App, with our own server holding the secret.
+- **Questions instead of "needs you"** (`Ask.swift`): the Parked pile is gone and stuck issues sit in To do. Each one has a question with two or three answers to press, or a box for your own. The answer goes on the issue as a comment ("Answer from the owner"), the issue goes to the front of the line, and the page moves on to the next question. The model writes the question when it gets stuck (`OPTION:` lines), and `writeQuestions` does the older ones, thirty at a time, when a sweep starts.
+- **A part merged by hand goes on** (`Board.landed`, `nextPart`): 2.9 only went on to the next part when Trippy had merged the pull request itself, so 111 of 260 open issues were parked for good. A pull request closed with "Merged as part of #N." counts as merged when #N is. The old ones are looked at again, twenty each time the list loads.
 
 ## 2.9.0 (released on GitHub 2026-12-23, Mac)
 - **Progress page**: one time for everything, and a time and a day for each part (`Tally.flow`, `Left.time`, `Board.outlook`). A part that is growing shows how long it takes if nothing new comes in. The App Store time, 1 to 7 days, is a guess at Apple's review time.

@@ -114,7 +114,7 @@ public extension Board {
     func standing(_ p: Project) -> String? {
         if fixing(p) { return "Being fixed" }
         let its = p.red.compactMap { b in issue(for: b).map { record($0) } }
-        if let r = its.first(where: { [.person, .failed].contains($0.stage) }) { return r.note.isEmpty ? "Needs you" : r.note }
+        if let r = its.first(where: { [.person, .failed].contains($0.stage) }) { return r.note.isEmpty ? "Stuck" : r.note }
         if let why = p.pulls.lazy.compactMap({ self.pullNotes[$0.id] }).first { return why }
         if its.contains(where: { $0.stage == .pr || $0.stage == .ready }) { return "A fix is waiting for its tests" }
         if p.red.contains(where: \.again) { return "Running again" }
@@ -156,7 +156,7 @@ extension Board {
             // What Trippy touched has to come back green before this is over.
             || pullTries.keys.contains(where: goingPulls.contains) || builds.contains { $0.state == .running && filed[Self.mark($0)] != nil }
         if waits { return nil }
-        return red.isEmpty && redPulls.isEmpty && stopped.isEmpty ? "Nothing is failing" : "What is left needs you"
+        return red.isEmpty && redPulls.isEmpty && stopped.isEmpty ? "Nothing is failing" : "What is left is stuck"
     }
     func workable(_ p: RedPull) -> Bool { p.own && !p.conflicts && pullNotes[p.id] == nil && (pullTries[p.id] ?? 0) < Self.mends }
 

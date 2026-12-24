@@ -74,7 +74,7 @@ extension Board {
     }
 
     func hold(_ all: [Issue], _ why: String, correctable: Bool) {
-        for i in all { set(i) { $0.held = why; $0.correctable = correctable ? true : nil; $0.note = "Held for you: \(why)" } }
+        for i in all { set(i) { $0.held = why; $0.correctable = correctable ? true : nil; $0.note = "Held: \(why)" } }
     }
 
     /// Puts what the models took on the last try of these issues, an equal part each.

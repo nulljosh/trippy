@@ -35,11 +35,11 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.pulls, 4, 1)]).0, "Everything fixed in about 3 days")
         XCTAssertEqual(Board.outlook([l(.issues, 9, 3), l(.apps, 4, nil)]).1, "No time yet for the App Store.")
         XCTAssertEqual(Board.outlook([l(.issues, 9, nil), l(.pulls, 4, 1)]).0, "No estimate yet")
-        XCTAssertEqual(Board.outlook([l(.issues, 5, yours: 5, 0)]).0, "The rest waits for you")
+        XCTAssertEqual(Board.outlook([l(.issues, 5, yours: 5, 0)]).0, "The rest is stuck")
         XCTAssertEqual(Board.outlook([l(.issues, 0, 0)]).0, "Everything is done")
-        XCTAssertEqual(l(.issues, 9, yours: 4, 2).note, "4 wait for you. About 2 days for the rest")
+        XCTAssertEqual(l(.issues, 9, yours: 4, 2).note, "4 stuck. About 2 days for the rest")
         XCTAssertEqual(l(.issues, 0, 0).note, "Done")
-        XCTAssertEqual(l(.issues, 9, yours: 4, 2).brief, "4 wait for you"); XCTAssertEqual(l(.tests, 9, 2).brief, "About 2 days"); XCTAssertEqual(l(.tests, 9, nil).brief, "Not getting shorter")
+        XCTAssertEqual(l(.issues, 9, yours: 4, 2).brief, "4 stuck"); XCTAssertEqual(l(.tests, 9, 2).brief, "About 2 days"); XCTAssertEqual(l(.tests, 9, nil).brief, "Not getting shorter")
         XCTAssertEqual(Left(pile: .apps, count: 3, yours: 0, days: 5, more: "1 turned down, 1 not sent").brief, "1 turned down")
     }
 
@@ -50,11 +50,11 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(c.done, 4, accuracy: 0.01); XCTAssertEqual(c.new, 6, accuracy: 0.01)
         XCTAssertNil(Tally.flow(.apps, all, now: now)); XCTAssertNil(Tally.flow(.issues, [t(1, 9), t(0, 8)], now: now), "an hour is too short to go by")
         let grows = Left(pile: .pulls, count: 9, yours: 2, days: 2, more: "", quiet: true, flow: "3 finished and 5 new a day")
-        XCTAssertEqual(grows.time, "About 2 days"); XCTAssertEqual(grows.why, "2 wait for you. 3 finished and 5 new a day. If nothing new comes in")
-        XCTAssertEqual(grows.note, "2 wait for you. Not getting shorter")
+        XCTAssertEqual(grows.time, "About 2 days"); XCTAssertEqual(grows.why, "2 stuck. 3 finished and 5 new a day. If nothing new comes in")
+        XCTAssertEqual(grows.note, "2 stuck. Not getting shorter")
         let o = Board.outlook([Left(pile: .issues, count: 4, yours: 0, days: 1, more: ""), grows])
         XCTAssertEqual(o.0, "Everything fixed in about 2 days")
-        XCTAssertEqual(o.1, "Not counting 2 that wait for you.")
+        XCTAssertEqual(o.1, "Not counting 2 that are stuck.")
     }
 
     func testWhatWasFinishedInEachHour() {
