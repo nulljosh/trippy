@@ -2,7 +2,17 @@
 
 Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start.
 
-## START HERE (2026-12-24 13:45, stopped by Joshua's /save)
+## START HERE (2026-12-24 17:00, stopped by Joshua's /save)
+239 issues open, from 265 in the morning. Start with `/trippy`.
+
+1. Merge joshuatree#1526 (30.38.0) when green, then close #1520 to #1525 with "Merged as part of #1526."
+2. Waiting for a GitHub Mac: blackcomb#37, keyrate#52 and #66, patois#140 to #142, plank#73, plain#69 to #71, epiphany#478 and #480, ergot#108.
+3. About 95 issues wait on an answer from Joshua, as questions with buttons in the app.
+4. Held on purpose: elah#33, nimble#134, #158, #159, epiphany#476, ergot#107, kernel#185, #186, #196, nulljosh.github.io#78, #87, echo#67, #72, melete#154, #158, duke#83.
+5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
+6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
+
+## Earlier (2026-12-24 13:45)
 260 issues open and about 23 pull requests, from 265 and 63 in the morning. Start with `/trippy`.
 
 1. **2.10.0 is out** (Mac, GitHub, site) and runs on the iMac. It was cut from the branch `stripe-sign-in`; merge #14 when its two Mac checks are green.
