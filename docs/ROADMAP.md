@@ -13,11 +13,19 @@ What Trippy's own records said on 2026-12-22: 343 open issues. 139 were parked f
 3. **2.7 Needs you.** The 139 parked issues become short questions with buttons. The biggest win on this page.
 
 **Waiting on Joshua**
-- [ ] A recording from a real iPhone, and a look at the six answers Apple asked for, for the Trippy iPhone app (turned down 2026-12-22 under 2.1) `[joshua]`
 - [ ] For 2.10: may this Mac build code that a model wrote, inside a closed box? `[joshua]`
 - [ ] For 4: may Trippy open a pull request that changes a workflow file, when you press a button for that one change? It never merges one by itself `[joshua]`
 - [ ] For 5: may Trippy put a merged change live by itself on the sites you pick? `[joshua]`
 - [ ] For 10: accept Anthropic's commercial terms for a product that runs Claude Code, or ask them first `[joshua]`
+
+## Asked for on 2026-12-23
+Open the phone, press one button, and everything gets done: issues, merges, App Store fixes, money, and then telling people about it.
+
+- [x] One Start and Stop button for the whole loop, on the Mac and the iPhone `[opus]`
+- [x] App Store and Money on the iPhone `[opus]`
+- [ ] App Store sales on the iPhone. Apple's reports come through the `asc` tool, which only runs on a Mac `[opus]`
+- [ ] **Getting the word out.** A page for each app's Product Hunt launch: write it, see it, post it, and refresh it when a new version is out. Nothing is posted without a click. First find out what Product Hunt lets an app do for you `[opus]`
+- [ ] Fixes without a Mac: sign in with GitHub, subscribe through Apple, and each fix runs in a closed box on our side (`service/`). Check whether Cloudflare can run the boxes, or whether it takes a Linux server `[opus]`
 
 ## 2.5 to 2.12
 

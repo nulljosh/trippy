@@ -180,7 +180,7 @@ struct MenuPanel: View {
         if board.session == .out { return "Signed out" }
         if board.resting != nil { return "Resting" }
         if board.sweeping != nil { return "Fixing issues" }
-        return board.paused ? "Paused" : board.trouble != nil ? "Waiting to try again" : "Watching for new issues"
+        return !Keeper.shared.on(board) ? "Stopped" : board.trouble != nil ? "Waiting to try again" : "Watching for new issues"
     }
     var line: String {
         if board.session == .out { return "Open Trippy to sign in to GitHub." }
