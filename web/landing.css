@@ -32,7 +32,11 @@ h3 { font-size: 28px; line-height: 32px; font-weight: 600; letter-spacing: -.02e
 .nav-links a { text-decoration: none; color: var(--sub); }
 .nav-links a:hover { color: var(--text); }
 .nav-brand { grid-column: 2; }
-.nav-end { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: var(--sp-5); }
+.look { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: var(--r-pill); background: none; color: var(--sub); cursor: pointer; }
+.look:hover { color: var(--text); background: var(--surface); }
+.look:focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
+.look svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.nav-end { grid-column: 3; justify-self: end; display: flex; align-items: center; gap: var(--sp-2); }
 
 .hero { padding: var(--sp-9) 0 var(--sp-8); }
 .lead { max-width: 560px; margin: var(--sp-6) auto 0; color: var(--sub); }

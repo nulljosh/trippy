@@ -128,10 +128,13 @@
     const box = el('div', 'tr-set'), who = el('div', 'tr-tabs on')
     who.append(...['Claude', 'Codex', 'Samantha'].map(k => { const b = btn('', k, () => { set.by = k; draw() }, set.by === k); b.dataset.k = 'by ' + k; return b }))
     const flip = (k, name, why) => { const b = btn('tr-flip', null, () => { set[k] = !set[k]; draw() }, set[k]), t = el('span', '', name); t.append(el('small', '', why)); b.dataset.k = 'set ' + k; b.append(t, el('i')); return b }
-    box.append(el('h4', '', 'Who writes the fixes'), who, el('small', '', { Claude: 'Haiku, Sonnet or Opus, picked for each issue.', Codex: 'Uses the Codex plan you have.', Samantha: 'A free model that runs on your Mac.' }[set.by]),
+    const looks = el('div', 'tr-tabs on')
+    looks.append(...window.look.order.map(k => { const b = btn('', window.look.names[k], () => window.look.set(k), window.look.get() === k); b.dataset.k = 'look ' + k; return b }))
+    box.append(el('h4', '', 'Appearance'), looks, el('h4', '', 'Who writes the fixes'), who, el('small', '', { Claude: 'Haiku, Sonnet or Opus, picked for each issue.', Codex: 'Uses the Codex plan you have.', Samantha: 'A free model that runs on your Mac.' }[set.by]),
       flip('back', 'Keep running in the background', 'It sits in the menu bar and takes new issues by itself.'), flip('merge', 'Merge when tests pass', 'Off, you press Merge yourself.'), el('h4', '', 'Your Claude plan'), ...limits(), el('small', '', 'Trippy rests before a limit, and carries on after it resets.'))
     return box
   }
+  addEventListener('look', () => { if (show === 'Settings') draw() })
   // The menu bar panel further down the page is the same sweep, seen with the window closed.
   document.addEventListener('DOMContentLoaded', () => menu())   // it comes after this script on the page
   function menu() {
