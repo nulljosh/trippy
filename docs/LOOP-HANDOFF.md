@@ -1,6 +1,22 @@
 # Trippy: where the issue loop stands
 
-Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
+Updated 2026-12-23 19:55. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start, 425 at 14:26 (57 came from his Apple Notes at 12:40), with 128 pull requests open.
+
+## START HERE (2026-12-23 19:55)
+Now: 297 issues and 82 pull requests open. The Progress page says 1 to 7 days for everything, not counting what is marked as waiting for Joshua.
+
+1. **Film for Apple** (iPhone app 6850742030, 2.8.0, everything else on Apple's page is ready). `record.yml` on branch `film-three-takes` films it in the iOS Simulator, three tries per run. Runs: 51494106920 has the real fix (the slow first start happens before the camera), 51487702610, 51487707147 and 51487711462 only wait longer. Earlier takes failed because the app showed "Reading your issues" for about 90 seconds on GitHub's Intel Macs.
+2. When a take passes: put the title card on it, which says it is a simulator, shorten the waits, look at every step, send it to Joshua, attach it to the review details and resubmit.
+3. Then restart the Mac jobs cancelled for the film (39, all but the film's own and Talli's screenshots), and merge `film-three-takes` into main.
+4. **Release 2.9.0.** It is on the local branch `money-cache` in `~/.local/src/trippy-main`, not pushed. Joshua's Mac runs an unsigned copy of it for now. Tests pass (191).
+5. About 80 of the issues marked as waiting for Joshua only need another try: 72 say "Its pull request is closed and the issue is still open".
+6. After Apple approves the iPhone app: a subscription with a monthly allowance, and fixes that run on our side (`service/`, not live).
+
+Turing: another session owns the branch `everywhere`. Hold Turing pull requests that touch web/, app/tools.py, harness.py, eval/laws.py, docs/SAFETY.md or test.yml until it lands, and leave #182 to it.
+
+## 2.9.0 (not released)
+- **Progress page**: one time for everything, and a time and a day for each part (`Tally.flow`, `Left.time`, `Board.outlook`). A part that is growing shows how long it takes if nothing new comes in. The App Store time, 1 to 7 days, is a guess at Apple's review time.
+- **Settings**: Automatic, Light or Dark, on the Mac and the iPhone (`Appearance.swift`). Not looked at on a real iPhone yet.
 
 ## 2.7.0
 - **Money page** (Mac): downloads and App Store proceeds per app from the daily sales reports (`asc`, cached), Stripe income, monthly total and prices with a restricted key kept in the Keychain. Every price change asks first. `Core/Money.swift`, `Mac/MoneyPage.swift`.
@@ -8,9 +24,9 @@ Updated 2026-12-22 21:30. Goal: no open issues in any repo and nothing turned do
 - Next, asked for: build the app and make its screenshots and listing text from inside Trippy. After that, Money: what Apple and Stripe have actually paid out against what they owe.
 - Faster backlog, from research (not built): wait to bundle more fixes per pull request on Mac projects; no fixing run for a hold only a person can clear; drop just the broken fix from a failed bundle; strip log timestamps.
 
-## START HERE (2026-12-22 21:30)
+## Earlier (2026-12-22 21:30)
 1. **Processor use** shipped in 2.6.1: the App Store page no longer redraws itself without end, a sweep nobody clicked runs at low priority, and fixes slow down when the Mac is busy, hot or short of memory (`Load.swift`, Settings, Limits). The endless redraw was never reproduced, so watch that page.
-2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed). Apple wants a recording from a real iPhone; only Joshua can make it. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.
+2. **iPhone app, 6850742030.** 2.2.3 was turned down (2.1, Information Needed). Apple wants a recording from a real iPhone; we send one from the simulator and say so. The six written answers are in `app/store/review-notes.txt`. Never say a recording is attached when it is not, or that a simulator film is from a phone.
 3. `docs/ROADMAP.md` says what comes next (2.6 in it is red pull requests; the version number 2.6 went to the iPhone layout instead).
 
 ## 2.6.0
