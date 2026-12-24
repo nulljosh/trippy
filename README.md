@@ -2,7 +2,7 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v2.8.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
+![version](https://img.shields.io/badge/version-v2.9.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
 
 Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app that runs on the Claude plan you already have.
 

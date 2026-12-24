@@ -47,13 +47,14 @@ public struct ProgressPage: View, Equatable {
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: wide ? 4 : 2), spacing: 12) {
                         ForEach(left) { tile($0, shown) }
                     }
+                    times(wide)
                     if shown.count > 1 { charts(shown, done, clock, short: window.size.height < 600) } else {
                         HStack(spacing: 8) { ProgressView().controlSize(.small); Text("Counting what was open before").foregroundColor(Look.sub) }
                         Spacer(minLength: 0)
                     }
                 }
                 .padding(24).padding(.top, under ? 20 : 0)
-                .frame(maxWidth: 1100).frame(height: max(window.size.height, wide ? 520 : 720)).frame(maxWidth: .infinity)
+                .frame(maxWidth: 1100).frame(height: max(window.size.height, wide ? 700 : 960)).frame(maxWidth: .infinity)
             }
         }
     }
@@ -84,6 +85,35 @@ public struct ProgressPage: View, Equatable {
             .lineLimit(1).minimumScaleFactor(0.8).padding(16).frame(maxWidth: .infinity, alignment: .leading)
             .background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).contentShape(Rectangle())
         }.buttonStyle(.plain).foregroundColor(Look.text).help(l.note).accessibilityElement(children: .combine).accessibilityHint("Opens \(l.pile.name)")
+    }
+
+    /// How long each pile takes, what that depends on, and the day it should be gone. The slowest one decides the headline.
+    func times(_ wide: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Time left").font(.headline).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(left) { l in
+                    HStack(alignment: .firstTextBaseline, spacing: 16) {
+                        if wide { Text(l.pile.name).frame(width: 128, alignment: .leading); Text(l.why).foregroundColor(Look.sub) }
+                        else { VStack(alignment: .leading, spacing: 4) { Text(l.pile.name); if !l.why.isEmpty { Text(l.why).font(.footnote).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true) } } }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 4) {
+                            Text(l.time).fontWeight(.semibold)
+                            if !wide, let d = day(l) { Text(d).font(.footnote).foregroundColor(Look.sub) }
+                        }.fixedSize()
+                        if wide { Text(day(l) ?? "").foregroundColor(Look.sub).frame(width: 96, alignment: .trailing) }
+                    }
+                    .font(.callout.monospacedDigit()).padding(.vertical, 8).accessibilityElement(children: .combine)
+                    if l.id != left.last?.id { Rectangle().fill(Look.line).frame(height: 1) }
+                }
+            }
+        }
+    }
+    /// The far end of the estimate as a day, because "3 days" is easier to plan with as "Saturday".
+    func day(_ l: Left) -> String? {
+        guard l.count > l.yours, let d = l.slow ?? l.days, l.days != nil, d < 300 else { return nil }
+        let t = now.addingTimeInterval(d * 86_400)
+        return "by " + (Calendar.current.isDate(t, inSameDayAs: now) ? "today" : t.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day()))
     }
 
     /// Both charts have the same clock and the same margin, so an hour is in the same place in each.
