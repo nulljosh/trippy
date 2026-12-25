@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TripwireCore
 
@@ -138,6 +139,66 @@ import XCTest
         }
     }
     func testPreviewsNeverSignIn() async { let b = Board.sample(); await b.refresh(); XCTAssertEqual(b.session, .signedIn); XCTAssertTrue(FakeGitHub.asked.isEmpty) }
+
+    // MARK: a slow start
+
+    /// The look that comes round every minute, at the speed of a test, until it has come round `n` times.
+    func rounds(_ b: Board, _ n: Int = 3) async {
+        let c = Clock(), loop = Task { await b.keepFresh(every: 0.01) { c.waits.append(0) } }
+        for _ in 0..<1000 where c.waits.count < n { try? await Task.sleep(nanoseconds: 10_000_000) }
+        loop.cancel(); await loop.value
+    }
+
+    func testAToolThatWasSilentAtLaunchSignsInOnALaterLook() async {
+        var tool: String?
+        let b = board(); b.cli = { tool }; await b.refresh(); await rounds(b)
+        XCTAssertEqual(b.session, .out); XCTAssertTrue(FakeGitHub.asked.isEmpty)
+        tool = good; await rounds(b)
+        XCTAssertEqual(b.session, .signedIn); XCTAssertEqual(b.me?.login, "user1"); XCTAssertNotNil(b.loadedAt); XCTAssertNil(store.value)
+    }
+    func testTheToolIsAskedTwiceAtLaunch() async {
+        var asks = 0
+        let b = board(); b.cli = { asks += 1; return asks > 1 ? self.good : nil }; await b.refresh()
+        XCTAssertEqual(b.session, .signedIn); XCTAssertEqual(asks, 2); XCTAssertNil(store.value)
+    }
+    func testSigningOutOnPurposeStaysOutWhenTheToolAnswers() async {
+        let b = board(good, cli: good); await b.refresh(); b.signOut(); let asked = FakeGitHub.asked.count
+        await rounds(b); XCTAssertEqual(b.session, .out)
+        let next = Board(store: nil); next.tokens = store; next.cli = { self.good }; await next.refresh(); await rounds(next)  // the next launch
+        XCTAssertEqual(next.session, .out); XCTAssertEqual(FakeGitHub.asked.count, asked, "GitHub is not even asked")
+        store.works = false  // a Keychain that would not keep the mark
+        let third = board(cli: good); await third.refresh(); XCTAssertEqual(third.session, .signedIn)
+        third.signOut(); await rounds(third); XCTAssertEqual(third.session, .out)
+    }
+    func testAskingAgainChangesNothingUntilItWorks() async {
+        var tool: String?, seen: [Session] = []
+        let b = board(); b.cli = { tool }; await b.refresh()
+        b.issues = [issue()]; b.signInNote = "why"
+        let watch = b.$session.dropFirst().sink { seen.append($0) }
+        tool = other; await b.askAgain(); await b.askAgain()
+        XCTAssertTrue(seen.isEmpty, "no flicker"); XCTAssertEqual(b.issues.count, 1); XCTAssertEqual(b.signInNote, "why"); XCTAssertNil(b.trouble)
+        XCTAssertEqual(FakeGitHub.asked.count, 1, "a refused sign-in is not sent again every minute")
+        tool = good; await b.askAgain(); watch.cancel()
+        XCTAssertEqual(seen, [.signedIn]); XCTAssertEqual(b.issues.count, 1); XCTAssertNil(b.signInNote)
+    }
+    func testAskingAgainGivesWayToAPersonSigningIn() async {
+        let (login, _) = device([no("authorization_pending")])
+        var press = false
+        let b = board(), f = SignInFlow(login: DeviceLogin(id: login.id)); await b.refresh()
+        b.cli = { if press { f.device(b) { _ in } }; return self.good }
+        func letGo() async { f.cancel(); for _ in 0..<500 where b.signing > 0 { try? await Task.sleep(nanoseconds: 10_000_000) } }
+        f.device(b) { _ in }; await b.askAgain(); XCTAssertEqual(b.session, .out, "someone is typing their code")
+        await letGo(); press = true  // Sign In is pressed while the tool is still answering
+        await b.askAgain(); XCTAssertEqual(b.session, .out); XCTAssertTrue(f.busy)
+        await letGo(); press = false
+        await b.askAgain(); XCTAssertEqual(b.session, .signedIn)
+    }
+    func testWithoutAToolNothingAsksAgain() async {  // the iPhone has none, and the samples have no account
+        let b = board(); b.cli = nil; await b.refresh(); await rounds(b)
+        XCTAssertEqual(b.session, .out)
+        let s = Board.sample(); await rounds(s)
+        XCTAssertEqual(s.session, .signedIn); XCTAssertTrue(FakeGitHub.asked.isEmpty)
+    }
 
     // MARK: leaving
 

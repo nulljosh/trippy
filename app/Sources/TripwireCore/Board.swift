@@ -60,6 +60,9 @@ import SwiftUI
     public var tokens: TokenStore?
     public var cli: (() async -> String?)?
     var connecting = false
+    var signing = 0       // sign-in screens that are in the middle of signing someone in
+    var stayOut = false   // signed out on purpose, so nothing signs back in by itself
+    var refused = ""      // the last sign-in GitHub turned down, so it is not sent again every minute
     /// Stop was pressed. Running in the background leaves the list alone until someone starts it again.
     @Published public internal(set) var paused = false { didSet { if file != nil, paused != oldValue { UserDefaults.standard.set(paused, forKey: "paused") } } }
     let file: URL?
@@ -756,14 +759,15 @@ import SwiftUI
     #endif
 
     /// Reads the list again every minute, so issues closed anywhere else drop off it. `then` runs after each look.
-    public func keepFresh(then: (() -> Void)? = nil) async {
+    public func keepFresh(every gap: Double = 60, then: (() -> Void)? = nil) async {
         while !Task.isCancelled {
             await loadBuilds(olderThan: 900)
             #if os(macOS)
             await loadApps(olderThan: 900)
             await tally(olderThan: 300)
             #endif
-            try? await Task.sleep(nanoseconds: 60_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(gap * 1e9))
+            if !Task.isCancelled, session == .out { await askAgain() }  // signed out by a slow start, not by a person
             if !Task.isCancelled, session != .out, !loading { await refresh() }  // offline tries to sign in again
             if !Task.isCancelled { then?() }
         }
