@@ -18,6 +18,8 @@ Two halves that share a name and a GitHub label: the apps fix issues, the watche
 | `AppleSession` | The person's own sign-in, on Apple's page in a web view. `asc` is used when there is none |
 | `Ask` | The question on a stuck issue, its answers to press, and what an answer sets going |
 | `StripeSession` | The same for Stripe: its sign-in page, then its dashboard, inside the Money page. Only stripe.com fills the view. The totals and price buttons still need a restricted key |
+| `Money`, `MoneyPage` | Apple's sales reports through `asc`, Stripe and RevenueCat with a key each, and the page that adds them up. `Monthly` keeps Stripe from being counted twice when RevenueCat counts it too |
+| `Launch`, `LaunchPage` | The Launch page. `Kit` reads a project's `launch` folder (`producthunt.md`, `reddit.md` or a `reddit` folder, `Post:` lines), `ProductHunt` reads the maker's pages with a token, `Plan` is what App Store Connect sells inside an app, and `Launch.steps` turns all of it into what to do next. It only reads: posting is a button on the other site's own page |
 | `Engine`, `Ollama`, `Local` | The models: Claude Code and Codex, Samantha, and installing her |
 | `GitHub`, `SignIn` | The GitHub API and the sign-in |
 | `app/Sources/TripwireMac` | The Mac app. `Background` owns everything that runs with the window closed, and the menu bar item |

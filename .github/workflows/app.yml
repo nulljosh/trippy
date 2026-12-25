@@ -60,8 +60,8 @@ jobs:
             xcrun simctl install "$id" dd/Build/Products/Debug-iphonesimulator/Trippy.app
             for look in light dark; do
               xcrun simctl ui "$id" appearance $look
-              for s in list tests issue pull signin apps app progress money; do
-                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=(); case $s in tests) args+=(-pile Tests);; apps) args+=(-pile 'App Store');; app) args+=(-pile 'App Store' -app 1);; progress) args+=(-pile Progress);; money) args+=(-pile Money);; esac
+              for s in list tests issue pull signin apps app progress money launch; do
+                args=(-demo YES); [ $s = issue ] && args+=(-open 'you/harbour#12'); [ $s = pull ] && args+=(-open 'you/harbour#9'); [ $s = signin ] && args=(); case $s in tests) args+=(-pile Tests);; apps) args+=(-pile 'App Store');; app) args+=(-pile 'App Store' -app 1);; progress) args+=(-pile Progress);; money) args+=(-pile Money);; launch) args+=(-pile Launch);; esac
                 xcrun simctl launch --terminate-running-process "$id" com.nulljosh.tripwire "${args[@]}"
                 was=0
                 for try in $(seq 15); do   # an empty page is under 110 KB, and two pictures of the same size mean the opening animation is over

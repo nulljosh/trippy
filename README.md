@@ -2,13 +2,13 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v2.10.1-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
+![version](https://img.shields.io/badge/version-v2.11.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
 
 Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app that runs on the Claude plan you already have.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="web/trippy-dark.gif">
-  <img src="web/trippy-light.gif" width="800" alt="Trippy fixing an issue, then its pull requests, failing tests, the Progress page, the Money page, an App Store rejection being fixed, better search words, and the menu bar panel">
+  <img src="web/trippy-light.gif" width="800" alt="Trippy fixing an issue, then its pull requests, failing tests, the Progress page, the Money page, the Launch page, an App Store rejection being fixed, better search words, and the menu bar panel">
 </picture>
 
 ## What it does
@@ -16,7 +16,8 @@ Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app
 - **Issues:** takes the open ones, easy first, and opens a pull request for each. Big ones go a part at a time. What code cannot do is set aside with the reason.
 - **Red tests:** one page lists every project that is failing. One button keeps fixing until none are.
 - **App Review:** shows Apple's own words when an app is rejected, fixes it, and drafts your answer.
-- **Money:** downloads, App Store sales and Stripe on one page.
+- **Money:** downloads, App Store sales, Stripe and RevenueCat on one page.
+- **Launch:** what to do next to get each app seen and paid for, with the words for Product Hunt and Reddit one press from the clipboard.
 
 You read the diff and press Merge, or turn on auto-merge for fixes whose tests pass.
 

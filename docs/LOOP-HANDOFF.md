@@ -12,6 +12,14 @@ Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned do
 5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
 6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
 
+## 2.11.0 (2026-12-25): the Launch page, and RevenueCat on Money
+- **Launch page** (`Launch.swift`, `LaunchPage.swift`), Mac and iPhone: four tiles, three lines on what the numbers add up to, Do next, every app with what there is to buy and its Product Hunt votes, and its launch words with a copy button each. It reads each project's `launch` folder through GitHub, 25 projects to a question (`GitHub.kits`), each app's subscriptions from App Store Connect once a day (`AppleLine.plans`), Product Hunt with a developer token, and Hacker News karma by name. It posts nothing: Product Hunt's API only reads, and Reddit shows nothing to an app that is not signed in.
+- **Do next** (`Launch.steps`): a subscription Apple turned down, one that is ready and not sent, one that is unfinished, launch words that still promise one payment, an old name on Product Hunt, an app people get with nothing to buy, an app with no Product Hunt page. One of each kind comes before a second of any. The switch "Free on purpose" in an app's row keeps it out.
+- **Money**: RevenueCat with a version 2 secret key (`RevenueCat`, `CatMoney`): what comes in every month, subscribers and trials for each project. `Monthly` adds Stripe unless RevenueCat counts it already. Stripe counts trials too.
+- `tripwire-cli launch` prints the page from the real account. On 2026-12-25: 1,030 downloads in 30 days, 10 of them to an app with something to buy, and 21 apps whose subscription is ready and not sent.
+- **Not tried with a real account**: a Product Hunt token and a RevenueCat key. Joshua has neither yet, so both were built from their documents and tests. The iPhone page has only been seen as the Mac's narrow picture, until the App workflow's `shots` come back.
+- Next: write the Product Hunt words with the model when a project has none, read Reddit as the person who signed in, payouts, and Apple's own subscription report. That report answered "Invalid vendor number" on 2026-12-25, which is what Apple says while there is nothing to report.
+
 ## Earlier (2026-12-24 13:45)
 260 issues open and about 23 pull requests, from 265 and 63 in the morning. Start with `/trippy`.
 

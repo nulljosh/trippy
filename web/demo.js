@@ -44,9 +44,9 @@
   let into = null, show = 'Issues', at = null, look = null, timer, todo = [], folded = new Set(['Fixed']), touched = false, rest = 0, leg = 0
   const live = el('div', 'tr-live'); home.append(live)
   const said = { Tests: { red: 'Failing', running: 'Running', green: 'Passing' }, 'App Store': { red: 'Rejected', running: 'With Apple', green: 'Live' } }
-  const icons = { Money: '<circle cx="8" cy="8" r="6.3"/><path d="M9.8 6.2c-.4-.6-1-.9-1.8-.9-1 0-1.7.5-1.7 1.3 0 1.8 3.5.9 3.5 2.8 0 .8-.8 1.4-1.8 1.4-.9 0-1.6-.4-1.9-1M8 4.2v1.1M8 10.8v1"/>', Issues: '<circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/>', 'Pull requests': '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M7 3.5h3a2 2 0 0 1 2 2v5.3"/>', Tests: '<circle cx="8" cy="8" r="6.3"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>', 'App Store': '<path d="M3 5.5h10l.7 8.5H2.3zM5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.500"/>', Progress: '<path d="M2 2v12h12"/><path d="m4.500 10.500 3-3 2.200 1.800L13.500 5"/>' }
+  const icons = { Launch: '<path d="M2.500 6.500v3h2l5.500 3v-9l-5.500 3zM12 6.500a2.200 2.200 0 0 1 0 3M5 9.500l.800 3.500h1.700"/>', Money: '<circle cx="8" cy="8" r="6.3"/><path d="M9.8 6.2c-.4-.6-1-.9-1.8-.9-1 0-1.7.5-1.7 1.3 0 1.8 3.5.9 3.5 2.8 0 .8-.8 1.4-1.8 1.4-.9 0-1.6-.4-1.9-1M8 4.2v1.1M8 10.8v1"/>', Issues: '<circle cx="8" cy="8" r="6.3"/><circle cx="8" cy="8" r="1.2" fill="currentColor"/>', 'Pull requests': '<circle cx="4" cy="3.5" r="1.7"/><circle cx="4" cy="12.5" r="1.7"/><circle cx="12" cy="12.5" r="1.7"/><path d="M4 5.2v5.6M7 3.5h3a2 2 0 0 1 2 2v5.3"/>', Tests: '<circle cx="8" cy="8" r="6.3"/><path d="m5.3 8.2 1.9 1.9 3.6-4"/>', 'App Store': '<path d="M3 5.5h10l.7 8.5H2.3zM5.5 5.5V4a2.5 2.5 0 0 1 5 0v1.500"/>', Progress: '<path d="M2 2v12h12"/><path d="m4.500 10.500 3-3 2.200 1.800L13.500 5"/>' }
   const isTest = r => T.includes(r), rowsOf = k => k === 'Tests' ? T : k === 'App Store' ? A : null
-  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr', Settings: () => false, Progress: () => false, Money: () => false }
+  const views = { 'Issues': () => true, 'Pull requests': i => i.stage === 'pr', Settings: () => false, Progress: () => false, Money: () => false, Launch: () => false }
   const pick = i => views[show] ? views[show](i) : i.repo === show
   function draw() {
     const was = app.contains(document.activeElement) && document.activeElement.dataset.k, tops = [list.querySelector('.tr-rows')?.scrollTop, page.scrollTop]
@@ -55,22 +55,22 @@
       const rs = rowsOf(k), b = btn('', null, () => { show = k; look = null; at = rs ? rs[0] : null; draw() }, show === k), all = L.filter(i => i.repo === k); b.dataset.k = k
       const pie = el('i', 'tr-pie' + (all.some(i => i.stage === 'working') ? ' busy' : '')); if (icons[k]) pie.className = 'tr-icon', pie.innerHTML = `<svg viewBox="0 0 16 16">${icons[k]}</svg>`
       else pie.style.setProperty('--done', all.filter(i => i.stage === 'pr' || i.stage === 'merged').length / (all.length || 1) * 360 + 'deg'), all.some(i => i.stage === 'pr' || i.stage === 'merged') || (pie.style.background = 'none')
-      b.append(pie, el('span', '', k), el('small', rs ? 'bad' : '', rs ? rs.filter(r => r.state === 'red').length || '' : k === 'Progress' || k === 'Money' ? '' : open(k).length)); return b
+      b.append(pie, el('span', '', k), el('small', rs ? 'bad' : '', rs ? rs.filter(r => r.state === 'red').length || '' : k === 'Progress' || k === 'Money' || k === 'Launch' ? '' : open(k).length)); return b
     }
     const dots = el('div', 'tr-dots'); dots.append(el('i'), el('i'), el('i'))
     const hide = btn('tr-hide', '', () => { thin = !thin; draw() }, thin); hide.dataset.k = 'hide'; hide.setAttribute('aria-label', 'Hide the sidebar'); app.classList.toggle('thin', thin)
     const last = nav('Settings'); last.classList.add('tr-last'); last.lastChild.textContent = ''
-    side.replaceChildren(dots, nav('Issues'), nav('Pull requests'), nav('Tests'), nav('App Store'), nav('Progress'), nav('Money'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern', 'cedar', 'anchor'].map(nav), last)
+    side.replaceChildren(dots, nav('Issues'), nav('Pull requests'), nav('Tests'), nav('App Store'), nav('Progress'), nav('Money'), nav('Launch'), el('p', '', 'Projects'), ...['harbour', 'ferry', 'lantern', 'cedar', 'anchor'].map(nav), last)
     const left = L.filter(i => i.stage === 'open').length, green = L.filter(i => i.stage === 'pr').length
     const top = el('div', 'tr-top'), head = el('div'), rows = el('div', 'tr-rows')
     const red = rowsOf(show)?.filter(r => r.state === 'red').length
-    head.append(el('b', '', show), el('small', '', show === 'Money' ? 'Made-up numbers' : red == null ? `${L.filter(i => i.stage !== 'merged').length} open, ${left} to try` : red ? `${red} ${said[show].red.toLowerCase()}` : show === 'Tests' ? 'Nothing is failing' : 'Nothing is rejected'))
+    head.append(el('b', '', show), el('small', '', show === 'Money' || show === 'Launch' ? 'Made-up numbers' : red == null ? `${L.filter(i => i.stage !== 'merged').length} open, ${left} to try` : red ? `${red} ${said[show].red.toLowerCase()}` : show === 'Tests' ? 'Nothing is failing' : 'Nothing is rejected'))
     const go = timer ? btn('tr-quiet', 'Stop', stop) : green && !left ? btn('tr-go', `Merge ${green}`, () => { L.forEach(i => { if (i.stage === 'pr') merge(i) }); draw() })
       : left ? btn('tr-go', 'Start', start) : btn('tr-go', 'Start over', () => { L = first(); T = testRows(); A = appRows(); show = 'Issues'; at = null; look = null; app.classList.remove('open'); draw() })
     go.dataset.k = 'go'; if (thin || !side.offsetParent) thin && head.prepend(hide); else dots.append(hide)
-    top.append(head); if (red == null) show === 'Progress' || show === 'Money' || top.append(go); else if (red > 1 || show === 'Tests' && red) { const all = btn('tr-go', `Fix ${red}`, () => fixAll(rowsOf(show))); all.dataset.k = 'all'; top.append(all) }
+    top.append(head); if (red == null) show === 'Progress' || show === 'Money' || show === 'Launch' || top.append(go); else if (red > 1 || show === 'Tests' && red) { const all = btn('tr-go', `Fix ${red}`, () => fixAll(rowsOf(show))); all.dataset.k = 'all'; top.append(all) }
     const bar0 = el('div', 'tr-bar'); if (timer && red == null) { const f = el('i'); f.style.width = todo.filter(i => i.stage !== 'open' && i.stage !== 'working').length / (todo.length || 1) * 100 + '%'; bar0.append(f) }
-    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Pull requests', 'Tests', 'App Store', 'Progress', 'Money', 'Settings'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
+    const tabs = el('div', 'tr-tabs'); tabs.append(...['Issues', 'Pull requests', 'Tests', 'App Store', 'Progress', 'Money', 'Launch', 'Settings'].map(k => { const b = btn('', k, () => { show = k; draw() }, show === k); b.dataset.k = 'tab ' + k; return b }))
     if (red != null) for (const state of ['red', 'running', 'green']) {
       const pile = rowsOf(show).filter(r => r.state === state); if (!pile.length) continue
       const g = el('div', 'tr-pile', said[show][state] + ' '); g.append(el('small', '', pile.length)); rows.append(g)
@@ -80,6 +80,7 @@
       }
     }
     else if (show === 'Settings') rows.append(settings())
+    else if (show === 'Launch') for (const [name, buy] of SELLS) { const r = el('div', 'tr-row'); r.append(el('span', '', name), el('small', '', buy)); rows.append(r) }
     else if (show === 'Money') for (const [name, made] of MADE) { const r = el('div', 'tr-row'); r.append(el('span', '', name), el('b', '', made)); rows.append(r) }
     else if (show === 'Progress') for (const [k, name, n] of piles()) { const b = btn('tr-row', null, () => { show = k; look = null; at = rowsOf(k)?.[0] || null; draw() }); b.dataset.k = 'pile ' + k; b.append(el('span', '', name), el('b', '', n)); rows.append(b) }
     else for (const [name, stage] of [['Working', 'working'], ['To do', 'open person'], ['Pull requests', 'pr'], ['Fixed', 'merged']]) {
@@ -93,7 +94,7 @@
     if (!rows.children.length) rows.append(el('small', '', 'Nothing here yet. Press Start.'))
     list.replaceChildren(top, bar0, tabs, rows)
     app.classList.toggle('home', !at)
-    if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); menu(); into = live; show === 'Progress' ? progress() : show === 'Money' ? money() : look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
+    if (!at) { if (home.parentNode !== page) page.replaceChildren(home); live.replaceChildren(); menu(); into = live; show === 'Progress' ? progress() : show === 'Money' ? money() : show === 'Launch' ? launch() : look ? isTest(look) ? testPage(look) : appPage(look) : cards(); into = page; list.querySelector('.tr-rows').scrollTop = tops[0] || 0; if (was) app.querySelector(`[data-k="${was}"]`)?.focus({ preventScroll: true }); return }
     const back = btn('tr-back', show, () => { app.classList.remove('open'); at = null; draw() }), bar = el('div', 'tr-steps')
     if (!L.includes(at)) { back.textContent = show; page.replaceChildren(back); isTest(at) ? testPage(at) : appPage(at); keep(was, tops); return }
     page.replaceChildren(back, el('small', '', `${at.repo} #${at.n}`), el('h3', '', at.title), el('span', 'tr-pill', words[at.stage]))
@@ -119,6 +120,14 @@
     for (const [name, sum] of [['App Store, ever', '$440.50'], ['Last 30 days', '$54.35'], ['On the web', '$96.00'], ['Every month', '$17.94']]) { const t = el('div'); t.append(el('small', '', name), el('b', '', sum)); tiles.append(t) }
     const c = el('div', 'tr-chart'); c.innerHTML = `<svg viewBox="0 0 600 120" preserveAspectRatio="none" aria-hidden="true">${days.map((n, i) => `<rect class="one" x="${i * 20 + 3}" y="${120 - n * 5}" width="14" height="${n * 5}" rx="3"/>`).join('')}</svg>`
     into.append(el('h2', '', 'Money'), el('p', '', 'What your apps have made'), tiles, el('b', '', 'Downloads, last 30 days'), c)
+  }
+  // The Launch page: what there is to buy in each app, and the few things worth doing next.
+  const SELLS = [['Harbour', 'Subscription'], ['Ferry', 'Not sent'], ['Lantern', 'Free on purpose']]
+  function launch() {
+    const tiles = el('div', 'tr-tiles'), next = el('div', 'tr-next')
+    for (const [name, sum] of [['Downloads, 30 days', '346'], ['Each 100 downloads made', '$13.90'], ['Something to buy', '1 of 2 apps'], ['Product Hunt', '249 votes']]) { const t = el('div'); t.append(el('small', '', name), el('b', '', sum)); tiles.append(t) }
+    for (const [what, why] of [["Send Ferry's subscription to Apple", '96 people got it in 30 days with nothing to buy.'], ["Rewrite Ferry's launch words", 'They still promise one payment. The app has a subscription now.'], ['Rename Lamplight on Product Hunt', 'The app is called Lantern now.']]) { const r = el('div'); r.append(el('b', '', what), el('small', '', why)); next.append(r) }
+    into.append(el('h2', '', 'Launch'), el('p', '', 'What to do next'), tiles, el('b', '', 'Do next'), next)
   }
   // The Progress page: made-up hours behind it, and the sample's own counts at the end of each line.
   const piles = () => { const n = f => L.filter(f).length; return [['Issues', 'Issues', n(i => i.stage !== 'merged')], ['Pull requests', 'Pull requests', n(i => i.stage === 'pr')], ['Tests', 'Failing projects', T.filter(r => r.state === 'red').length], ['App Store', 'Apps not live', A.filter(r => r.state !== 'green').length]] }
@@ -225,6 +234,7 @@
     () => { T.forEach(r => r.issue && merge(r.issue)); show = 'Tests'; look = T[0]; return 3 },
     () => { show = 'Progress'; look = null; return 5 },
     () => { show = 'Money'; look = null; return 4 },
+    () => { show = 'Launch'; look = null; return 4 },
     () => { show = 'App Store'; tab = 'Overview'; look = A[0]; return 6 },
     () => { file(A[0]); return 1 },
     () => { merge(A[0].issue); A[0].draft = true; show = 'App Store'; look = A[0]; return 5 },

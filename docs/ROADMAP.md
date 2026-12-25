@@ -24,7 +24,10 @@ Open the phone, press one button, and everything gets done: issues, merges, App 
 - [x] One Start and Stop button for the whole loop, on the Mac and the iPhone `[opus]`
 - [x] App Store and Money on the iPhone `[opus]`
 - [ ] App Store sales on the iPhone. Apple's reports come through the `asc` tool, which only runs on a Mac `[opus]`
-- [ ] **Getting the word out.** A page for each app's Product Hunt launch: write it, see it, post it, and refresh it when a new version is out. Nothing is posted without a click. First find out what Product Hunt lets an app do for you `[opus]`
+- [x] **Getting the word out.** The Launch page (2.11): what to do next, what there is to buy in each app, Product Hunt votes and stale names, and each project's launch words with a copy button. Product Hunt's API reads and never posts, and Reddit shows nothing to an app that is not signed in, so posting stays a button on their own pages `[opus]`
+- [ ] Launch: write the Product Hunt words with the model when a project has none, as a file in its `launch` folder through a pull request. Never for Hacker News, whose rules ban it `[opus]`
+- [ ] Launch: say when a page went stale because a new version is out, and read Reddit as the person who signed in, the way Stripe's dashboard is `[opus]`
+- [ ] Money: what Apple and Stripe have paid out against what they owe, and Apple's own subscription report for people who do not use RevenueCat `[opus]`
 - [ ] Fixes without a Mac: sign in with GitHub, subscribe through Apple, and each fix runs in a closed box on our side (`service/`). Check whether Cloudflare can run the boxes, or whether it takes a Linux server `[opus]`
 
 ## 2.5 to 2.12

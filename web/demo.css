@@ -62,6 +62,7 @@
 .tr-key{display:flex;gap:16px;margin:16px 0 8px;font-size:12px;color:var(--sub)}.tr-key b{flex:1;font-size:13px;color:var(--text)}.tr-key span:before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;border-radius:50%;background:var(--accent)}.tr-key span+span:before{background:var(--live)}
 .tr-chart svg{display:block;width:100%;height:clamp(80px,15vh,140px);overflow:visible}.tr-chart path{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}.tr-chart path.grid{stroke:var(--line);stroke-width:1}.tr-chart path.one{stroke:var(--accent)}.tr-chart path.two{stroke:var(--live)}.tr-chart rect.one{fill:var(--accent)}.tr-chart rect.two{fill:var(--live)}
 .tr-tabs{flex-wrap:wrap}.tr-tabs button{white-space:nowrap}
+.tr-next div{padding:8px 0;border-top:1px solid var(--line)}.tr-next b,.tr-next small{display:block}.tr-next small{color:var(--sub)}
 .tr-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}.tr-tiles div{padding:12px;border-radius:8px;background:var(--surface)}.tr-tiles b{display:block;font-size:20px;font-variant-numeric:tabular-nums}
 @media (max-width:1000px){.tr-tabs button,.tr .tr-go,.tr .tr-quiet,.tr .tr-group{min-height:44px}.tr small,.tr .tr-group,.tr-menu small{font-size:12px}.tr code{font-size:12px}}
 @media (max-width:600px){.tr small,.tr .tr-pile,.tr .tr-group,.tr-menu small{font-size:13px}.tr code{font-size:12px}}

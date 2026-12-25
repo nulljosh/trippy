@@ -6,6 +6,8 @@ import SwiftUI
     public static let shared = MoneyBook()
     @Published var sales: Sales?
     @Published var stripe: StripeMoney?
+    @Published var cat: CatMoney?
+    @Published var catConnected = false
     @Published var rates: [String: Double] = [:]
     @Published var reading = false
     @Published var connected = false
@@ -13,14 +15,14 @@ import SwiftUI
     @Published var trouble: String?
     @Published var done: String?
     @Published var asOf: Date?
-    private let keys = KeychainStore("stripe")
+    private let keys = KeychainStore("stripe"), catKeys = KeychainStore("revenuecat")
     private var at = Date.distantPast, sample = false
 
     /// The kept numbers, put up before anything slow: no Keychain, no network. Called when Trippy opens, so the page never waits.
     public func show(_ c: MoneyCache? = MoneyCache.read()) {
-        guard !sample, sales == nil, stripe == nil, let c else { return }
-        sales = c.sales; stripe = c.stripe; rates = c.rates; asOf = c.at
-        connected = c.stripe != nil
+        guard !sample, sales == nil, stripe == nil, cat == nil, let c else { return }
+        sales = c.sales; stripe = c.stripe; cat = c.cat; rates = c.rates; asOf = c.at
+        connected = c.stripe != nil; catConnected = c.cat != nil
     }
 
     public func load(sample: Bool, force: Bool = false) async {
@@ -32,23 +34,26 @@ import SwiftUI
         defer { reading = false; at = Date() }
         connected = !(keys.read() ?? "").isEmpty
         if !connected { stripe = nil }
+        catConnected = !(catKeys.read() ?? "").isEmpty
+        if !catConnected { cat = nil }
         #if os(macOS)
         noVendor = SalesReports.vendor() == nil
         #endif
         async let web: Void = readStripe()
+        async let subs: Void = readCat()
         async let world: Void = readRates()
 #if os(macOS)
         if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v); keep(fresh: true) } catch { trouble = error.localizedDescription } }
         #endif
-        _ = await (web, world)
+        _ = await (web, world, subs)
         keep(fresh: trouble == nil)
     }
 
     /// Each part is kept as soon as it is read, so quitting halfway loses nothing. The time only moves when Apple or Stripe answered.
     private func keep(fresh: Bool) {
-        guard !sample, sales != nil || stripe != nil else { return }
+        guard !sample, sales != nil || stripe != nil || cat != nil else { return }
         if fresh { asOf = Date() }
-        MoneyCache(sales: sales, stripe: stripe, rates: rates, at: asOf).write()
+        MoneyCache(sales: sales, stripe: stripe, rates: rates, at: asOf, cat: cat).write()
     }
 
     private func readRates() async {
@@ -59,6 +64,19 @@ import SwiftUI
     private func readStripe() async {
         guard connected, let k = keys.read() else { return }
         do { stripe = try await Stripe(k).money(); keep(fresh: false) } catch { trouble = error.localizedDescription }
+    }
+
+    private func readCat() async {
+        guard catConnected, let k = catKeys.read() else { return }
+        do { cat = try await RevenueCat(k).money(); keep(fresh: false) } catch { trouble = error.localizedDescription }
+    }
+
+    func connectCat(_ key: String) async {
+        let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !k.isEmpty, !k.hasPrefix("sk_") { trouble = "A RevenueCat secret key starts with sk_."; return }
+        catKeys.write(k); catConnected = !k.isEmpty; cat = nil
+        if k.isEmpty { MoneyCache(sales: sales, stripe: stripe, rates: rates, at: asOf).write() }
+        await load(sample: false, force: true)
     }
 
     func connect(_ key: String) async {
@@ -89,7 +107,7 @@ import SwiftUI
 
     private func fill() {
         func app(_ name: String, _ all: Int, _ month: Int, _ got: Double, _ lately: Double) -> AppMoney {
-            var a = AppMoney(id: name); a.name = name; a.appID = "1"; a.downloads = all; a.lately = month; a.income = ["CAD": got]; a.latelyIncome = ["CAD": lately]; return a
+            var a = AppMoney(id: name); a.name = name; a.appID = ["Harbour": "1", "Ferry": "2", "Lantern": "3"][name] ?? "1"; a.downloads = all; a.lately = month; a.income = ["CAD": got]; a.latelyIncome = ["CAD": lately]; return a
         }
         var s = Sales()
         s.apps = [app("Harbour", 1840, 212, 312.40, 41.80), app("Ferry", 920, 96, 128.10, 12.55), app("Lantern", 410, 38, 0, 0)]
@@ -98,7 +116,9 @@ import SwiftUI
         connected = true
         stripe = StripeMoney(income: ["CAD": 96], lately: ["CAD": 24], monthly: ["CAD": 17.94], subscribers: 6,
                              prices: [StripePrice(id: "a", product: "a", name: "Harbour Pro", cents: 299, currency: "cad", interval: "month", every: 1),
-                                      StripePrice(id: "b", product: "b", name: "Ferry unlock", cents: 100, currency: "cad", interval: nil, every: 1)])
+                                      StripePrice(id: "b", product: "b", name: "Ferry unlock", cents: 100, currency: "cad", interval: nil, every: 1)], trials: 1)
+        catConnected = true
+        cat = CatMoney(projects: [.init(id: "a", name: "Harbour", monthly: 86.71, revenue: 104.2, subscribers: 29, trials: 7), .init(id: "b", name: "Ferry", monthly: 23.92, revenue: 31.1, subscribers: 8, trials: 2)], currency: "CAD")
     }
 }
 
@@ -110,6 +130,7 @@ public struct MoneyPage: View {
     var under = false
     public init(sample: Bool, under: Bool = false) { self.sample = sample; self.under = under }
     @State private var key = ""
+    @State private var catKey = ""
     @State private var vendor = ""
     @State private var editing: String?
     @State private var amount = ""
@@ -164,7 +185,8 @@ public struct MoneyPage: View {
                     tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" } ?? Self.elsewhere)
                     tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" } ?? Self.elsewhere)
                     tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? (stripe.known ? "In your Stripe dashboard" : "Sign in to Stripe below"))
-                    tile("Every month", book.stripe.map { words($0.monthly) }, book.stripe.map { "\($0.subscribers) subscribers" })
+                    let m = book.stripe == nil && book.cat == nil ? nil : Monthly(stripe: book.stripe, cat: book.cat)
+                    tile("Every month", m.map { words($0.money) }, m?.note ?? "Subscriptions, once one is connected")
                 }
                 if let s = book.sales, !s.days.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
@@ -177,7 +199,10 @@ public struct MoneyPage: View {
                 }
                 if book.noVendor { vendorField }
                 if let s = book.sales { apps(s, narrow) } else if book.reading, Self.elsewhere == nil { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
+                // Who pays comes before the prices. Until RevenueCat is connected its offer waits at the bottom.
+                if book.catConnected { subscriptions(narrow) }
                 web
+                if !book.catConnected { subscriptions(narrow) }
             }.padding(24).padding(.top, under ? 20 : 0).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
         }
     }
@@ -251,6 +276,30 @@ public struct MoneyPage: View {
                 }.frame(minHeight: 32)
             }
             if book.stripe?.prices.isEmpty == false { Text("A new price is for new buyers. Checkout links and people who already subscribe keep the old one.").font(.callout).foregroundColor(Look.sub) }
+        }
+    }
+
+    /// RevenueCat: who pays again and who is still trying, for the App Store and the web in one count.
+    func subscriptions(_ narrow: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack { Text(book.catConnected ? "Subscriptions" : "RevenueCat").font(.headline); Spacer(); if book.catConnected && !sample { Button("Disconnect RevenueCat") { Task { await book.connectCat("") } } } }
+            if !book.catConnected {
+                Text("Apple's reports say what was paid and are a day late. RevenueCat says how many people pay every month and how many are in a free trial, for the App Store and the web together. Paste a secret key, version 2, that may read projects and charts. It stays in the Keychain here and only goes to RevenueCat.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                HStack { SecureField("sk_…", text: $catKey).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = catKey; catKey = ""; Task { await book.connectCat(k) } }.buttonStyle(QuietButton(height: 28)).disabled(catKey.isEmpty) }
+            } else if let c = book.cat {
+                HStack { Text("From RevenueCat" + (c.web ? ", the web included" : "")).font(.callout).foregroundColor(Look.sub); Spacer()
+                    Group { if !narrow { Text("In a trial").frame(width: 80, alignment: .trailing); Text("28 days").frame(width: 100, alignment: .trailing) }; Text("Subscribers").frame(width: 90, alignment: .trailing); Text("Every month").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub)
+                }
+                ForEach(c.projects) { p in
+                    Divider()
+                    HStack {
+                        Text(p.name).lineLimit(1)
+                        Spacer()
+                        Group { if !narrow { Text(p.trials.formatted()).frame(width: 80, alignment: .trailing); Text(words([c.currency: p.revenue])).frame(width: 100, alignment: .trailing) }; Text(p.subscribers.formatted()).frame(width: 90, alignment: .trailing); Text(words([c.currency: p.monthly])).frame(width: 110, alignment: .trailing) }.monospacedDigit()
+                    }.frame(minHeight: 32).accessibilityElement(children: .combine)
+                }
+                if c.projects.isEmpty { Text("This key sees no projects.").font(.callout).foregroundColor(Look.sub) }
+            }
         }
     }
 

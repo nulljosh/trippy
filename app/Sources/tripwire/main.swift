@@ -6,6 +6,7 @@ import TripwireCore
 // tripwire-cli send|status|merge [owner/repo]
 // tripwire-cli tests                 every project and what is failing on its main branch and pull requests; only reads, so it is safe while the app runs
 // tripwire-cli store [app]           where every app stands on the App Store; with a name, what Apple wants and its search words. Only reads
+// tripwire-cli launch                the Launch page in words: what to do next, and for each app what there is to buy and where it was posted. Only reads
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
 // The free local model holds unless --open is given: it is small, so someone should look first.
 setvbuf(stdout, nil, _IOLBF, 0)
@@ -49,6 +50,34 @@ Task { @MainActor in
             print(a.facts)
             if a.stage == .rejected, let r = try await apple.rejection(a.id) { print("\n\(r.rules.joined(separator: "\n"))\n\n\(r.asks)") }
             if let v = a.latest.first(where: \.editable) ?? a.latest.first { for w in try await apple.words(a, v) { print("\n\(w.locale)  \(w.field)"); for p in w.problems { print("  \(p)") } } }
+        } catch { fail(error.localizedDescription) }
+        exit(0)
+    }
+    if command == "launch" {
+        guard let token = await Board.ghToken() else { fail("Sign in first: gh auth login") }
+        guard let apple = AscLine() else { fail("Install the asc tool and sign in to it first") }
+        let b = Board(store: nil)
+        do {
+            try await b.signIn(token)
+            await b.loadBuilds()
+            let apps = try await apple.apps(), repos = Set(b.everyRepo)
+            var homes: [String: String] = [:]
+            for a in apps { if let r = Board.named(a.name, in: repos) { homes[a.id] = r } }
+            let kits = try await b.github?.kits(repos.sorted()) ?? [:], plans = await apple.plans(for: apps.map(\.id))
+            // The app keeps its Product Hunt token in the Keychain, which would ask on screen before letting this tool read it.
+            var hunts: [Hunt] = [], hunted = false
+            if let t = ProcessInfo.processInfo.environment["PRODUCTHUNT_TOKEN"], !t.isEmpty { hunts = try await ProductHunt(t).posts().posts; hunted = true }
+            let all = Launch.pitches(apps: apps, homes: homes, sales: MoneyCache.read()?.sales, plans: plans, kits: kits, hunts: hunts)
+            func wide(_ s: String, _ n: Int) -> String { s.count >= n ? String(s.prefix(n)) : s.padding(toLength: n, withPad: " ", startingAt: 0) }
+            for l in Launch.says(all) { print(l) }
+            print("\nDo next")
+            for s in Launch.steps(all, hunted: hunted) { print("  \(s.title)\n      \(s.why)") }
+            print("\n  " + wide("App", 22) + wide("30 days", 9) + wide("To buy", 16) + wide("Product Hunt", 16) + "Words and links")
+            for p in all {
+                let hunt = p.hunt.map { "\($0.votes) votes" + (p.oldName != nil ? ", old name" : "") } ?? (p.onHunt ? "posted" : "-")
+                let rest = [p.kit.written ? "words" : nil, p.kit.threads.isEmpty ? nil : "\(p.kit.threads.count) for Reddit", p.oldWords ? "OLD WORDS" : nil].compactMap { $0 } + Place.allCases.filter { $0 != .hunt && !p.kit.links($0).isEmpty }.map(\.words)
+                print("  " + wide(p.name, 22) + wide(p.lately > 0 ? "\(p.lately)" : "-", 9) + wide(p.app == nil ? "-" : p.selling.words, 16) + wide(hunt, 16) + rest.joined(separator: ", "))
+            }
         } catch { fail(error.localizedDescription) }
         exit(0)
     }
