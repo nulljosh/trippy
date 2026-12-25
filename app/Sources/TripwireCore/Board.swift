@@ -304,6 +304,7 @@ import SwiftUI
     var thrifty: Bool { UserDefaults.standard.integer(forKey: "stopWeek") == 0 && usage?.ahead() == true }
     var room: Usage.Room { usage?.room(five: Self.stop("stopFive", Self.stops.five), week: Self.stop("stopWeek", Self.stops.week)) ?? .full }
 
+    var measure: (Engine) async -> Usage? = { await $0.measure() }   // a test answers for Claude here
     func hear(_ u: Usage) {
         usage = usage?.merged(with: u) ?? u
         if file != nil, let d = try? JSONEncoder().encode(usage) { UserDefaults.standard.set(d, forKey: "usage") }
@@ -330,15 +331,21 @@ import SwiftUI
         let most = macRoom(engine).most(want)
         guard engine.usesPlan, most > 0 else { return most }   // asking about the plan starts a program too
         // The plan is shared with everything else that uses it, so a number that has been lying around is asked for again.
-        if Date().timeIntervalSince(usage?.at ?? .distantPast) > 600, let u = await engine.measure() { hear(u) }
+        if Date().timeIntervalSince(usage?.at ?? .distantPast) > 600, let u = await measure(engine) { hear(u) }
         switch room { case .full: return most; case .one: return 1; case .none: return 0 }
     }
 
     /// Waits until a limit has reset or the Mac has room again, or until someone moves the stop in Settings.
+    /// A limit can also be reset early, so while it is the plan that is full, Claude is asked again every half hour.
     func rest(_ engine: Engine) async {
         defer { resting = nil }
+        var asked = usage?.at ?? Date()
         while !Task.isCancelled, let h = hold(engine) {
             resting = h.short; progress = h.full
+            if Date().timeIntervalSince(asked) > 1800, macRoom(engine).most(1) > 0, spent(engine) {
+                asked = Date()
+                if let u = await measure(engine) { hear(u); continue }
+            }
             try? await Task.sleep(nanoseconds: 10_000_000_000)
         }
     }

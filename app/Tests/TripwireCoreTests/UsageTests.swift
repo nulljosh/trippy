@@ -24,4 +24,17 @@ final class UsageTests: XCTestCase {
         XCTAssertEqual(Usage(five: .init(used: 0.99, resets: r)).room(five: 85, week: 95, now: r + 1), .full, "it has reset")
         XCTAssertTrue(Usage(week: .init(used: 0.5, resets: t + 6 * 86_400)).ahead(now: t)); XCTAssertFalse(Usage(week: .init(used: 0.2, resets: t + 6 * 86_400)).ahead(now: t))
     }
+
+    @MainActor func testAResetGivenEarlyEndsTheWait() async {
+        let b = Board(store: nil), e = Engine(kind: .claude, model: "haiku"), monday = Date() + 3 * 86_400
+        var asked = 0
+        b.measure = { _ in asked += 1; return Usage(week: .init(used: 0.02, resets: monday)) }
+        b.usage = Usage(week: .init(used: 0.97, resets: monday), at: Date() - 60)
+        let wait = Task { await b.rest(e) }; try? await Task.sleep(nanoseconds: 200_000_000)
+        XCTAssertNotNil(b.resting); XCTAssertEqual(asked, 0, "just heard, so not asked again")
+        wait.cancel(); await wait.value
+        b.usage = Usage(week: .init(used: 0.97, resets: monday), at: Date() - 3600)
+        await b.rest(e)
+        XCTAssertEqual(asked, 1); XCTAssertNil(b.resting); XCTAssertFalse(b.spent(e))
+    }
 }
