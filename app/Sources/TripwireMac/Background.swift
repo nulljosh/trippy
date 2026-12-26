@@ -17,6 +17,7 @@ import TripwireCore
     @Published var loginNote: String?   // why it will not open at login
     private var awake: NSObjectProtocol?
     private var hearing: Set<AnyCancellable> = []
+    private var owed = true   // the sweep this launch asked for, or one cut off by quitting, has not had its turn yet
 
     func start() {
         if Self.checking { listen(); if Self.idling { board.session = .signedIn }; Task { if Self.idling { await Check.idle() } else { await Check.run() } }; return }
@@ -25,7 +26,7 @@ import TripwireCore
         MoneyBook.shared.show()   // the Money page has its last numbers before anyone opens it
         Task { await MoneyBook.shared.load(sample: false) }
         board.tokens = KeychainStore(); board.cli = { await Board.ghToken() }; board.engineNow = { [prefs] in prefs.engine }
-        Task { await board.refresh(); sweepIfAsked(); await takeAsked(); await board.keepFresh { [weak self] in Task { await self?.takeAsked() } } }
+        Task { await board.refresh(); await takeAsked(); await board.keepFresh { [weak self] in Task { await self?.takeAsked() } } }
         Task {   // open pull requests change on GitHub while the app just sits there
             while !Task.isCancelled { try? await Task.sleep(nanoseconds: 90_000_000_000); await board.checkPulls() }
         }
@@ -59,10 +60,11 @@ import TripwireCore
         carryOn()
         Task { await board.refresh(); carryOn() }
     }
-    func stopLoop() { prefs.loop = false; board.stopGreen(); board.stop() }
+    func stopLoop() { prefs.loop = false; owed = false; board.stopGreen(); board.stop() }
 
-    /// What the iPhone asked for goes first, then whatever else is waiting.
+    /// What this launch still owes goes first, then what the iPhone asked for, then whatever else is waiting.
     func takeAsked() async {
+        sweepIfAsked()
         if let want = await board.takeSwitch() { if want { startLoop() } else { stopLoop() } }
         await board.takeAsked(width: prefs.width, openPRs: prefs.openPRs, engine: prefs.engine)
         carryOn()
@@ -76,9 +78,12 @@ import TripwireCore
     }
 
     /// `open -a Trippy --args --sweep owner/repo 5` starts on that repo, with the engine picked in Settings. `--sweep all` takes every
-    /// project until nothing is left to try. Without it, a sweep that was cut off by quitting carries on.
+    /// project until nothing is left to try. Without it, a sweep that was cut off by quitting carries on. Either one starts once,
+    /// at the first look that finds someone signed in and the list read, which can be minutes after opening. Stop calls it off.
     func sweepIfAsked() {
-        guard board.session == .signedIn, board.sweeping == nil else { return }
+        guard owed, board.session == .signedIn, board.loadedAt != nil else { return }
+        owed = false
+        guard board.sweeping == nil else { return }
         let a = CommandLine.arguments
         var want = Board.leftOver()
         if let n = a.firstIndex(of: "--sweep"), a.count > n + 1 {

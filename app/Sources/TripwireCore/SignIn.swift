@@ -123,8 +123,9 @@ extension Board {
     static let signedOutMark = "signed-out"
     static func unusable(_ e: Error) -> Bool { (e as? Trouble)?.status == 401 }
 
-    /// Checks the token with GitHub before anything on screen changes.
-    public func signIn(_ raw: String) async throws {
+    /// Checks the token with GitHub before anything on screen changes. `quiet` is the try nobody asked for: it steps aside when
+    /// someone signed in, or began to, while GitHub was answering.
+    public func signIn(_ raw: String, quiet: Bool = false) async throws {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let g = GitHub(token: t)
         let (user, scopes) = try await g.who()
@@ -132,31 +133,44 @@ extension Board {
             throw Trouble("That token cannot open pull requests on your repos. Make a new one with the repo box ticked.", status: 401)
         }
         try Task.checkCancellation()
+        if quiet, session != .out || signing > 0 { return }
         if let me, me.id != user.id { clear() }
-        me = user; github = g; token = t; session = .signedIn; signInNote = nil; trouble = nil
+        me = user; github = g; token = t; session = .signedIn; signInNote = nil; trouble = nil; stayOut = false
     }
 
     /// At launch: the saved sign-in, then the GitHub command line tool's. A refused sign-in is forgotten. One that could not be checked is kept.
+    /// The tool is asked twice, because a Mac that has only just started can be too busy to answer the first time.
     public func connect() async {
         guard let tokens, github == nil, !connecting else { return }
         connecting = true; defer { connecting = false }
         session = .checking; trouble = nil
         var why: String?
         let saved = tokens.read()
-        if saved == Self.signedOutMark { clear(); me = nil; session = .out; return }  // signing out sticks, even with the command line tool signed in
+        if saved == Self.signedOutMark { clear(); me = nil; session = .out; stayOut = true; return }  // signing out sticks, even with the command line tool signed in
         if let saved, !saved.isEmpty {
             do { try await signIn(saved); return } catch {
                 guard Self.unusable(error) else { session = .offline; trouble = error.localizedDescription; return }
                 tokens.write(""); why = error.localizedDescription
             }
         }
-        if let t = await cli?() {
+        var t = await cli?()
+        if t == nil { t = await cli?() }
+        if let t {
             do { try await signIn(t); return } catch {
                 guard Self.unusable(error) else { session = .offline; trouble = error.localizedDescription; return }
-                why = error.localizedDescription
+                why = error.localizedDescription; refused = t
             }
         }
         clear(); me = nil; session = .out; signInNote = why
+    }
+
+    /// Signed out, and nobody asked for that: the command line tool was too slow when the app opened, or its sign-in has run out since.
+    /// It is asked again every minute. Nothing on screen changes until GitHub accepts what it hands over.
+    func askAgain() async {
+        guard let cli, tokens != nil, session == .out, !stayOut, !connecting, signing == 0 else { return }
+        connecting = true; defer { connecting = false }
+        guard let t = await cli(), !t.isEmpty, t != refused else { return }
+        do { try await signIn(t, quiet: true) } catch { if Self.unusable(error) { refused = t } }
     }
 
     /// Signs in if that is still to do, then reads the issues again.
@@ -167,7 +181,7 @@ extension Board {
     }
 
     public func signOut() {
-        tokens?.write(Self.signedOutMark)
+        tokens?.write(Self.signedOutMark); stayOut = true   // it sticks for now even if the Keychain would not keep the mark
         leave(nil)
     }
 
@@ -176,6 +190,7 @@ extension Board {
         #if os(macOS)
         halt()
         #endif
+        if why != nil { refused = token }
         github = nil; token = ""; me = nil; clear(); trouble = nil; session = .out; signInNote = why
     }
     func clear() {
@@ -197,15 +212,15 @@ extension Board {
     public var hasDevice: Bool { login.ready }
 
     public func device(_ board: Board, open: @escaping @MainActor (DeviceLogin.Code) -> Void) {
-        run { [self] in
+        run(board) { [self] in
             let c = try await login.start()
             code = c; open(c)
             try await finish(board, login.wait(for: c), save: true)
         }
     }
-    public func paste(_ board: Board, _ text: String) { run { [self] in try await finish(board, GitHub.clean(text), save: true) } }
+    public func paste(_ board: Board, _ text: String) { run(board) { [self] in try await finish(board, GitHub.clean(text), save: true) } }
     /// The command line tool's token is used but not kept: the tool looks after it.
-    public func borrow(_ board: Board, _ token: String) { run { [self] in try await finish(board, token, save: false) } }
+    public func borrow(_ board: Board, _ token: String) { run(board) { [self] in try await finish(board, token, save: false) } }
     public func cancel() { task?.cancel(); task = nil; code = nil; busy = false }
 
     func finish(_ board: Board, _ token: String, save: Bool) async throws {
@@ -214,10 +229,11 @@ extension Board {
         Task { await board.refresh(); if !kept { board.trouble = "Signed in, but the Keychain would not keep it, so you will be asked again next time." } }
     }
 
-    func run(_ work: @escaping @MainActor () async throws -> Void) {
+    func run(_ board: Board, _ work: @escaping @MainActor () async throws -> Void) {
         guard !busy else { return }
-        busy = true; wrong = nil
+        busy = true; wrong = nil; board.signing += 1   // the board signs nobody in by itself while a person is at it
         task = Task {
+            defer { board.signing -= 1 }
             do { try await work() } catch { if !Task.isCancelled { wrong = error.localizedDescription } }
             if !Task.isCancelled { busy = false; code = nil }
         }
