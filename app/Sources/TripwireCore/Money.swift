@@ -89,7 +89,8 @@ public struct Sales: Equatable, Codable, Sendable {
 public struct MoneyCache: Equatable, Codable, Sendable {
     public var sales: Sales?, stripe: StripeMoney?, rates: [String: Double]
     public var at: Date?   // when they were read; a copy from before 2.7.3 has none
-    public init(sales: Sales?, stripe: StripeMoney?, rates: [String: Double], at: Date? = nil) { self.sales = sales; self.stripe = stripe; self.rates = rates; self.at = at }
+    public var cat: CatMoney?   // RevenueCat, since 2.11
+    public init(sales: Sales?, stripe: StripeMoney?, rates: [String: Double], at: Date? = nil, cat: CatMoney? = nil) { self.sales = sales; self.stripe = stripe; self.rates = rates; self.at = at; self.cat = cat }
     public static var file: URL { FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Tripwire/money.json") }
     public static func read(_ from: URL = file) -> MoneyCache? { (try? Data(contentsOf: from)).flatMap { try? JSONDecoder().decode(MoneyCache.self, from: $0) } }
     public func write(_ to: URL = file) {
@@ -220,8 +221,9 @@ public struct StripeMoney: Equatable, Codable, Sendable {
     public var income: [String: Double] = [:], lately: [String: Double] = [:], monthly: [String: Double] = [:]
     public var subscribers = 0
     public var prices: [StripePrice] = []
-    public init(income: [String: Double] = [:], lately: [String: Double] = [:], monthly: [String: Double] = [:], subscribers: Int = 0, prices: [StripePrice] = []) {
-        self.income = income; self.lately = lately; self.monthly = monthly; self.subscribers = subscribers; self.prices = prices
+    public var trials: Int?   // people in a free trial, who pay nothing yet; a copy from before 2.11 has none
+    public init(income: [String: Double] = [:], lately: [String: Double] = [:], monthly: [String: Double] = [:], subscribers: Int = 0, prices: [StripePrice] = [], trials: Int? = nil) {
+        self.income = income; self.lately = lately; self.monthly = monthly; self.subscribers = subscribers; self.prices = prices; self.trials = trials
     }
 }
 
@@ -320,7 +322,9 @@ public struct Stripe: Sendable {
         let entries: [Entry] = try await all("balance_transactions?")
         let subs: [Sub] = try await all("subscriptions?status=active")
         let prices: [Price] = try await all("prices?active=true&expand[]=data.product")
+        let trying: [Sub] = try await all("subscriptions?status=trialing")
         var m = StripeMoney()
+        m.trials = trying.count
         m.income = Self.income(entries)
         m.lately = Self.income(entries, since: now.addingTimeInterval(-30 * 86_400))
         m.monthly = Self.monthly(subs)
@@ -336,5 +340,98 @@ public struct Stripe: Sendable {
         struct Made: Decodable { let id: String }
         let new: Made = try await send("prices", post: f, once: "trippy-\(p.id)-\(cents)")
         let _: Made = try await send("products/\(p.product)", post: ["default_price": new.id])
+    }
+}
+
+/// What RevenueCat counts: people who pay again every month or year, wherever they bought, and people still in a free trial.
+public struct CatMoney: Equatable, Codable, Sendable {
+    public struct Project: Identifiable, Equatable, Codable, Sendable {
+        public let id, name: String
+        public var monthly = 0.0, revenue = 0.0   // every month, and the last 28 days
+        public var subscribers = 0, trials = 0
+        public var web = false                    // it counts Stripe as well, so Stripe's own number must not be added again
+        public init(id: String, name: String, monthly: Double = 0, revenue: Double = 0, subscribers: Int = 0, trials: Int = 0, web: Bool = false) {
+            self.id = id; self.name = name; self.monthly = monthly; self.revenue = revenue; self.subscribers = subscribers; self.trials = trials; self.web = web
+        }
+    }
+    public var projects: [Project] = []
+    public var currency = "USD"
+    public init(projects: [Project] = [], currency: String = "USD") { self.projects = projects; self.currency = currency }
+    public var monthly: [String: Double] { [currency: projects.reduce(0) { $0 + $1.monthly }] }
+    public var revenue: [String: Double] { [currency: projects.reduce(0) { $0 + $1.revenue }] }
+    public var subscribers: Int { projects.reduce(0) { $0 + $1.subscribers } }
+    public var trials: Int { projects.reduce(0) { $0 + $1.trials } }
+    public var web: Bool { projects.contains(where: \.web) }
+}
+
+/// Every month, from everywhere. RevenueCat counts Stripe too when Stripe is one of its apps, and then Stripe is not added again.
+public struct Monthly: Equatable, Sendable {
+    public let money: [String: Double], subscribers: Int, trials: Int
+    public init(stripe: StripeMoney?, cat: CatMoney?) {
+        let both = cat?.web != true
+        var m = cat?.monthly.filter { $0.value != 0 } ?? [:]
+        if both { m.merge(stripe?.monthly ?? [:], uniquingKeysWith: +) }
+        money = m
+        subscribers = (cat?.subscribers ?? 0) + (both ? stripe?.subscribers ?? 0 : 0)
+        trials = (cat?.trials ?? 0) + (both ? stripe?.trials ?? 0 : 0)
+    }
+    public var note: String { "\(subscribers.formatted()) \(subscribers == 1 ? "subscriber" : "subscribers")" + (trials > 0 ? ", \(trials.formatted()) in a trial" : "") }
+}
+
+/// RevenueCat's own API, version 2, with a secret key that may read projects and charts.
+public struct RevenueCat: Sendable {
+    let key: String
+    public init(_ key: String) { self.key = key }
+    /// The currencies it will answer in. Anything else comes back in US dollars.
+    static let currencies: Set<String> = ["USD", "EUR", "GBP", "AUD", "CAD", "JPY", "BRL", "KRW", "CNY", "MXN", "SEK", "PLN", "NZD", "CHF", "DKK", "HKD", "IDR", "INR", "KES", "MYR", "NOK", "PKR", "SGD", "TRY", "TWD", "ZAR"]
+
+    struct Refusal: Decodable { let message: String? }
+    struct List<Item: Decodable & Sendable>: Decodable, Sendable { let items: [Item]; let next_page: String? }
+    struct Project: Decodable, Sendable { let id, name: String }
+    struct App: Decodable, Sendable { let id: String; let type: String? }
+    struct Overview: Decodable, Sendable { struct Metric: Decodable, Sendable { let id: String; let value: Double? }; let metrics: [Metric]; let currency: String? }
+
+    func send<T: Decodable>(_ path: String) async throws -> T {
+        var r = URLRequest(url: URL(string: "https://api.revenuecat.com/v2/" + path)!, timeoutInterval: 30)
+        r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        for again in [true, false] {
+            let (d, res) = try await URLSession.shared.data(for: r)
+            let h = res as? HTTPURLResponse
+            // Charts answer 25 times a minute. One wait, as long as it asks for, then the answer or the reason.
+            if h?.statusCode == 429, again { try await Task.sleep(nanoseconds: UInt64(min(Double(h?.value(forHTTPHeaderField: "Retry-After") ?? "") ?? 5, 30) * 1e9)); continue }
+            guard h?.statusCode == 200 else { throw Trouble("RevenueCat: " + ((try? JSONDecoder().decode(Refusal.self, from: d))?.message ?? "no answer")) }
+            return try JSONDecoder().decode(T.self, from: d)
+        }
+        throw Trouble("RevenueCat: no answer")
+    }
+    /// Every page of a list, up to five hundred things.
+    func all<T: Decodable & Sendable>(_ path: String, id: (T) -> String) async throws -> [T] {
+        var out: [T] = []
+        for _ in 0..<5 {
+            let p: List<T> = try await send(path + "?limit=100" + (out.last.map { "&starting_after=\(id($0))" } ?? ""))
+            out += p.items
+            if p.next_page == nil || p.items.isEmpty { break }
+        }
+        return out
+    }
+
+    static func fill(_ p: inout CatMoney.Project, _ o: Overview) {
+        func v(_ id: String) -> Double { o.metrics.first { $0.id == id }?.value ?? 0 }
+        p.monthly = v("mrr"); p.revenue = v("revenue"); p.subscribers = Int(v("active_subscriptions")); p.trials = Int(v("active_trials"))
+    }
+
+    public func money(in home: String = Cash.home) async throws -> CatMoney {
+        let currency = Self.currencies.contains(home) ? home : "USD"
+        var out = CatMoney(currency: currency)
+        let projects: [Project] = try await all("projects") { $0.id }
+        for p in projects {
+            var one = CatMoney.Project(id: p.id, name: p.name)
+            let o: Overview = try await send("projects/\(p.id)/metrics/overview?currency=\(currency)")
+            Self.fill(&one, o)
+            // Not being allowed to list the apps only means Stripe may be counted twice, so it is not a reason to show nothing.
+            if let apps: [App] = try? await all("projects/\(p.id)/apps", id: { $0.id }) { one.web = apps.contains { ["stripe", "rc_billing", "paddle"].contains($0.type ?? "") } }
+            out.projects.append(one)
+        }
+        return out
     }
 }

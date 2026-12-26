@@ -5,7 +5,7 @@ import TripwireStore
 
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
-    case all, pulls, tests, apps, progress, money, repo(String)
+    case all, pulls, tests, apps, progress, money, launch, repo(String)
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
@@ -15,6 +15,7 @@ enum Filter: Hashable {
         case .apps: "App Store"
         case .progress: "Progress"
         case .money: "Money"
+        case .launch: "Launch"
         case .repo(let r): String(r.split(separator: "/").last ?? "")
         }
     }
@@ -22,7 +23,7 @@ enum Filter: Hashable {
         switch self {
         case .all: b.issues
         case .pulls: b.issues.filter { b.stage($0) == .pr }
-        case .tests, .apps, .progress, .money: []
+        case .tests, .apps, .progress, .money, .launch: []
         case .repo(let r): b.issues(in: r)
         }
     }
@@ -42,6 +43,7 @@ struct RootView: View {
     @AppStorage("shutPiles") private var closed = Fold.usual
     @AppStorage("sidebar") private var stored = true
     var side: Bool?   // for pictures
+    var opened: String?   // the app whose launch words are showing, for pictures
     var shown: Bool { side ?? stored }
 
     /// The list in the order it is drawn, so the arrow keys move the way the eye does.
@@ -62,6 +64,8 @@ struct RootView: View {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
             if filter == .money {
                 MoneyPage(sample: board.isSample, under: !shown).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+            } else if filter == .launch {
+                LaunchPage(board: board, under: !shown, open: opened) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .progress {
                 ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0.filter }.equatable()
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
@@ -152,6 +156,7 @@ struct Sidebar: View {
                     row(.apps, icon: "bag", count: board.turned.count, wrong: true)
                     row(.progress, icon: "chart.xyaxis.line")
                     row(.money, icon: "dollarsign.circle")
+                    row(.launch, icon: "megaphone")
                     let shares = board.shares, hands = board.hands, repos = board.repos, rest = repos.filter { r in !hands.contains { $0.repo == r.repo } }
                     if !hands.isEmpty {
                         head("Working on now")

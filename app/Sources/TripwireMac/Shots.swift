@@ -20,6 +20,10 @@ import TripwireStore
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .progress), 1160, 665, dark, "\(folder)/progress-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .money), 1160, 860, dark, "\(folder)/money-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .money), 900, 640, dark, "\(folder)/money-small-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .launch), 1160, 900, dark, "\(folder)/launch-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .launch, opened: "1"), 1160, 1240, dark, "\(folder)/launch-words-\(tag).png")
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .launch), 900, 640, dark, "\(folder)/launch-small-\(tag).png")
+            shot(LaunchPage(board: board).background(Look.bg), 440, 900, dark, "\(folder)/launch-phone-\(tag).png")
             shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .progress), 900, 520, dark, "\(folder)/progress-small-\(tag).png")
             shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 560, 860, dark, "\(folder)/progress-week-\(tag).png")
             // For the site on a phone.
@@ -186,6 +190,7 @@ import TripwireStore
         film(root(.tests), 20) { _ in }
         film(root(.progress), 24) { _ in }
         film(root(.money), 24) { _ in }
+        film(root(.launch), 24) { _ in }
         film(root(.apps), 24) { _ in }
         let i = Issue(repo: "you/harbour", number: 41, title: t0, body: b.rejections["1"]!.said, author: "you", updated: Date())
         b.issues.insert(i, at: 0)

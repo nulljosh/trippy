@@ -44,7 +44,7 @@ struct Home: View {
     var repo: String? { page.flatMap { $0.hasPrefix("repo:") ? String($0.dropFirst(5)) : nil } }
     var pile: String { repo == nil ? page ?? "Issues" : "Issues" }
     @State private var writing = false
-    static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("App Store", "bag"), ("Progress", "chart.xyaxis.line"), ("Money", "dollarsign.circle")]
+    static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("App Store", "bag"), ("Progress", "chart.xyaxis.line"), ("Money", "dollarsign.circle"), ("Launch", "megaphone")]
     static let tests = "Tests"
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open, .failed, .person])]
@@ -64,6 +64,7 @@ struct Home: View {
                         .task { await board.tally(olderThan: 60) }
                 } else if page == "App Store" { PhoneStore(board: board, picked: $app, signing: $signing).bottomBar { if !board.apps.isEmpty { bar } } }
                 else if page == "Money" { MoneyPage(sample: board.isSample).background(Look.bg).navigationTitle("Money").navigationBarTitleDisplayMode(.inline) }
+                else if page == "Launch" { LaunchPage(board: board).background(Look.bg).navigationTitle("Launch").navigationBarTitleDisplayMode(.inline) }
                 else { list }
             }
             .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 440)
