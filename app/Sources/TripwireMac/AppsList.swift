@@ -15,6 +15,7 @@ struct AppsList: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 2) {
+                if app != nil, !board.apps.isEmpty { Button { app = nil; picked = nil } label: { Label("All Apps", systemImage: "square.grid.2x2").foregroundColor(Look.sub).padding(8).contentShape(Rectangle()) }.buttonStyle(.plain) }
                 ForEach(board.shelves, id: \.name) { s in
                     let shut = Fold.set(closed).contains(s.name)
                     Fold(name: s.name, count: s.apps.count, shut: shut) { withAnimation(.easeOut(duration: 0.15)) { closed = Fold.flip(s.name, in: closed) } }
@@ -46,10 +47,10 @@ struct AppsList: View {
 
     func row(_ a: StoreApp) -> some View {
         Button { app = a.id; picked = nil } label: {
-            HStack(spacing: 8) {
-                StoreIcon(board: board, app: a, size: 32)
+            HStack(spacing: 12) {
+                StoreIcon(board: board, app: a, size: 44)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(board.short(a)).lineLimit(1).help(a.name)
+                    Text(board.short(a)).fontWeight(.medium).lineLimit(1).help(a.name)
                     Text(a.standing + (a.stage == .rejected && board.rejections[a.id]?.answered == true ? ", answered" : "")).font(.callout).foregroundColor(Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)

@@ -146,6 +146,7 @@ public struct SearchWords: Identifiable, Hashable, Sendable {
     public let id: String, locale: String, name: String, subtitle: String, about: String
     public var field: String
     public static let room = 100
+    public init(id: String, locale: String, name: String, subtitle: String, about: String, field: String) { self.id = id; self.locale = locale; self.name = name; self.subtitle = subtitle; self.about = about; self.field = field }
 
     static func parts(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
     public static func tidy(_ s: String) -> String {

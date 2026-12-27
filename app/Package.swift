@@ -13,6 +13,6 @@ let package = Package(
         .target(name: "TripwireStore", dependencies: ["TripwireCore"], swiftSettings: regex),
         .executableTarget(name: "TripwireMac", dependencies: ["TripwireCore", "TripwireStore"]),
         .executableTarget(name: "tripwire-cli", dependencies: ["TripwireCore"], path: "Sources/tripwire"),
-        .testTarget(name: "TripwireCoreTests", dependencies: ["TripwireCore"]),
+        .testTarget(name: "TripwireCoreTests", dependencies: ["TripwireCore", "TripwireStore"]),
     ]
 )

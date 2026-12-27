@@ -68,9 +68,11 @@ struct RootView: View {
         HStack(spacing: 0) {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
             if filter == .money {
-                MoneyPage(sample: board.isSample, under: !shown).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+                MoneyPage(sample: board.isSample, under: !shown, board: board) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .launch {
                 LaunchPage(board: board, under: !shown, open: opened) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+            } else if filter == .apps, app == nil, picked == nil, !board.apps.isEmpty {
+                AppShelves(board: board, under: !shown) { app = $0.id }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filter == .progress {
                 ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0.filter }.equatable()
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
@@ -83,7 +85,7 @@ struct RootView: View {
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i) { if let n = sections.flatMap(\.1).first(where: { $0.id != i.id && board.ask($0) != nil }) { picked = n.id } }.id(i.id) }
-                else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
+                else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) {
                     StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
                 }
                 else if filter != .pulls, filter != .tests, !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }

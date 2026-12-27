@@ -1,19 +1,24 @@
 import SwiftUI
 import TripwireCore
 
-/// One app on the App Store: where it stands, what Apple wants, its search words, and everything else App Store Connect does.
+/// One app on the App Store: its store page to edit, where it stands, and everything else App Store Connect does.
 public struct StorePage: View {
     @ObservedObject var board: Board
     let app: StoreApp, engine: Engine, fix: (StoreApp) -> Void, open: (Issue) -> Void
-    @State private var tab = Self.first
-    static var first = Tab.overview
-    public static var opensOnWords: Bool { get { first == .words } set { first = newValue ? .words : .overview } }   // for the pictures
-    public init(board: Board, app: StoreApp, engine: Engine, fix: @escaping (StoreApp) -> Void, open: @escaping (Issue) -> Void) { self.board = board; self.app = app; self.engine = engine; self.fix = fix; self.open = open }
+    @State private var tab: Tab
+    static var first: Tab?
+    public static var opensOnWords: Bool { get { first == .words } set { first = newValue ? .words : nil } }   // for the pictures
+    public init(board: Board, app: StoreApp, engine: Engine, fix: @escaping (StoreApp) -> Void, open: @escaping (Issue) -> Void) {
+        self.board = board; self.app = app; self.engine = engine; self.fix = fix; self.open = open
+        _tab = State(initialValue: Self.first ?? (app.stage == .rejected ? .overview : .listing))   // what Apple wants comes first
+    }
 
     enum Tab: String, CaseIterable, Identifiable {
-        case overview = "Overview", words = "Search Words", versions = "Versions", metadata = "Listing", media = "Pictures", builds = "Builds", testflight = "TestFlight", reviews = "Reviews"
+        case listing = "Store Page", overview = "Status", reviews = "Reviews"
+        case words = "Search Words", versions = "Versions", media = "Videos and Frames", builds = "Builds", testflight = "TestFlight"
         case submissions = "Submissions", purchases = "Purchases", events = "Events", cloud = "Xcode Cloud", timeline = "Timeline"
         var id: String { rawValue }
+        static let shown: [Tab] = [.listing, .overview, .reviews], rest: [Tab] = allCases.filter { !shown.contains($0) }
     }
     var asc: ASCApp { ASCApp(id: app.id, name: app.name, bundleId: app.bundle) }
 
@@ -22,49 +27,43 @@ public struct StorePage: View {
             switch tab {
             case .overview: Overview(board: board, app: app, engine: engine, fix: fix, open: open)
             case .words: WordsPage(board: board, app: app, engine: engine)
+            case .listing where board.isSample: ListingPage(board: board, app: app, engine: engine)
             default: if Shell.find("asc") == nil { Blank("This part needs the asc tool", "It is free. Install it, sign in once, and the rest of App Store Connect shows up here.") } else { more }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .safeAreaInset(edge: .top, spacing: 0) {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    StoreIcon(board: board, app: app, size: 40)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(app.name).font(.title2.weight(.bold)).lineLimit(1)
-                        Text(board.home(app) ?? app.bundle).font(.callout).foregroundColor(Look.sub).lineLimit(1)
+            VStack(alignment: .leading, spacing: 16) {
+                HStack(spacing: 16) {
+                    StoreIcon(board: board, app: app, size: 72)
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(app.name).font(.title.weight(.bold)).lineLimit(1).minimumScaleFactor(0.7)
+                        ViewThatFits(in: .horizontal) { HStack(spacing: 16) { states }; VStack(alignment: .leading, spacing: 4) { states } }
                     }
                     Spacer(minLength: 0)
                     Button("Open") { NSWorkspace.shared.open(app.page) }.buttonStyle(QuietButton(height: 28)).help("Open in App Store Connect").fixedSize()
-                }.padding(.horizontal, 24).padding(.top, 24).padding(.bottom, 8)
-                GeometryReader { g in tabs(Self.fitting(g.size.width)) }.frame(height: 28).padding(.horizontal, 16).padding(.bottom, 8)
-            }.background(Look.bg)
+                }.padding(.horizontal, 24)
+                tabs.padding(.horizontal, 16)
+            }.padding(.top, 24).padding(.bottom, 8).background(Look.bg)
         }
         .font(.body).foregroundColor(Look.text).tint(Look.accent)
     }
 
-    /// How many tabs go beside each other, worked out from their words. ViewThatFits built every row to measure it, and each More menu it threw
-    /// away made the window lay itself out again, which built them all again.
-    static func fitting(_ width: CGFloat) -> Int {
-        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
-        let each = Tab.allCases.map { ceil(($0.rawValue as NSString).size(withAttributes: [.font: font]).width) + 16 }
-        return [13, 9, 7, 5].first { n in
-            let more = each.dropFirst(n).max().map { $0 + 16 } ?? -4   // the menu can hold any of the names it hides, and has an arrow
-            return each.prefix(n).reduce(0) { $0 + $1 + 4 } + more <= width
-        } ?? 3
+    var states: some View {
+        ForEach(app.latest) { v in
+            HStack(spacing: 4) { StageDot(v.stage); Text("\(v.device) \(v.number)") }.font(.callout).foregroundColor(Look.sub).lineLimit(1).fixedSize().help(v.stage.words)
+        }
     }
 
-    func tabs(_ n: Int) -> some View {
-        let shown = Tab.allCases.prefix(n), rest = Array(Tab.allCases.dropFirst(n))
-        return HStack(spacing: 4) {
-            ForEach(shown) { t in
+    var tabs: some View {
+        HStack(spacing: 4) {
+            ForEach(Tab.shown) { t in
                 Button { tab = t } label: { name(t.rawValue, on: tab == t) }.buttonStyle(.plain).accessibilityAddTraits(tab == t ? .isSelected : [])
             }
-            if !rest.isEmpty {
-                Menu { ForEach(rest) { t in Button(t.rawValue) { tab = t } } } label: { Text(rest.contains(tab) ? tab.rawValue : "More").font(.callout.weight(rest.contains(tab) ? .semibold : .regular)) }
-                    .menuStyle(.borderlessButton).fixedSize().padding(.horizontal, 8).frame(height: 28).background(rest.contains(tab) ? Look.raised : .clear, in: Capsule())
-            }
-        }.fixedSize()
+            let on = Tab.rest.contains(tab)
+            Menu { ForEach(Tab.rest) { t in Button(t.rawValue) { tab = t } } } label: { Text(on ? tab.rawValue : "More").font(.callout.weight(on ? .semibold : .regular)) }
+                .menuStyle(.borderlessButton).fixedSize().padding(.horizontal, 8).frame(height: 28).background(on ? Look.raised : .clear, in: Capsule())
+        }
     }
     func name(_ s: String, on: Bool) -> some View {
         Text(s).font(.callout.weight(on ? .semibold : .regular)).foregroundColor(on ? Look.text : Look.sub).padding(.horizontal, 8).frame(height: 28).background(on ? Look.raised : .clear, in: Capsule()).contentShape(Capsule())
@@ -72,8 +71,8 @@ public struct StorePage: View {
 
     @ViewBuilder var more: some View {
         switch tab {
+        case .listing: ListingPage(board: board, app: app, engine: engine)
         case .versions: VersionsView(app: asc)
-        case .metadata: MetadataView(app: asc)
         case .media: MediaView(app: asc)
         case .builds: BuildsView(app: asc)
         case .testflight: TestFlightView(app: asc)
@@ -85,6 +84,35 @@ public struct StorePage: View {
         case .timeline: TimelineView(app: asc)
         case .overview, .words: EmptyView()
         }
+    }
+}
+
+/// Every app as its icon, the way a phone shows them.
+public struct AppShelves: View {
+    @ObservedObject var board: Board
+    let under: Bool, pick: (StoreApp) -> Void
+    public init(board: Board, under: Bool = false, pick: @escaping (StoreApp) -> Void) { self.board = board; self.under = under; self.pick = pick }
+    public var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 32) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("App Store").font(.title.weight(.bold))
+                    Text(board.owed.isEmpty ? "Pick an app to change its page, answer Apple or see its builds." : "\(board.owed.count) turned down. Pick one to answer Apple.").font(.callout).foregroundColor(Look.sub)
+                }
+                ForEach(board.shelves, id: \.name) { s in
+                    VStack(alignment: .leading, spacing: 16) {
+                        Text("\(s.name)  \(s.apps.count)").font(.title3.weight(.semibold).monospacedDigit())
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 104, maximum: 128), spacing: 16, alignment: .top)], alignment: .leading, spacing: 24) {
+                            ForEach(s.apps) { a in
+                                Button { pick(a) } label: {
+                                    VStack(spacing: 8) { StoreIcon(board: board, app: a, size: 80); Text(board.short(a)).font(.callout).lineLimit(2).multilineTextAlignment(.center) }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                                }.buttonStyle(.plain).help("\(a.name), \(a.standing)")
+                            }
+                        }
+                    }
+                }
+            }.padding(24).padding(.top, under ? 20 : 0).frame(maxWidth: 1100, alignment: .leading).frame(maxWidth: .infinity)
+        }.foregroundColor(Look.text).background(Look.bg).task { await board.loadApps(olderThan: 300) }
     }
 }
 

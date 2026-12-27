@@ -139,7 +139,7 @@ final class StoreTests: XCTestCase {
 
     func testAnAppThatIsNotOnSaleTakesItsIconFromItsBuild() {
         let d = Data(#"{"data":[{"type":"builds","id":"1","attributes":{"iconAssetToken":{"templateUrl":"https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/{w}x{h}bb.{f}","width":120,"height":120}}}]}"#.utf8)
-        XCTAssertEqual(Board.icon(build: d)?.absoluteString, "https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/128x128bb.png")
+        XCTAssertEqual(Board.icon(build: d)?.absoluteString, "https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/512x512bb.png")
         XCTAssertNil(Board.icon(build: Data(#"{"data":[]}"#.utf8)))
     }
 

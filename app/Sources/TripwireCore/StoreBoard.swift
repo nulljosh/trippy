@@ -68,11 +68,11 @@ public extension Board {
     nonisolated static func icon(build d: Data) -> URL? {
         struct R: Decodable { struct B: Decodable { struct A: Decodable { struct T: Decodable { let templateUrl: String? }; let iconAssetToken: T? }; let attributes: A? }; let data: [B] }
         guard let t = (try? JSONDecoder().decode(R.self, from: d))?.data.first?.attributes?.iconAssetToken?.templateUrl else { return nil }
-        return URL(string: t.replacingOccurrences(of: "{w}", with: "128").replacingOccurrences(of: "{h}", with: "128").replacingOccurrences(of: "{f}", with: "png"))
+        return URL(string: t.replacingOccurrences(of: "{w}", with: "512").replacingOccurrences(of: "{h}", with: "512").replacingOccurrences(of: "{f}", with: "png"))
     }
     nonisolated static func icons(_ d: Data) -> [String: URL] {
         struct R: Decodable { struct A: Decodable { let trackId: Int; let artworkUrl100: URL? }; let results: [A] }
-        return Dictionary(((try? JSONDecoder().decode(R.self, from: d))?.results ?? []).compactMap { a in a.artworkUrl100.map { (String(a.trackId), $0) } }) { a, _ in a }
+        return Dictionary(((try? JSONDecoder().decode(R.self, from: d))?.results ?? []).compactMap { a in a.artworkUrl100.map { (String(a.trackId), URL(string: $0.absoluteString.replacingOccurrences(of: "100x100", with: "512x512")) ?? $0) } }) { a, _ in a }
     }
 
     /// True when no country sells it. Nil when the answer says nothing.

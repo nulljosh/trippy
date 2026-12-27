@@ -133,9 +133,13 @@ import SwiftUI
 public struct MoneyPage: View {
     @ObservedObject var book = MoneyBook.shared
     @ObservedObject var stripe = StripeSession.shared
+    @ObservedObject var launch = LaunchBook.shared   // what each app sells
     let sample: Bool
     var under = false
-    public init(sample: Bool, under: Bool = false) { self.sample = sample; self.under = under }
+    var board: Board?
+    var show: ((StoreApp) -> Void)?
+    public init(sample: Bool, under: Bool = false, board: Board? = nil, show: ((StoreApp) -> Void)? = nil) { self.sample = sample; self.under = under; self.board = board; self.show = show }
+    @State private var every = false      // all the ideas, not the first few
     @State private var key = ""
     @State private var catKey = ""
     @State private var vendor = ""
@@ -161,7 +165,7 @@ public struct MoneyPage: View {
             else { GeometryReader { g in page(narrow: g.size.width < 620) } }
         }
         .foregroundColor(Look.text)
-        .task { await book.load(sample: sample) }
+        .task { await book.load(sample: sample); if let board { await launch.load(board) } }
         .refreshable { await book.load(sample: sample, force: true) }
         .alert(asked?.title ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), presenting: asked) { c in
             Button("Change the Price") { Task { await c.go() } }
@@ -205,6 +209,7 @@ public struct MoneyPage: View {
                             .frame(height: 160)
                     }
                 }
+                if let s = book.sales { more(s, narrow) }
                 if book.noVendor { vendorField }
                 if let s = book.sales { apps(s, narrow) } else if book.reading, Self.elsewhere == nil { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
                 // Who pays comes before the prices. Until RevenueCat is connected its offer waits at the bottom.
@@ -226,9 +231,42 @@ public struct MoneyPage: View {
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous)).accessibilityElement(children: .combine)
     }
 
+    static let marks: [Income.Idea.Kind: String] = [.sell: "cart.badge.plus", .sooner: "hand.tap", .yearly: "calendar", .first: "star", .spike: "chart.line.uptrend.xyaxis"]
+
+    /// What the numbers say, then what would bring in more, the most people first.
+    @ViewBuilder func more(_ s: Sales, _ narrow: Bool) -> some View {
+        let says = Income.says(s, launch.pitches), ideas = Income.ideas(s, launch.pitches, rates: book.rates)
+        if !says.isEmpty { VStack(alignment: .leading, spacing: 4) { ForEach(says, id: \.self) { Text($0).fixedSize(horizontal: false, vertical: true) } } }
+        if !ideas.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("How to make more").font(.headline).padding(.bottom, 8)
+                ForEach(every ? ideas : Array(ideas.prefix(5))) { i in
+                    let a = launch.pitches.first { $0.id == i.app }?.app
+                    Divider()
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Image(systemName: Self.marks[i.kind]!).foregroundColor(Look.accent).frame(width: 18).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(i.title).fontWeight(.medium)
+                            Text(i.why).font(.callout).foregroundColor(Look.sub)
+                        }.fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 12)
+                        if let a, let show, !narrow { Button("Show the App") { show(a) }.buttonStyle(QuietButton(height: 28)).fixedSize() }
+                    }.padding(.vertical, 8)
+                }
+                if ideas.count > 5 {
+                    Divider()
+                    Button(every ? "Show fewer" : "Show all \(ideas.count)") { withAnimation(.easeOut(duration: 0.15)) { every.toggle() } }.buttonStyle(.plain).font(.callout).foregroundColor(Look.sub).frame(minHeight: 32)
+                }
+            }
+        }
+    }
+
+    /// What a hundred downloads of this app has made. A dash until there are enough to say.
+    func each(_ a: AppMoney) -> String { a.downloads < 30 ? "–" : Cash.total(a.income, rates: book.rates).map { ($0 / Double(a.downloads) * 100).formatted(.currency(code: Cash.home)) } ?? "–" }
+
     func apps(_ s: Sales, _ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack { Text("Apps").font(.headline); Spacer(); Group { if !narrow { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing) }; Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub)
+            HStack { Text("Apps").font(.headline); Spacer(); Group { if !narrow { Text("30 days").frame(width: 70, alignment: .trailing); Text("Downloads").frame(width: 80, alignment: .trailing); Text("Per 100").frame(width: 80, alignment: .trailing) }; Text("Made").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub)
                 #if os(macOS)
                 Color.clear.frame(width: 90, height: 1)
                 #endif
@@ -239,7 +277,7 @@ public struct MoneyPage: View {
                 HStack {
                     Text(a.name).lineLimit(1)
                     Spacer()
-                    Group { if !narrow { Text(a.lately.formatted()).frame(width: 70, alignment: .trailing); Text(a.downloads.formatted()).frame(width: 80, alignment: .trailing) }; Text(words(a.income)).frame(width: 110, alignment: .trailing) }.monospacedDigit()
+                    Group { if !narrow { Text(a.lately.formatted()).frame(width: 70, alignment: .trailing); Text(a.downloads.formatted()).frame(width: 80, alignment: .trailing); Text(each(a)).frame(width: 80, alignment: .trailing) }; Text(words(a.income)).frame(width: 110, alignment: .trailing) }.monospacedDigit()
                     #if os(macOS)   // the price is set through asc, which only runs on a Mac
                     Menu("Price") {
                         ForEach(Self.prices, id: \.self) { p in

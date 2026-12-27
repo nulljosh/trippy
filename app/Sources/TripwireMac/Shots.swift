@@ -29,7 +29,8 @@ import TripwireStore
             // For the site on a phone.
             shot(MoneyPage(sample: true).background(Look.bg), 440, 760, dark, "\(folder)/money-phone-\(tag).png")
             shot(ProgressPage(tallies: board.tallies, left: board.left).background(Look.bg), 440, 760, dark, "\(folder)/progress-phone-\(tag).png")
-            StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
+            shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps, app: board.apps.first { $0.stage == .draft }?.id ?? board.apps[0].id), 1160, 900, dark, "\(folder)/listing-\(tag).png")
+            StorePage.opensOnWords = true; shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps, app: board.apps[0].id), 1160, 740, dark, "\(folder)/words-\(tag).png"); StorePage.opensOnWords = false
             let busy = Board.sample(sweeping: true)
             shot(RootView(board: busy, prefs: prefs, showNew: .constant(false), picked: "you/ferry#31"), 1160, 740, dark, "\(folder)/sweeping-\(tag).png")
             shot(RootView(board: busy, prefs: prefs, showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")
@@ -72,6 +73,8 @@ import TripwireStore
             }
         }
         shot(ProgressPage(tallies: board.tallies, left: board.left, span: .week).background(Look.bg), 800, 1000, true, "\(folder)/mine-week.png")
+        // One app's store page, with time to read it from Apple.
+        for a in board.apps.filter({ a in ["Plain", "Talli"].contains { a.name.hasPrefix($0) } }) { shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: .apps, app: a.id), 1440, 1520, false, "\(folder)/mine-app-\(board.short(a)).png", wait: 25) }
         exit(0)
     }
 
@@ -98,8 +101,9 @@ import TripwireStore
         prefs.kind = was; exit(0)
     }
 
-    static func shot<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool, _ path: String) {
-        let host = stage(v, w, tall, dark)
+    static func shot<V: View>(_ v: V, _ w: CGFloat, _ tall: CGFloat?, _ dark: Bool, _ path: String, wait: Double = 0) {
+        let host = stage(v, w, tall, dark), until = Date().addingTimeInterval(wait)
+        while Date() < until { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
         for _ in 0..<6 { host.layoutSubtreeIfNeeded(); RunLoop.main.run(until: Date().addingTimeInterval(0.15)) }
         host.window?.makeFirstResponder(nil)   // a field being typed in is left out of a bitmap
         snap(host, path); print(path)
@@ -187,7 +191,7 @@ import TripwireStore
             }
             host.window?.contentView = nil; from += frames
         }
-        func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showNew: .constant(false), filter: f, picked: picked) }
+        func root(_ f: Filter, _ picked: String? = nil) -> RootView { RootView(board: b, prefs: prefs, showNew: .constant(false), filter: f, picked: picked, app: StorePage.opensOnWords ? b.apps[0].id : nil) }
         film(root(.pulls, "you/harbour#9"), 20) { _ in }
         film(root(.tests), 20) { _ in }
         film(root(.progress), 24) { _ in }
