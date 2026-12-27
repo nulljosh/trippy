@@ -33,6 +33,13 @@ import TripwireCore
         // Turned on somewhere other than the switch, or the login item was never made. Taking it out of System Settings later sticks.
         if prefs.background, !UserDefaults.standard.bool(forKey: "loginAsked") { addToLogin() }
         listen()
+        // `open -a Trippy --args --connect` starts the sign-ins that are missing, one after the other. The browser still asks before anything is allowed.
+        if CommandLine.arguments.contains("--connect") {
+            Task {
+                await board.refresh()
+                await LaunchBook.shared.connect(board); await MoneyBook.shared.connect()
+            }
+        }
         Task { while !Task.isCancelled { await Update.shared.look(olderThan: 6 * 3600); try? await Task.sleep(nanoseconds: 3_600_000_000_000) } }
     }
 

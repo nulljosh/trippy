@@ -37,7 +37,7 @@ enum CatSignIn {
         let door = try Door(state: state)
         defer { door.close() }
         await MainActor.run { _ = NSWorkspace.shared.open(page(client: client, state: state, proof: proof)) }
-        let code = try await door.wait(300)
+        let code = try await door.wait(1800)
         return try await CatPass.ask(["grant_type": "authorization_code", "code": code, "client_id": client, "redirect_uri": back, "code_verifier": proof])
     }
 
@@ -77,6 +77,9 @@ enum CatSignIn {
         func close() { ear.cancel() }
     }
 }
+/// How a sign-in asked for from the command line went. Never what was given.
+func say(_ who: String, _ ok: Bool, _ trouble: String?) { FileHandle.standardError.write(Data("\(who): \(ok ? "connected" : trouble ?? "not connected")\n".utf8)) }
+
 /// Product Hunt the same way. It only returns to a secure address, so a page on Trippy's site hands the answer to this Mac.
 enum HuntSignIn {
     static let client = "-mAH37becanEskRAZof5_sC0Q9X-LED3N3EYFq81BhM"   // Trippy's public name there; this kind of app has no secret
@@ -94,7 +97,7 @@ enum HuntSignIn {
         let door = try CatSignIn.Door(state: state, from: "Product Hunt")
         defer { door.close() }
         await MainActor.run { _ = NSWorkspace.shared.open(page(state: state, proof: proof)) }
-        let code = try await door.wait(300)
+        let code = try await door.wait(1800)
         var r = URLRequest(url: URL(string: "https://api.producthunt.com/v2/oauth/token")!, timeoutInterval: 30)
         r.httpMethod = "POST"; r.setValue("application/json", forHTTPHeaderField: "Content-Type"); r.setValue("application/json", forHTTPHeaderField: "Accept")
         r.httpBody = try JSONSerialization.data(withJSONObject: ["client_id": client, "redirect_uri": back, "code": code, "grant_type": "authorization_code", "code_verifier": proof])

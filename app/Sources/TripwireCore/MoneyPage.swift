@@ -113,6 +113,10 @@ import SwiftUI
 
     #if os(macOS)
     /// Both open the person's own browser, where they are signed in already. They press Allow there.
+    public func connect() async {
+        if !catConnected { await openCat() }
+        say("RevenueCat", catConnected && cat != nil, trouble)
+    }
     func openCat() async {
         guard !allowing else { return }
         allowing = true; trouble = nil; defer { allowing = false }

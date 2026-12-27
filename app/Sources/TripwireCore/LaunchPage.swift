@@ -78,6 +78,12 @@ import SwiftUI
     }
 
     #if os(macOS)
+    /// Asked for when Trippy was opened, so the page may not have been looked at yet.
+    public func connect(_ board: Board) async {
+        await readHunt()
+        if !cache.hunted { await openHunt(board) }
+        say("Product Hunt", cache.hunted, trouble)
+    }
     func openHunt(_ board: Board) async {
         guard !allowing, !board.isSample else { return }
         allowing = true; trouble = nil; defer { allowing = false }
