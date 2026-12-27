@@ -17,3 +17,6 @@ The time left is one number (`Tally.eta`), never a range. Try a new formula on t
 - Model: Claude unless the person picks another. Nothing switches it by itself; the local model is for offline work and tiny patches. Stripe (its own CLI), RevenueCat and Product Hunt sign in through the browser, with no key to paste.
 
 Safety that must stay: `claude --restricted` with no Bash, the token only in git's credential helper, `Fixer.refuse` paths, strangers' issues never swept, no answer to Apple and no change to App Store Connect without a click, and nothing merges without a person unless auto-merge is on and real tests passed twice.
+
+## The loop
+The `/trippy` loop is handed off in `docs/LOOP-HANDOFF.md`: current state, next steps in order, and the restart prompt. Read it before restarting the loop.
