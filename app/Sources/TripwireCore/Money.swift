@@ -64,6 +64,29 @@ public struct Sales: Equatable, Codable, Sendable {
                      days: days.map { d in Day(date: d.0, downloads: d.1.filter(\.first).reduce(0) { $0 + $1.units }) })
     }
 
+    /// Apple's website answers for one app at a time, day by day.
+    static func web(_ all: [(id: String, name: String, said: Data)]) throws -> Sales {
+        struct Doc: Decodable {
+            struct Day: Decodable { let date: String; let value: Double? }
+            struct Measure: Decodable { let measure: String; let total: Double?; let data: [Day]? }
+            struct Result: Decodable { let results: [Measure] }
+            let result: Result
+        }
+        var days: [String: Int] = [:]
+        let apps = try all.map { a -> AppMoney in
+            let m = try JSONDecoder().decode(Doc.self, from: a.said).result.results
+            func of(_ n: String) -> (all: Double, last: [Doc.Day]) { let x = m.first { $0.measure == n }; return (x?.total ?? 0, (x?.data ?? []).suffix(30)) }
+            let units = of("units"), money = of("proceeds"), lately = money.last.reduce(0) { $0 + ($1.value ?? 0) }
+            for d in units.last { days[String(d.date.prefix(10)), default: 0] += Int(d.value ?? 0) }
+            var one = AppMoney(id: a.id); one.name = a.name; one.appID = a.id
+            one.downloads = Int(units.all); one.lately = Int(units.last.reduce(0) { $0 + ($1.value ?? 0) })
+            if money.all != 0 { one.income = ["USD": money.all] }; if lately != 0 { one.latelyIncome = ["USD": lately] }
+            return one
+        }
+        return Sales(apps: apps.filter { $0.downloads > 0 || !$0.income.isEmpty }.sorted { ($0.lately, $0.downloads, $1.name) > ($1.lately, $1.downloads, $0.name) },
+                     days: days.sorted { $0.key < $1.key }.suffix(30).map { Day(date: $0.key, downloads: $0.value) })
+    }
+
     /// Which reports make up everything without counting a day twice, and which days are the last thirty. Apple's days are Californian.
     public static func plan(_ now: Date = Date()) -> (years: [String], months: [String], thisMonth: [String], last30: [String]) {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
@@ -132,9 +155,12 @@ public enum SalesReports {
 
     /// The number Apple's reports are filed under: typed in, or the one the asc tool is already set up with.
     public static func vendor(_ typed: String = UserDefaults.standard.string(forKey: "vendor") ?? "",
-                              env: String = (try? String(contentsOfFile: NSHomeDirectory() + "/.config/asc.env", encoding: .utf8)) ?? "") -> String? {
-        let found = env.split(whereSeparator: \.isNewline).first { $0.contains("ASC_VENDOR_NUMBER=") }?.split(separator: "=").last
-        let v = (typed.isEmpty ? String(found ?? "") : typed).filter(\.isNumber)
+                              env: String = (try? String(contentsOfFile: NSHomeDirectory() + "/.config/asc.env", encoding: .utf8)) ?? "",
+                              config: Data = (try? Data(contentsOf: URL(fileURLWithPath: NSHomeDirectory() + "/.asc/config.json"))) ?? Data()) -> String? {
+        struct Config: Decodable { let vendor_number: String? }
+        let found = env.split(whereSeparator: \.isNewline).first { $0.contains("ASC_VENDOR_NUMBER=") }?.split(separator: "=").last.map(String.init)
+            ?? (try? JSONDecoder().decode(Config.self, from: config))?.vendor_number
+        let v = (typed.isEmpty ? found ?? "" : typed).filter(\.isNumber)
         return v.isEmpty ? nil : v
     }
 
@@ -188,6 +214,21 @@ public enum SalesReports {
         let daily = Dictionary(uniqueKeysWithValues: try await many(vendor, "DAILY", Array(Set(p.thisMonth + p.last30 + short)).sorted()))
         for d in p.thisMonth + short { all += Sales.rows(daily[d].flatMap { $0 } ?? "") }
         return Sales.add(all: all, days: p.last30.map { ($0, Sales.rows(daily[$0].flatMap { $0 } ?? "")) })
+    }
+
+    /// The same from Apple's own website, through the asc tool's sign-in, for a key that may not read sales.
+    /// Apple rounds each day to whole US dollars there.
+    static func web(now: Date = Date()) async throws -> Sales {
+        guard let asc = AscLine() else { throw Trouble("Install the asc tool to read what your apps have sold.") }
+        let end = Sales.plan(now).last30.last!
+        var out: [(StoreApp, Data)] = []
+        try await withThrowingTaskGroup(of: (StoreApp, Data).self) { g in
+            var next = try await asc.apps().makeIterator()
+            func more() { if let a = next.next() { g.addTask { (a, Data(try await Shell.must("asc", ["web", "analytics", "metrics", "--app", a.id, "--start", "2025-01-01", "--end", end, "--measures", "units,proceeds", "--output", "json"], timeout: 60).utf8)) } } }
+            for _ in 0..<5 { more() }
+            while let r = try await g.next() { out.append(r); more() }
+        }
+        return try Sales.web(out.map { ($0.0.id, $0.0.name, $0.1) })
     }
 
     /// Changes what an app costs, starting today. Apple works out the other countries from the US price.

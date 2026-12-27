@@ -61,12 +61,13 @@ import TripwireStore
         var ready = false
         Task { @MainActor in
             if let t = await Board.ghToken() { board.github = GitHub(token: t); await board.loadBuilds(); await board.tally() }
+            await board.loadApps(); await LaunchBook.shared.load(board)   // reads Money too
             board.session = .signedIn; ready = true
         }
         while !ready { RunLoop.main.run(until: Date().addingTimeInterval(0.2)) }
         print(board.outlook.0, "|", board.outlook.1); for l in board.left { print(l.count, l.pile, l.note) }
         for dark in [false, true] {
-            for (f, name) in [(Filter.progress, "progress"), (.tests, "tests")] {
+            for (f, name) in [(Filter.progress, "progress"), (.tests, "tests"), (.apps, "apps"), (.money, "money"), (.launch, "launch")] {
                 shot(RootView(board: board, prefs: prefs, showNew: .constant(false), filter: f), 1440, 1520, dark, "\(folder)/mine-\(name)-\(dark ? "dark" : "light").png")
             }
         }

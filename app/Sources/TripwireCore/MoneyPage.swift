@@ -25,25 +25,32 @@ import SwiftUI
         connected = c.stripe != nil; catConnected = c.cat != nil
     }
 
-    public func load(sample: Bool, force: Bool = false) async {
+    /// In a task of its own, so looking at another page does not stop it halfway.
+    public func load(sample: Bool, force: Bool = false) async { await Task { await read(sample: sample, force: force) }.value }
+
+    private func read(sample: Bool, force: Bool) async {
         self.sample = sample
         if sample { return fill() }
         show()
         guard !reading, force || Date().timeIntervalSince(at) > 300 else { return }
         reading = true; trouble = nil
-        defer { reading = false; at = Date() }
+        defer { reading = false; at = trouble == nil ? Date() : .distantPast }
         connected = !(keys.read() ?? "").isEmpty
         if !connected { stripe = nil }
         catConnected = !(catKeys.read() ?? "").isEmpty
         if !catConnected { cat = nil }
         #if os(macOS)
-        noVendor = SalesReports.vendor() == nil
+        let vendor = SalesReports.vendor()
         #endif
         async let web: Void = readStripe()
         async let subs: Void = readCat()
         async let world: Void = readRates()
 #if os(macOS)
-        if let v = SalesReports.vendor() { do { sales = try await SalesReports.read(vendor: v); keep(fresh: true) } catch { trouble = error.localizedDescription } }
+        // The reports are exact to the cent but need a key that may read sales. Apple's website does without one.
+        do {
+            do { guard let vendor else { throw Trouble("No vendor number") }; sales = try await SalesReports.read(vendor: vendor) } catch { sales = try await SalesReports.web() }
+            noVendor = false; keep(fresh: true)
+        } catch { noVendor = vendor == nil; trouble = error.localizedDescription }
         #endif
         _ = await (web, world, subs)
         keep(fresh: trouble == nil)

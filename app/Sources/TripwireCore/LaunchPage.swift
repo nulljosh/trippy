@@ -14,13 +14,16 @@ import SwiftUI
     private let keys = KeychainStore("producthunt")
     private var at = Date.distantPast, shown = false
 
-    public func load(_ board: Board, force: Bool = false) async {
+    /// The page's own task ends when you look at another page. The reading goes on in one of its own, or it would stop halfway and count as read.
+    public func load(_ board: Board, force: Bool = false) async { await Task { await read(board, force: force) }.value }
+
+    private func read(_ board: Board, force: Bool) async {
         if board.isSample { return await fill(board) }
         if !shown { shown = true; if let c = LaunchCache.read() { cache = c } }
         build(board)
         guard !reading, force || Date().timeIntervalSince(at) > 600 else { return }
         reading = true; trouble = nil
-        defer { reading = false; at = Date() }
+        defer { reading = false; at = trouble == nil ? Date() : .distantPast }   // what went wrong is tried again the next time the page opens
         if board.apps.isEmpty { await board.loadApps(olderThan: 3600) }
         build(board)
         if let g = board.github {

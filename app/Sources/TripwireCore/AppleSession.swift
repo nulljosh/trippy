@@ -163,8 +163,10 @@ public struct AppleSignedIn: AppleLine {
         for r in (whys?.data ?? []).flatMap({ $0.attributes?.reasons ?? [] }) {
             let w = [r.reasonSection, r.reasonDescription].compactMap { $0 }.joined(separator: " "); if !w.isEmpty, !rules.contains(w) { rules.append(w) }
         }
-        return Rejection(thread: t.id, version: subs.included?.first { $0.id == sub.relationships?["appStoreVersionForReview"]?.data?.id }?.attributes?.versionString ?? "", platform: sub.attributes?.platform ?? "",
+        var no = Rejection(thread: t.id, version: subs.included?.first { $0.id == sub.relationships?["appStoreVersionForReview"]?.data?.id }?.attributes?.versionString ?? "", platform: sub.attributes?.platform ?? "",
                          rules: rules, said: Rejection.plain(said.attributes?.messageBody ?? ""), at: Rejection.dates.date(from: said.attributes?.createdDate ?? "") ?? .distantPast, answered: !apple(all[0]))
+        no.add(all.prefix { !apple($0) }.map { ($0.attributes?.messageBody, $0.attributes?.createdDate) })
+        return no
     }
 }
 

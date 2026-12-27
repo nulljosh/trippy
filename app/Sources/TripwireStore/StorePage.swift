@@ -93,6 +93,7 @@ struct Overview: View {
     let app: StoreApp, engine: Engine, fix: (StoreApp) -> Void, open: (Issue) -> Void
     @State private var answering = false
     @State private var all = false
+    @State private var allMine = false
 
     var body: some View {
         ScrollView {
@@ -115,31 +116,45 @@ struct Overview: View {
         .sheet(isPresented: $answering) { ResolveView(store: .shared, only: [app.id]) { answering = false } }
     }
 
+    /// Long letters start short, with a button for the rest.
+    @ViewBuilder func letter(_ words: String, _ all: Binding<Bool>) -> some View {
+        Text(all.wrappedValue || words.count < 700 ? words : words.prefix(600) + "...").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+        if words.count >= 700 { Button(all.wrappedValue ? "Show Less" : "Show All") { all.wrappedValue.toggle() }.buttonStyle(.plain).foregroundColor(Look.accent) }
+    }
+
     @ViewBuilder var rejected: some View {
         let r = board.rejections[app.id], i = board.issue(for: app)
         VStack(alignment: .leading, spacing: 12) {
-            Text("What Apple wants").font(.headline)
+            if let r, r.answered {
+                Text("You answered. The next word is Apple's.").foregroundColor(Look.wait)
+                HStack(alignment: .firstTextBaseline) { Text("What you said").font(.headline); Spacer(minLength: 8); if let t = r.repliedAt { Text(t.ago).font(.caption.monospacedDigit()).foregroundColor(Look.sub) } }
+                if let mine = r.reply { letter(mine, $allMine) } else { Text("Your answer could not be read.").foregroundColor(Look.sub) }
+                Divider()
+            }
+            Text(r?.answered == true ? "What Apple said" : "What Apple wants").font(.headline)
             if let r {
                 ForEach(r.rules, id: \.self) { Text($0).fontWeight(.medium) }
-                let words = r.asks
-                Text(all || words.count < 700 ? words : words.prefix(600) + "...").textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                if words.count >= 700 { Button(all ? "Show Less" : "Show All") { all.toggle() }.buttonStyle(.plain).foregroundColor(Look.accent) }
-                if r.answered { Text("You answered. The next word is Apple's.").foregroundColor(Look.wait) }
+                letter(r.asks, $all)
             } else { Text("Apple's message could not be read. Sign in with your Apple account to see it.").foregroundColor(Look.sub) }
-            HStack(spacing: 8) {
-                if let i { Button("Open Its Issue") { open(i) }.buttonStyle(QuietButton()) }
-                else { Button("Fix") { fix(app) }.buttonStyle(MainButton()).disabled(board.busy.contains(app.id) || board.home(app) == nil).help(board.home(app) == nil ? "No project of yours names this app" : "Turn it into an issue and fix it") }
-                if Shell.find("asc") != nil, r?.answered != true {
-                    Button("Answer Apple") {
-                        Writer.ask = { [engine] in try await engine.ask($0, careful: true) }; Facts.owner = board.me?.login ?? ""
-                        if let h = board.home(app) { UserDefaults.standard.set(h, forKey: "repo." + app.id) }
-                        Store.shared.take(board.apps, icons: board.icons); answering = true
-                    }.buttonStyle(QuietButton())
-                }
-            }
-            if board.waitsForBuild(app) { Text("Its fix is done. Apple needs a new build next.").foregroundColor(Look.wait) }
-            if board.home(app) == nil { Text("Trippy found no project of yours with the bundle id \(app.bundle).").font(.callout).foregroundColor(Look.sub) }
+            // Once it is Apple's turn there is nothing to press until Apple writes again.
+            if r?.answered != true { actions(i) }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    @ViewBuilder func actions(_ i: Issue?) -> some View {
+        HStack(spacing: 8) {
+            if let i { Button("Open Its Issue") { open(i) }.buttonStyle(QuietButton()) }
+            else { Button("Fix") { fix(app) }.buttonStyle(MainButton()).disabled(board.busy.contains(app.id) || board.home(app) == nil).help(board.home(app) == nil ? "No project of yours names this app" : "Turn it into an issue and fix it") }
+            if Shell.find("asc") != nil {
+                Button("Answer Apple") {
+                    Writer.ask = { [engine] in try await engine.ask($0, careful: true) }; Facts.owner = board.me?.login ?? ""
+                    if let h = board.home(app) { UserDefaults.standard.set(h, forKey: "repo." + app.id) }
+                    Store.shared.take(board.apps, icons: board.icons); answering = true
+                }.buttonStyle(QuietButton())
+            }
+        }
+        if board.waitsForBuild(app) { Text("Its fix is done. Apple needs a new build next.").foregroundColor(Look.wait) }
+        if board.home(app) == nil { Text("Trippy found no project of yours with the bundle id \(app.bundle).").font(.callout).foregroundColor(Look.sub) }
     }
 }
 
