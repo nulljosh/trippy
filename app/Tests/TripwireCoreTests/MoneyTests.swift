@@ -54,6 +54,9 @@ final class MoneyTests: XCTestCase {
         XCTAssertThrowsError(try CatSignIn.code("GET /revenuecat?error=access_denied&state=s HTTP/1.1", state: "s"))
         let u = CatSignIn.page(client: "c", state: "s", proof: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").absoluteString   // the example in RFC 7636
         XCTAssertTrue(u.contains("code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&"), u)
+        XCTAssertEqual(try CatSignIn.code("GET /producthunt?code=abc&state=s HTTP/1.1", state: "s", from: "Product Hunt"), "abc")
+        XCTAssertNil(try CatSignIn.code("GET /revenuecat?code=abc&state=s HTTP/1.1", state: "s", from: "Product Hunt"))
+        XCTAssertFalse(HuntSignIn.client.contains("_ID"))
         // Through the real door, the way a browser comes in.
         let door = try CatSignIn.Door(state: "s"); defer { door.close() }
         async let code = door.wait(10)

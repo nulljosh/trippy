@@ -376,3 +376,8 @@ Directions. No steps are worth writing yet, only what has to be true first. Whoe
 - One release per idea: tests pass, screenshots looked at, then the version, the landing page and this file change together
 - Numbers in this file are measured, or called a first guess. When a proof fails, that is written here too
 - Before starting a number, read what its products in `RESEARCH.md` do now. They move fast
+
+## Models, after 2.13.0
+- [ ] Any model from Hugging Face through Ollama, not only Samantha: paste or search a name, see its size and whether it fits this Mac, download, remove
+- [ ] Switch model from one menu that is always in reach
+- [ ] Give a model a job: by kind of work (issues, tests, reviews, App Store), by single issue, or by whole project. The narrowest choice wins

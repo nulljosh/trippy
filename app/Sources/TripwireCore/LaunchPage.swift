@@ -7,6 +7,7 @@ import SwiftUI
     @Published public private(set) var steps: [Step] = []
     @Published public private(set) var cache = LaunchCache()
     @Published var reading = false
+    @Published var allowing = false      // Product Hunt is open in the browser
     @Published var trouble: String?
     @Published var hacker = UserDefaults.standard.string(forKey: "hackerName") ?? ""
     /// The apps that stay free, by Apple's number. Nobody is told to sell something in them.
@@ -75,6 +76,14 @@ import SwiftUI
         if token.isEmpty { cache.hunted = false } else if !cache.hunted { keys.write("") }   // a token that did not work is not kept
         pitches = []; build(board); keep()
     }
+
+    #if os(macOS)
+    func openHunt(_ board: Board) async {
+        guard !allowing, !board.isSample else { return }
+        allowing = true; trouble = nil; defer { allowing = false }
+        do { await connectHunt(try await HuntSignIn.go(), board) } catch { trouble = error.localizedDescription }
+    }
+    #endif
 
     func setHacker(_ name: String, _ board: Board) async {
         hacker = name.trimmingCharacters(in: .whitespaces)
@@ -371,9 +380,14 @@ public struct LaunchPage: View {
                         Text("Signed in as \(book.cache.maker.isEmpty ? "you" : "@" + book.cache.maker), with \(book.cache.hunts.count) \(book.cache.hunts.count == 1 ? "page" : "pages").")
                         if !board.isSample { Button("Disconnect") { Task { await book.connectHunt("", board) } }.buttonStyle(QuietButton(height: 28)) }
                     } else {
+                        #if os(macOS)
+                        Text(book.allowing ? "Product Hunt is open in your browser. Press Authorize there." : "It opens in your browser, where you are signed in. Trippy reads every page you made and its votes, and can not post.")
+                        Button("Connect Product Hunt") { Task { await book.openHunt(board) } }.buttonStyle(QuietButton(height: 28)).disabled(book.allowing)
+                        #else
                         Text("Press Create Token on Product Hunt, then paste it here to see every page you made, its votes, and names that went stale. It only reads, and it stays in the Keychain here.")
                         HStack { SecureField("Token", text: $token).textFieldStyle(.roundedBorder); Button("Connect") { let t = token; token = ""; Task { await book.connectHunt(t, board) } }.buttonStyle(QuietButton(height: 28)).disabled(token.isEmpty) }
                         Link("Make a token on Product Hunt", destination: URL(string: "https://www.producthunt.com/v2/oauth/applications")!).foregroundColor(Look.accent)
+                        #endif
                     }
                     Text("A launch lasts one day and starts at 12:01 at night in California. Product Hunt lets apps read and never post, so Trippy gets the words ready and you press the button there.").foregroundColor(Look.sub)
                 }

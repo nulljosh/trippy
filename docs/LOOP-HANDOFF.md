@@ -21,6 +21,8 @@ About 218 issues open. 16 pull requests merged by hand. Restart with `/loop /tri
 6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
 
 ## 2.13.0 (2026-12-27): the App Store page, and money that says what to do
+
+- **Product Hunt signs in through the browser** (`HuntSignIn` in `CatSignIn.swift`), public app, no secret. It only returns to a secure address, so `web/oauth/producthunt.html` hands the answer to the Mac. RevenueCat reads `web/oauth/client.json`. Both files are live. Until someone presses Allow on each, neither has been tried with a real account.
 - App Store opens on every app's icon. An app's page is its real listing: words, pictures by device, drop from the Finder, drag into order, one Save. `Listing.swift`, `ListingPage.swift`.
 - Money compares the weeks and says how to make more (`Income.swift`).
 - Stripe reads through Stripe's own tool when it is signed in on this Mac, so there is no key to paste. RevenueCat signs in through the browser (`CatSignIn.swift`, `CatPass.swift`), read only.
