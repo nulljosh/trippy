@@ -35,10 +35,11 @@ import TripwireStore
             shot(RootView(board: busy, prefs: prefs, showNew: .constant(false)), 1160, 740, dark, "\(folder)/live-\(tag).png")
             shot(RootView(board: busy, prefs: prefs, showNew: .constant(false), filter: .tests), 1160, 740, dark, "\(folder)/testing-\(tag).png")
             shot(NewIssue(board: board, repo: nil) { _ in }, 480, 420, dark, "\(folder)/new-\(tag).png")
-            prefs.kind = .ollama; shot(SettingsView(prefs: prefs, board: board, only: .model), 480, nil, dark, "\(folder)/settings-samantha-\(tag).png"); prefs.kind = .claude
+            shot(ModelPage(prefs: prefs, board: board, picked: .codex).coolGlass(), ModelPage.width, nil, dark, "\(folder)/settings-codex-\(tag).png")
+            prefs.kind = .ollama; shot(SettingsView(prefs: prefs, board: board, only: .model), ModelPage.width, nil, dark, "\(folder)/settings-samantha-\(tag).png"); prefs.kind = .claude
             shot(MenuPanel(board: busy, prefs: prefs).background(Look.bg), 320, nil, dark, "\(folder)/menu-\(tag).png")
             shot(MenuPanel(board: board, prefs: prefs).background(Look.bg), 320, nil, dark, "\(folder)/menu-idle-\(tag).png")
-            for p in SettingsView.Page.allCases { shot(SettingsView(prefs: prefs, board: board, only: p), 480, nil, dark, "\(folder)/settings-\(p.rawValue.lowercased())-\(tag).png") }
+            for p in SettingsView.Page.allCases { shot(SettingsView(prefs: prefs, board: board, only: p), p == .model ? ModelPage.width : 480, nil, dark, "\(folder)/settings-\(p.rawValue.lowercased())-\(tag).png") }
             let full = Board.crowd()
             shot(RootView(board: full, prefs: prefs, showNew: .constant(false)), 1160, 740, dark, "\(folder)/full-\(tag).png")
             shot(RootView(board: full, prefs: prefs, showNew: .constant(false), filter: .pulls), 1160, 740, dark, "\(folder)/pulls-\(tag).png")

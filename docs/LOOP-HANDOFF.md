@@ -20,6 +20,9 @@ About 218 issues open. 16 pull requests merged by hand. Restart with `/loop /tri
 5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
 6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
 
+## Model settings (2026-12-27, after 2.12.0, not released yet)
+- Settings, Model has the models down the side and the picked one on the right: status, version, account, plan, options, plan usage (`ModelPage.swift`). Looking at a model does not switch to it; Use does. The facts come from `claude auth status` and `codex login status` (`About.swift`), and none are saved.
+
 ## 2.12.0 (2026-12-27): one estimate, not a range
 - Time left is one number. The pace is the last eight days, where a day counts half as much as one two days later, and never less than three tenths of what gets finished. Tried on 11 days of hourly counts from GitHub against other formulas. It is still typically off by a factor of two, because the work comes in bursts, so do not promise more. A better one would need to know when a sweep runs.
 - App Store time is a fixed three days for what is with Apple. Nothing measures how long Apple takes yet.

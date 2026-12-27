@@ -107,7 +107,8 @@ struct TripwireApp: App {
         get { !openPRs ? .hold : autoMerge ? .merge : .send }
         set { openPRs = newValue != .hold; autoMerge = newValue == .merge }
     }
-    var engine: Engine {
+    var engine: Engine { engine(kind) }
+    func engine(_ kind: EngineKind) -> Engine {
         switch kind {
         case .claude: Engine(kind: .claude, model: claudeModel, key: Keychain.read("claude"))
         case .codex: Engine(kind: .codex, model: codexModel.isEmpty ? "default" : codexModel, key: Keychain.read("codex"))
