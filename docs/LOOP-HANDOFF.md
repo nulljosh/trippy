@@ -12,6 +12,11 @@ Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned do
 5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
 6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
 
+## 2.11.1 (2026-12-26): every go is written down
+- `tries.jsonl` beside `state.json` gets one line for each go a model had (model, job, how it ended, time, cost, files, lines) and one for what became of it (merged, closed, held, taken back). `tripwire-cli tries` adds it up. Before, a go that Haiku gave up on and Opus finished left no trace of Haiku.
+- A pull request merged by hand no longer counts as closed.
+- Why: the 1 to 3 rating barely picks (471 of 525 rated issues got a 2). Next is a small picker that learns from this file and from about 800 finished pull requests on GitHub that name their model. It runs beside the rating first and changes nothing until it is shown to be better.
+
 ## 2.11.0 (2026-12-25): the Launch page, and RevenueCat on Money
 - **Launch page** (`Launch.swift`, `LaunchPage.swift`), Mac and iPhone: four tiles, three lines on what the numbers add up to, Do next, every app with what there is to buy and its Product Hunt votes, and its launch words with a copy button each. It reads each project's `launch` folder through GitHub, 25 projects to a question (`GitHub.kits`), each app's subscriptions from App Store Connect once a day (`AppleLine.plans`), Product Hunt with a developer token, and Hacker News karma by name. It posts nothing: Product Hunt's API only reads, and Reddit shows nothing to an app that is not signed in.
 - **Do next** (`Launch.steps`): a subscription Apple turned down, one that is ready and not sent, one that is unfinished, launch words that still promise one payment, an old name on Product Hunt, an app people get with nothing to buy, an app with no Product Hunt page. One of each kind comes before a second of any. The switch "Free on purpose" in an app's row keeps it out.

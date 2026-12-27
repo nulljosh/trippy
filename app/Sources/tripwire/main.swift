@@ -5,6 +5,7 @@ import TripwireCore
 // tripwire-cli sweep [owner/repo] [--limit n] [--width n] [--hold|--open] [--engine ollama|claude|codex] [--model m] [--host url|github] [--proof sonnet]
 // tripwire-cli send|status|merge [owner/repo]
 // tripwire-cli tests                 every project and what is failing on its main branch and pull requests; only reads, so it is safe while the app runs
+// tripwire-cli tries                 how each model did: goes, fixes written, merged, merged with nothing corrected, and what a go cost. Only reads a file on this Mac
 // tripwire-cli store [app]           where every app stands on the App Store; with a name, what Apple wants and its search words. Only reads
 // tripwire-cli launch                the Launch page in words: what to do next, and for each app what there is to buy and where it was posted. Only reads
 // Shares its memory with the Mac app. --hold writes fixes and prints the diffs without opening anything.
@@ -22,6 +23,14 @@ let command = args.first ?? "list", repo = args.dropFirst().first
 func fail(_ s: String) -> Never { FileHandle.standardError.write(Data((s + "\n").utf8)); exit(1) }
 
 Task { @MainActor in
+    if command == "tries" {
+        let all = Go.read(Board.triesFile(beside: Board.defaultStore)), s = Go.scores(all)
+        guard !s.isEmpty else { print("No goes written down yet."); exit(0) }
+        func row(_ c: [String]) { print(c.enumerated().map { $1.padding(toLength: $0 == 0 ? 28 : 10, withPad: " ", startingAt: 0) }.joined()) }
+        row(["Model", "Goes", "Wrote", "Merged", "Clean", "A go"])
+        for m in s { row([m.model, "\(m.goes)", "\(m.wrote)", "\(m.merged)", "\(m.clean)", String(format: "$%.2f", m.cost / Double(max(1, m.goes)))]) }
+        exit(0)
+    }
     if command == "tests" {
         guard let token = await Board.ghToken() else { fail("Sign in first: gh auth login") }
         let b = Board(store: nil)
@@ -117,7 +126,7 @@ Task { @MainActor in
             print("\(i.id)  \(board.pulls[i.id]?.words ?? "?")  \(board.record(i).pr?.absoluteString ?? "")")
         }
         if let t = board.trouble { fail(t) }
-    default: fail("tripwire-cli list | tests | store | sweep | send | status | merge [owner/repo]")
+    default: fail("tripwire-cli list | tests | tries | store | sweep | send | status | merge [owner/repo]")
     }
     exit(0)
 }

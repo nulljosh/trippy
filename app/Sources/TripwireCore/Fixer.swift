@@ -83,20 +83,20 @@ public struct Fixer: Sendable {
         let comments = try await github.comments(issue)
         var out: Outcome
         do {
-            out = try await Self.collect(dir, try await engine.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: engine.room), in: dir, log: log), base: base)
+            out = try await Self.go(.fix, engine, Brief.fix(issue, comments: comments, log: failing, facts: facts, room: engine.room), in: dir, base: base, log: log)
         } catch let t as Trouble where (engine.proof != nil || engine.climbs) && !t.stops && !Task.isCancelled { out = .person(t.text) }
         if let proof = engine.proof?.engine, let name = engine.proof?.name {
             switch out {
             case .ready(let patch):
                 if engine.onGitHub { Bench.note(hit: true) }
                 step(.check); log("\(name) is proofreading it")
-                out = try await Self.collect(dir, try await proof.fix(Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, log: log), base: base)
+                out = try await Self.go(.proof, proof, Brief.proof(issue, diff: patch.diff, summary: patch.summary), in: dir, base: base, log: log)
             case .person(let why), .done(let why):
                 if engine.onGitHub { Bench.note(hit: false) }
                 // A small model giving up says little about the issue, so the proofreader has a go before a person is asked.
                 log("\(engine.label) could not do it: \(Ask(why).question)"); log("\(name) is taking over")
                 try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir)
-                out = try await Self.collect(dir, try await proof.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: proof.room), in: dir, log: log), base: base)
+                out = try await Self.go(.takeover, proof, Brief.fix(issue, comments: comments, log: failing, facts: facts, room: proof.room), in: dir, base: base, log: log)
                 step(.check)
                 if case .ready(var p) = out { p.by = proof.label; out = .ready(p) }
             }
@@ -106,7 +106,7 @@ public struct Fixer: Sendable {
             let top = engine.top
             log("\(engine.label) could not do it: \(Ask(why).question)"); log("\(top.label) is taking over")
             try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir); try await Shell.must("git", ["clean", "-fdq"], in: dir)
-            out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: comments, log: failing, facts: facts, room: top.room), in: dir, log: log), base: base)
+            out = try await Self.go(.takeover, top, Brief.fix(issue, comments: comments, log: failing, facts: facts, room: top.room), in: dir, base: base, log: log)
             if case .ready(var p) = out { p.by = top.label; out = .ready(p) }
         }
         if case .done(let why) = out {
@@ -120,7 +120,7 @@ public struct Fixer: Sendable {
                 log("Not done yet: \(words)"); log("\(top.label) is writing the rest")
                 try await Shell.must("git", ["reset", "--quiet", "--hard", base], in: dir); try await Shell.must("git", ["clean", "-fdq"], in: dir)
                 let gap = comments + ["A second reading of the code found this issue is not done. Still missing: \(words)"]
-                out = try await Self.collect(dir, try await top.fix(Brief.fix(issue, comments: gap, log: failing, facts: facts, room: top.room), in: dir, log: log), base: base)
+                out = try await Self.go(.rest, top, Brief.fix(issue, comments: gap, log: failing, facts: facts, room: top.room), in: dir, base: base, log: log)
                 if case .ready(var p) = out { p.by = top.label; out = .ready(p) }
                 if case .done = out { out = .person("It looked done, but a second look says: \(words)") }
             }
@@ -135,8 +135,7 @@ public struct Fixer: Sendable {
         try await Self.restore(patch.dir, tree)   // a try cut short last time may have left files behind
         log("\(engine.label) is trying again")
         do {
-            let answer = try await engine.fix(Brief.again(issue, diff: patch.diff, summary: patch.summary, note: note, room: engine.room), in: patch.dir, log: log)
-            let out = try await Self.collect(patch.dir, answer, base: base, before: tree)
+            let out = try await Self.go(.again, engine, Brief.again(issue, diff: patch.diff, summary: patch.summary, note: note, room: engine.room), in: patch.dir, base: base, before: tree, log: log)
             if case .ready = out {} else { try await Self.restore(patch.dir, tree) }
             return out
         } catch { try? await Self.restore(patch.dir, tree); throw error }
@@ -153,6 +152,30 @@ public struct Fixer: Sendable {
     /// Every path the fix touches. Renames are split, so moving a workflow still shows the workflow.
     static func files(_ dir: String, _ base: String, _ tree: String) async throws -> [String] {
         try await Shell.must("git", ["-c", "core.quotepath=off", "diff", "--no-renames", "--name-only", base, tree], in: dir).split(separator: "\n").map(String.init)
+    }
+
+    /// One go by one model, with a line about it for tries.jsonl.
+    static func go(_ job: Go.Job, _ engine: Engine, _ prompt: String, in dir: String, base: String, before: String? = nil, log: @escaping @Sendable (String) -> Void) async throws -> Outcome {
+        let bill = Engine.bill, was = bill?.total ?? (cost: 0, tokens: 0)
+        var g = Go(); g.job = job; g.model = engine.kind == .claude ? engine.model : engine.label
+        defer {
+            let now = bill?.total ?? (cost: 0, tokens: 0)
+            g.seconds = Date().timeIntervalSince(g.at).rounded(); g.cost = now.cost - was.cost; g.tokens = now.tokens - was.tokens; bill?.add(g)
+        }
+        do {
+            let out = try await collect(dir, try await engine.fix(prompt, in: dir, log: log), base: base, before: before)
+            switch out {
+            case .person(let why): g.out = .person; g.why = String(why.prefix(300))
+            case .done: g.out = .done
+            case .ready(let p):
+                g.out = .ready; g.files = p.files
+                g.lines = p.diff.split(separator: "\n").filter { ($0.hasPrefix("+") || $0.hasPrefix("-")) && !$0.hasPrefix("+++") && !$0.hasPrefix("---") }.count
+            }
+            return out
+        } catch {
+            g.out = Task.isCancelled || error is CancellationError || (error as? Trouble)?.stops == true ? .stopped : .broke
+            g.why = String(error.localizedDescription.prefix(300)); throw error
+        }
     }
 
     /// Reads what the engine left in the checkout and decides what it amounts to.
@@ -208,7 +231,7 @@ public struct Fixer: Sendable {
         guard base == sha else { throw Trouble("The pull request changed in the meantime.") }
         let diff = try await github.diff(pr)
         step(.write); log("\(engine.label) is correcting it")
-        switch try await Self.collect(dir, try await engine.fix(Brief.mend(issue, diff: diff, log: failing, objection: objection, room: engine.room), in: dir, log: log), base: base) {
+        switch try await Self.go(failing != nil ? .tests : .review, engine, Brief.mend(issue, diff: diff, log: failing, objection: objection, room: engine.room), in: dir, base: base, log: log) {
         case .person(let why), .done(let why): return why
         case .ready(let patch):
             step(.send)

@@ -117,9 +117,13 @@ import SwiftUI
     public func record(_ i: Issue) -> Record { records[i.id] ?? Record(fingerprint: i.fingerprint) }
     public func stage(_ i: Issue) -> Stage { records[i.id]?.stage ?? .open }
     public func set(_ i: Issue, _ change: (inout Record) -> Void) {
-        var r = record(i); let was = r.stage; change(&r); r.close(from: was)
+        var r = record(i); let old = r; change(&r); r.close(from: old.stage)
         guard records[i.id] != r else { return }   // most news is no news, and a change is drawn and the whole file written
         records[i.id] = r; save()
+        if let end = r.past?.last?.end, old.past?.last?.end == nil, let was = old.past?.last?.at, was == r.past?.last?.at {
+            // From "ready" it was a person who turned it down.
+            tell(i, r.redone ?? 0 > old.redone ?? 0 ? .moved : end == .person && old.stage == .ready ? .closed : Go.Fate(rawValue: end.rawValue)!, pr: old.pr ?? r.pr)
+        }
     }
     public func log(_ id: String, _ line: String) { logs[id, default: []].append(line) }
 
@@ -162,7 +166,7 @@ import SwiftUI
                     guard let landed = await self.landed(pr) else { continue }   // still open, or GitHub did not answer
                     if landed, Self.more(r) { nextPart(i) }   // someone merged it by hand, alone or together with others
                     else {
-                        set(i) { $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : landed ? "Its pull request is merged and the issue is still open." : "Its pull request was closed without merging." }
+                        set(i) { if landed { $0.landed() }; $0.stage = .person; $0.note = r.closed != nil ? "Its issue was opened again after Trippy closed it." : landed ? "Its pull request is merged and the issue is still open." : "Its pull request was closed without merging." }
                     }
                 } else if let r = records[i.id], r.stage == .pr || r.stage == .merged {
                     // The issue is open with no open fix: the pull request was merged without closing it.
@@ -442,7 +446,7 @@ import SwiftUI
     /// The fix that landed said it was only a part, and there is still a go left.
     nonisolated static func more(_ r: Record) -> Bool { (r.patch?.part ?? r.partial) == true && (r.rounds ?? 0) < 4 }
     func nextPart(_ i: Issue) {
-        set(i) { $0.stage = .open; $0.later = true; $0.rounds = ($0.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = ""; $0.options = nil; $0.asked = nil }
+        set(i) { $0.landed(); $0.stage = .open; $0.later = true; $0.rounds = ($0.rounds ?? 0) + 1; $0.patch = nil; $0.pr = nil; $0.reviewed = nil; $0.ours = nil; $0.partial = nil; $0.note = ""; $0.options = nil; $0.asked = nil }
     }
     /// Did it reach the main branch, by itself or inside another one? Nil while it is open, or when GitHub did not answer.
     func landed(_ pr: URL) async -> Bool? {

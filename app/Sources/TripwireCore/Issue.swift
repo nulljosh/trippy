@@ -146,6 +146,8 @@ public struct Record: Codable, Sendable, Equatable {
     /// Forgets what was found out about a pull request, for when it is another one or has another change in it.
     mutating func unread() { held = nil; correctable = nil; reviewed = nil; twice = nil; caught = nil }
 
+    /// Someone merged it by hand. Without this the go would count as closed, because the issue goes straight from "pull request" to somewhere else.
+    mutating func landed() { if let n = past?.indices.last, past![n].end == nil { past![n].end = .merged } }
     /// Writes down how the last go ended when the issue moves to where that shows.
     mutating func close(from was: Stage) {
         guard stage != was, let n = past?.indices.last, past![n].end == nil else { return }

@@ -74,13 +74,21 @@ extension Board {
     }
 
     func hold(_ all: [Issue], _ why: String, correctable: Bool) {
+        for i in all where record(i).held != why { tell(i, correctable ? .faulted : .held, why: why) }
         for i in all { set(i) { $0.held = why; $0.correctable = correctable ? true : nil; $0.note = "Held: \(why)" } }
     }
 
     /// Puts what the models took on the last try of these issues, an equal part each.
-    func billed<T>(_ all: [Issue], _ work: () async throws -> T) async rethrows -> T {
+    /// `on` is what was worked on when that is not these issues themselves: a red pull request, which may have none.
+    func billed<T>(_ all: [Issue], on: Issue? = nil, _ work: () async throws -> T) async rethrows -> T {
         let bill = Engine.Bill()
         defer {
+            tell(bill.goes.map { g in
+                var g = g; let i = on ?? all.first
+                g.on = all.isEmpty ? [i?.id].compactMap { $0 } : all.map(\.id)
+                g.title = i?.title; g.labels = i?.labels; g.size = i?.body.count; g.ci = on != nil || i?.failingRun != nil; g.level = all.first.flatMap { record($0).level }
+                return g
+            })
             let (cost, tokens) = bill.total
             if tokens > 0 || cost > 0 {
                 for i in all {
@@ -130,6 +138,7 @@ extension Board {
         catch let t as Trouble where !t.stops && (400..<500).contains(t.status ?? 0) { no = t.text }   // anything else is tried again
         for i in all {
             let mine = stage(i) == .merged   // a next part may be on its way already, and that keeps its place
+            tell(i, .undone, pr: l.pr, why: what)
             set(i) {
                 $0.landing = nil
                 guard mine else { return }
