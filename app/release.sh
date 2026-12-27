@@ -1,6 +1,6 @@
 #!/bin/bash
 # Universal build, signed with the Developer ID, notarized by Apple, in a disk image: ./release.sh [out folder]
-# Needs the Developer ID in ~/.appstoreconnect/devid and `asc` signed in. It doesn't publish anything.
+# Needs the Developer ID in ~/.appstoreconnect/devid or in the keychain, and `asc` signed in. It doesn't publish anything.
 set -euo pipefail
 cd "$(dirname "$0")"
 ID_DIR=${ID_DIR:-$HOME/.appstoreconnect/devid}; OUT=$(mkdir -p "${1:-dist}" && cd "${1:-dist}" && pwd)
@@ -22,7 +22,12 @@ keys() {
   [ -n "$WHO" ] || { echo "no Developer ID found in $ID_DIR"; exit 1; }
   cp /bin/ls "$WORK/try"; codesign --force -s "$WHO" "$WORK/try" 2> /dev/null && echo "keychain ready after $n"
 }
-for n in 1 2 3 4 5 6 7 8 9 10; do keys && break; [ $n = 10 ] && { echo "codesign can't use the certificate"; exit 1; }; sleep 15; done
+if [ -f "$ID_DIR/devid.p12" ]; then
+  for n in 1 2 3 4 5 6 7 8 9 10; do keys && break; [ $n = 10 ] && { echo "codesign can't use the certificate"; exit 1; }; sleep 15; done
+else   # no file here, so the one installed in this Mac's own keychain
+  WHO=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ {print $2; exit}')
+  [ -n "$WHO" ] || { echo "no Developer ID in $ID_DIR or in the keychain"; exit 1; }
+fi
 
 echo "0. pictures"
 ./pictures.sh
