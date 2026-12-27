@@ -30,5 +30,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>NSHumanReadableCopyright</key><string>Copyright 2026 Joshua Trommel. Apache License 2.0</string>
 </dict></plist>
 P
-codesign --force --options runtime -s - "$APP"
+# Signed as the same person every time, so the Keychain gives the next build its sign-ins back.
+WHO=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ {print $2; exit}')
+codesign --force --options runtime -s "${WHO:--}" "$APP"
 echo "$APP $VERSION ($(lipo -archs "$APP/Contents/MacOS/Trippy"))"

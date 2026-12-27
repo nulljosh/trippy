@@ -371,7 +371,7 @@ public struct LaunchPage: View {
                         Text("Signed in as \(book.cache.maker.isEmpty ? "you" : "@" + book.cache.maker), with \(book.cache.hunts.count) \(book.cache.hunts.count == 1 ? "page" : "pages").")
                         if !board.isSample { Button("Disconnect") { Task { await book.connectHunt("", board) } }.buttonStyle(QuietButton(height: 28)) }
                     } else {
-                        Text("Paste a developer token to see every page you made, its votes, and names that went stale. It only reads, and it stays in the Keychain here.")
+                        Text("Press Create Token on Product Hunt, then paste it here to see every page you made, its votes, and names that went stale. It only reads, and it stays in the Keychain here.")
                         HStack { SecureField("Token", text: $token).textFieldStyle(.roundedBorder); Button("Connect") { let t = token; token = ""; Task { await book.connectHunt(t, board) } }.buttonStyle(QuietButton(height: 28)).disabled(token.isEmpty) }
                         Link("Make a token on Product Hunt", destination: URL(string: "https://www.producthunt.com/v2/oauth/applications")!).foregroundColor(Look.accent)
                     }

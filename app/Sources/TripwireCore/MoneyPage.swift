@@ -11,6 +11,10 @@ import SwiftUI
     @Published var rates: [String: Double] = [:]
     @Published var reading = false
     @Published var connected = false
+    @Published var pairing: String?      // what to look for on Stripe's page while the person is there
+    @Published var allowing = false      // RevenueCat is open in the browser
+    /// Disconnected here on purpose, so the tool on this Mac is left alone.
+    @AppStorage("stripeOff") private var off = false
     @Published var noVendor = false
     @Published var trouble: String?
     @Published var done: String?
@@ -35,7 +39,7 @@ import SwiftUI
         guard !reading, force || Date().timeIntervalSince(at) > 300 else { return }
         reading = true; trouble = nil
         defer { reading = false; at = trouble == nil ? Date() : .distantPast }
-        connected = !(keys.read() ?? "").isEmpty
+        connected = await reach() != nil
         if !connected { stripe = nil }
         catConnected = !(catKeys.read() ?? "").isEmpty
         if !catConnected { cat = nil }
@@ -68,14 +72,29 @@ import SwiftUI
         if !r.isEmpty { rates = r; keep(fresh: false) }
     }
 
+    /// A pasted key, or Stripe's own tool when it is signed in on this Mac.
+    private func reach() async -> Stripe? {
+        if let k = keys.read(), !k.isEmpty { return Stripe(k) }
+        #if os(macOS)
+        if !off, await Stripe.onThisMac() { return Stripe() }
+        #endif
+        return nil
+    }
+
     private func readStripe() async {
-        guard connected, let k = keys.read() else { return }
-        do { stripe = try await Stripe(k).money(); keep(fresh: false) } catch { trouble = error.localizedDescription }
+        guard connected, let s = await reach() else { return }
+        do { stripe = try await s.money(); keep(fresh: false) } catch { trouble = error.localizedDescription }
     }
 
     private func readCat() async {
-        guard catConnected, let k = catKeys.read() else { return }
-        do { cat = try await RevenueCat(k).money(); keep(fresh: false) } catch { trouble = error.localizedDescription }
+        guard catConnected else { return }
+        do {
+            guard let k = try await CatPass.current(catKeys) else { return }
+            cat = try await RevenueCat(k).money(); keep(fresh: false)
+        } catch {
+            if (error as? Trouble)?.stops == true { catKeys.write(""); catConnected = false; cat = nil }
+            trouble = error.localizedDescription
+        }
     }
 
     func connectCat(_ key: String) async {
@@ -83,14 +102,46 @@ import SwiftUI
         if !k.isEmpty, !k.hasPrefix("sk_") { trouble = "A RevenueCat secret key starts with sk_."; return }
         catKeys.write(k); catConnected = !k.isEmpty; cat = nil
         if k.isEmpty { MoneyCache(sales: sales, stripe: stripe, rates: rates, at: asOf).write() }
+        await again()
+    }
+
+    /// Reads everything after a change, once a reading that was already going has ended.
+    private func again() async {
+        while reading { try? await Task.sleep(nanoseconds: 200_000_000) }
         await load(sample: false, force: true)
     }
+
+    #if os(macOS)
+    /// Both open the person's own browser, where they are signed in already. They press Allow there.
+    func openCat() async {
+        guard !allowing else { return }
+        allowing = true; trouble = nil; defer { allowing = false }
+        do {
+            let p = try await CatSignIn.go()
+            guard catKeys.write(p.text) else { throw Trouble("The Keychain would not keep RevenueCat's answer, so it is not connected.") }
+            catConnected = true; NSApp.activate(ignoringOtherApps: true)
+            await again()
+        } catch { trouble = error.localizedDescription }
+    }
+    func openStripe() async {
+        guard pairing == nil else { return }
+        trouble = nil; off = false
+        if await Stripe.onThisMac() { return await again() }
+        pairing = ""; defer { pairing = nil }
+        do {
+            let p = try await Stripe.pair()
+            pairing = p.verification_code ?? ""; NSWorkspace.shared.open(p.browser_url)
+            try await Stripe.finish(p); pairing = nil; NSApp.activate(ignoringOtherApps: true)
+            await again()
+        } catch { trouble = error.localizedDescription }
+    }
+    #endif
 
     func connect(_ key: String) async {
         let k = key.trimmingCharacters(in: .whitespacesAndNewlines)
         if !k.isEmpty, !k.hasPrefix("rk_"), !k.hasPrefix("sk_") { trouble = "A Stripe key starts with rk_ or sk_."; return }
-        keys.write(k); connected = !k.isEmpty; stripe = nil
-        await load(sample: false, force: true)
+        keys.write(k); connected = !k.isEmpty; stripe = nil; off = k.isEmpty
+        await again()
     }
 
     func price(_ a: AppMoney, _ usd: String) async {
@@ -105,8 +156,8 @@ import SwiftUI
     func price(_ p: StripePrice, cents: Int) async {
         done = nil; trouble = nil
         if sample { done = "This is a sample, so nothing changed."; return }
-        guard let k = keys.read() else { return }
-        do { try await Stripe(k).change(p, cents: cents); done = "\(p.name) has its new price."; await load(sample: false, force: true) }
+        guard let s = await reach() else { return }
+        do { try await s.change(p, cents: cents); done = "\(p.name) has its new price."; await load(sample: false, force: true) }
         catch { trouble = error.localizedDescription }
     }
 
@@ -148,6 +199,7 @@ public struct MoneyPage: View {
     @State private var asked: Change?
     @State private var inStripe = false   // Stripe's own pages fill the page: its sign-in, then the dashboard
     @State private var withKey = false
+    @State private var withCatKey = false
 
     struct Change: Identifiable { let id = UUID(); let title, note: String; let go: () async -> Void }
     /// Apple hands its sales reports to the asc tool, which only runs on a Mac.
@@ -196,7 +248,7 @@ public struct MoneyPage: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
                     tile("App Store, ever", book.sales.map { upTo($0) + words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" } ?? Self.elsewhere)
                     tile("Last 30 days", book.sales.map { upTo($0) + words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" } ?? Self.elsewhere)
-                    tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? (stripe.known ? "In your Stripe dashboard" : "Sign in to Stripe below"))
+                    tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? (stripe.known ? "In your Stripe dashboard" : "Connect Stripe below"))
                     let m = book.stripe == nil && book.cat == nil ? nil : Monthly(stripe: book.stripe, cat: book.cat)
                     tile("Every month", m.map { words($0.money) }, m?.note ?? "Subscriptions, once one is connected")
                 }
@@ -296,16 +348,20 @@ public struct MoneyPage: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text(book.connected ? "Web prices" : "Stripe").font(.headline); Spacer(); if book.connected && !sample { Button("Disconnect Stripe") { Task { await book.connect("") } } } }
             if !book.connected {
-                Text(stripe.known ? "Your Stripe dashboard opens here, in Trippy." : "Sign in on Stripe's own page and your dashboard opens here, in Trippy. No key to copy, and Trippy never sees your password.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
-                Button(stripe.known ? "Open Stripe" : "Sign In to Stripe") { inStripe = true }.buttonStyle(QuietButton())
-                // The totals above and the price buttons need Stripe's API, which a sign-in does not give. A key is the only way to those, so it stays, out of the way.
-                Button(withKey ? "Hide the key field" : "Change prices from here with a key") { withKey.toggle() }.buttonStyle(.plain).font(.callout).foregroundColor(Look.sub).underline()
-                if withKey {
-                    Text("A restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in the Keychain here and only goes to Stripe.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
-                    HStack { SecureField("rk_live_…", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = key; key = ""; Task { await book.connect(k) } }.buttonStyle(QuietButton(height: 28)).disabled(key.isEmpty) }
-                }
+                #if os(macOS)
+                if Shell.find("stripe") != nil {
+                    Text(book.pairing.map { $0.isEmpty ? "Opening Stripe in your browser." : "Stripe is open in your browser. Check that it shows \($0), then press Allow." } ?? "Stripe opens in your browser, where you are signed in. Press Allow there and your sales and prices show here.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                    Button("Connect Stripe") { Task { await book.openStripe() } }.buttonStyle(QuietButton()).disabled(book.pairing != nil)
+                } else { inside }
+                #else
+                inside
+                #endif
             } else if !sample {
+                #if os(macOS)
+                Link("Open Stripe", destination: StripeSession.home).foregroundColor(Look.accent)
+                #else
                 Button("Open Stripe") { inStripe = true }.buttonStyle(QuietButton(height: 28))
+                #endif
             }
             ForEach(book.stripe?.prices ?? []) { p in
                 Divider()
@@ -326,13 +382,36 @@ public struct MoneyPage: View {
         }
     }
 
+    /// Without Stripe's tool: its own pages in here, or a key for the totals and the prices, which a sign-in does not give.
+    @ViewBuilder var inside: some View {
+        Text(stripe.known ? "Your Stripe dashboard opens here, in Trippy." : "Sign in on Stripe's own page and your dashboard opens here, in Trippy. Trippy never sees your password.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+        Button(stripe.known ? "Open Stripe" : "Sign In to Stripe") { inStripe = true }.buttonStyle(QuietButton())
+        Button(withKey ? "Hide the key field" : "Change prices from here with a key") { withKey.toggle() }.buttonStyle(.plain).font(.callout).foregroundColor(Look.sub).underline()
+        if withKey {
+            Text("A restricted key from Stripe: read for balance and subscriptions, write for products and prices. It stays in the Keychain here and only goes to Stripe.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+            HStack { SecureField("rk_live_…", text: $key).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = key; key = ""; Task { await book.connect(k) } }.buttonStyle(QuietButton(height: 28)).disabled(key.isEmpty) }
+        }
+    }
+
+    /// A version 2 secret key that may read projects and charts.
+    var catField: some View {
+        HStack { SecureField("sk_…", text: $catKey).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = catKey; catKey = ""; Task { await book.connectCat(k) } }.buttonStyle(QuietButton(height: 28)).disabled(catKey.isEmpty) }
+    }
+
     /// RevenueCat: who pays again and who is still trying, for the App Store and the web in one count.
     func subscriptions(_ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack { Text(book.catConnected ? "Subscriptions" : "RevenueCat").font(.headline); Spacer(); if book.catConnected && !sample { Button("Disconnect RevenueCat") { Task { await book.connectCat("") } } } }
             if !book.catConnected {
-                Text("Apple's reports say what was paid and are a day late. RevenueCat says how many people pay every month and how many are in a free trial, for the App Store and the web together. Paste a secret key, version 2, that may read projects and charts. It stays in the Keychain here and only goes to RevenueCat.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
-                HStack { SecureField("sk_…", text: $catKey).textFieldStyle(.roundedBorder).frame(maxWidth: 360); Button("Connect") { let k = catKey; catKey = ""; Task { await book.connectCat(k) } }.buttonStyle(QuietButton(height: 28)).disabled(catKey.isEmpty) }
+                Text("Apple's reports say what was paid and are a day late. RevenueCat says how many people pay every month and how many are in a free trial, for the App Store and the web together.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                #if os(macOS)
+                Text(book.allowing ? "RevenueCat is open in your browser. Press Allow there." : "It opens in your browser, where you are signed in. Trippy asks to read your projects and their numbers, nothing else.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                Button("Connect RevenueCat") { Task { await book.openCat() } }.buttonStyle(QuietButton()).disabled(book.allowing)
+                Button(withCatKey ? "Hide the key field" : "Use a secret key instead") { withCatKey.toggle() }.buttonStyle(.plain).font(.callout).foregroundColor(Look.sub).underline()
+                if withCatKey { catField }
+                #else
+                catField
+                #endif
             } else if let c = book.cat {
                 HStack { Text("From RevenueCat" + (c.web ? ", the web included" : "")).font(.callout).foregroundColor(Look.sub); Spacer()
                     Group { if !narrow { Text("In a trial").frame(width: 80, alignment: .trailing); Text("28 days").frame(width: 100, alignment: .trailing) }; Text("Subscribers").frame(width: 90, alignment: .trailing); Text("Every month").frame(width: 110, alignment: .trailing) }.font(.callout).foregroundColor(Look.sub)

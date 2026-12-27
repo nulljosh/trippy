@@ -20,7 +20,13 @@ About 218 issues open. 16 pull requests merged by hand. Restart with `/loop /tri
 5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
 6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
 
-## Model settings (2026-12-27, after 2.12.0, not released yet)
+## 2.13.0 (2026-12-27): the App Store page, and money that says what to do
+- App Store opens on every app's icon. An app's page is its real listing: words, pictures by device, drop from the Finder, drag into order, one Save. `Listing.swift`, `ListingPage.swift`.
+- Money compares the weeks and says how to make more (`Income.swift`).
+- Stripe reads through Stripe's own tool when it is signed in on this Mac, so there is no key to paste. RevenueCat signs in through the browser (`CatSignIn.swift`, `CatPass.swift`), read only.
+- `build.sh` signs with the Developer ID when there is one. Ad hoc builds looked like a new app to the Keychain every time.
+
+## Model settings (2026-12-27, part of 2.13.0)
 - Settings, Model has the models down the side and the picked one on the right: status, version, account, plan, options, plan usage (`ModelPage.swift`). Looking at a model does not switch to it; Use does. The facts come from `claude auth status` and `codex login status` (`About.swift`), and none are saved.
 
 ## 2.12.0 (2026-12-27): one estimate, not a range

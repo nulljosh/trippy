@@ -276,8 +276,9 @@ protocol StripeItem { var id: String { get } }
 
 /// Stripe's own API with the key you give it. A restricted key is enough.
 public struct Stripe: Sendable {
-    let key: String
-    public init(_ key: String) { self.key = key }
+    let key: String?
+    /// With no key it asks through Stripe's own tool, which is signed in on this Mac and keeps its key to itself.
+    public init(_ key: String? = nil) { self.key = key }
 
     static func parts(_ currency: String) -> Double {
         ["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"].contains(currency.lowercased()) ? 1 : 100
@@ -289,7 +290,45 @@ public struct Stripe: Sendable {
 
     struct Refusal: Decodable { struct E: Decodable { let message: String? }; let error: E }
 
+    #if os(macOS)
+    /// The tool is here and someone signed in to it. It says so without touching its key.
+    static func onThisMac() async -> Bool {
+        guard Shell.find("stripe") != nil, let r = try? await Shell.run("stripe", ["config", "--list"], timeout: 20) else { return false }
+        return signedIn(r.out)
+    }
+    static func signedIn(_ list: String) -> Bool { list.range(of: #"account_id\s*=\s*"acct_"#, options: .regularExpression) != nil }
+
+    static func words(_ path: String, post: [String: String]?, once: String?) -> [String] {
+        [post == nil ? "get" : "post", "/v1/" + path, "--live"] + (post.map { $0.sorted { $0.key < $1.key }.flatMap { ["-d", "\($0.key)=\($0.value)"] } + ["--confirm"] } ?? []) + (once.map { ["-i", $0] } ?? [])
+    }
+    static func ask<T: Decodable>(_ path: String, post: [String: String]?, once: String?) async throws -> T {
+        let r = try await Shell.run("stripe", words(path, post: post, once: once), timeout: 60)
+        let d = Data(r.out.drop { $0 != "{" }.utf8)
+        if let no = try? JSONDecoder().decode(Refusal.self, from: d) { throw Trouble("Stripe: " + (no.error.message ?? "no answer")) }
+        guard !d.isEmpty else { throw Trouble("Stripe's tool gave no answer. If this keeps up, disconnect Stripe below and connect it again.") }
+        return try JSONDecoder().decode(T.self, from: d)
+    }
+
+    /// Stripe's page in the browser, the words to compare there, and where to wait for the answer.
+    struct Pairing: Decodable { let browser_url: URL; let verification_code: String?; let next_step: String
+        var wait: String? { next_step.split { " '\"".contains($0) }.map(String.init).first { $0.hasPrefix("https://") } }
+    }
+    static func pair() async throws -> Pairing {
+        let r = try await Shell.run("stripe", ["login", "--non-interactive"], timeout: 60)
+        guard let p = try? JSONDecoder().decode(Pairing.self, from: Data(r.out.drop { $0 != "{" }.utf8)), p.browser_url.scheme == "https", p.browser_url.host == "dashboard.stripe.com", p.wait != nil else { throw Trouble("Stripe did not start its sign-in. Try again.") }
+        return p
+    }
+    static func finish(_ p: Pairing) async throws { try await Shell.must("stripe", ["login", "--complete", p.wait ?? ""], timeout: 600) }
+    #endif
+
     func send<T: Decodable>(_ path: String, post: [String: String]? = nil, once: String? = nil) async throws -> T {
+        guard let key else {
+            #if os(macOS)
+            return try await Self.ask(path, post: post, once: once)
+            #else
+            throw Trouble("Stripe is not connected.")
+            #endif
+        }
         var r = URLRequest(url: URL(string: "https://api.stripe.com/v1/" + path)!)
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         if let post { r.httpMethod = "POST"; r.httpBody = Data(Self.form(post).utf8); r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type") }
