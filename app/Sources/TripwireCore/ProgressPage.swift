@@ -14,6 +14,7 @@ public struct ProgressPage: View, Equatable {
     var under = false   // the window's own buttons are over the title
     var open: (Tally.Pile) -> Void = { _ in }
     @State var span: Span = .day
+    @Environment(\.accessibilityReduceMotion) private var still
     @State private var at: Date?   // under the pointer, or where a finger tapped
     public nonisolated static func == (a: Self, b: Self) -> Bool { a.tallies == b.tallies && a.left == b.left && a.under == b.under }
 
@@ -55,6 +56,7 @@ public struct ProgressPage: View, Equatable {
                 }
                 .padding(24).padding(.top, under ? 20 : 0)
                 .frame(maxWidth: 1100).frame(height: max(window.size.height, wide ? 700 : 960)).frame(maxWidth: .infinity)
+                .animation(still ? nil : .easeOut(duration: 0.3), value: left)   // a new count slides in, it does not jump
             }
         }
     }
@@ -73,7 +75,7 @@ public struct ProgressPage: View, Equatable {
             VStack(alignment: .leading, spacing: 4) {
                 Text(l.pile.name).font(.callout).foregroundColor(Look.sub)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(l.unread ? "\u{2013}" : "\(l.count)").font(.title.weight(.bold)).monospacedDigit()
+                    Text(l.unread ? "\u{2013}" : "\(l.count)").font(.title.weight(.bold)).monospacedDigit().contentTransition(.numericText())
                     // Fewer is good, and the arrow says it without the colour.
                     if change != 0, !l.unread {
                         Text("\(change < 0 ? "\u{2193}" : "\u{2191}") \(abs(change))").font(.callout.monospacedDigit()).foregroundColor(change < 0 ? Look.live : Look.wait)
@@ -109,9 +111,9 @@ public struct ProgressPage: View, Equatable {
             }
         }
     }
-    /// The far end of the estimate as a day, because "3 days" is easier to plan with as "Saturday".
+    /// The estimate as a day, because "3 days" is easier to plan with as "Saturday".
     func day(_ l: Left) -> String? {
-        guard l.count > l.yours, let d = l.slow ?? l.days, l.days != nil, d < 300 else { return nil }
+        guard l.count > l.yours, let d = l.days, d < 300 else { return nil }
         let t = now.addingTimeInterval(d * 86_400)
         return Calendar.current.isDate(t, inSameDayAs: now) ? "today" : "by " + t.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
     }

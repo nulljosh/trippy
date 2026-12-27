@@ -153,7 +153,7 @@ struct Sidebar: View {
                     row(.all, icon: "smallcircle.filled.circle", count: board.issues.filter { board.stage($0) != .merged }.count)
                     row(.pulls, icon: "arrow.triangle.pull")
                     row(.tests, icon: "checkmark.seal", count: board.projects.filter { $0.pile == .failing }.count, wrong: true)
-                    row(.apps, icon: "bag", count: board.turned.count, wrong: true)
+                    row(.apps, icon: "bag", count: board.owed.count, wrong: true)
                     row(.progress, icon: "chart.xyaxis.line")
                     row(.money, icon: "dollarsign.circle")
                     row(.launch, icon: "megaphone")

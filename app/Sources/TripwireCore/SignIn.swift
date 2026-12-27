@@ -134,7 +134,7 @@ extension Board {
         }
         try Task.checkCancellation()
         if quiet, session != .out || signing > 0 { return }
-        if let me, me.id != user.id { clear() }
+        if let last = me?.id ?? lastID, last != user.id { clear() }
         me = user; github = g; token = t; session = .signedIn; signInNote = nil; trouble = nil; stayOut = false
     }
 
@@ -161,7 +161,7 @@ extension Board {
                 why = error.localizedDescription; refused = t
             }
         }
-        clear(); me = nil; session = .out; signInNote = why
+        lastID = me?.id ?? lastID; clear(keep: true); me = nil; session = .out; signInNote = why
     }
 
     /// Signed out, and nobody asked for that: the command line tool was too slow when the app opened, or its sign-in has run out since.
@@ -191,12 +191,15 @@ extension Board {
         halt()
         #endif
         if why != nil { refused = token }
-        github = nil; token = ""; me = nil; clear(); trouble = nil; session = .out; signInNote = why
+        github = nil; token = ""; lastID = me?.id ?? lastID; me = nil; clear(keep: why != nil); trouble = nil; session = .out; signInNote = why
     }
-    func clear() {
+    /// `keep` is for a sign-in that failed by itself: the saved list and the history stay for when the same person is back.
+    func clear(keep: Bool = false) {
         issues = []; pulls = [:]; logs = [:]; loadedAt = nil; readAll = nil; progress = ""
         builds = []; buildsAt = nil; buildsRead = false; everyRepo = []; redPulls = []; goingPulls = []; pullNotes = [:]; greening = false; greenNote = ""
-        tallies = []; talliedAt = nil
+        talliedAt = nil
+        if keep { return }
+        tallies = []; lastID = nil
         for f in [listFile, talliesFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: f) }
     }
 }

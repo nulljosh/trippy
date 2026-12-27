@@ -35,7 +35,7 @@ struct AppsList: View {
             }
         }
         .safeAreaInset(edge: .top, spacing: 0) {
-            ListHead("App Store", board.turned.isEmpty ? "Nothing is rejected" : "\(board.turned.count) rejected") {
+            ListHead("App Store", board.owed.isEmpty ? (board.turned.isEmpty ? "Nothing is rejected" : "\(board.turned.count) answered, waiting for Apple") : "\(board.owed.count) rejected") {
                 RunButton(board: board, prefs: prefs)
             }
         }
@@ -50,7 +50,7 @@ struct AppsList: View {
                 StoreIcon(board: board, app: a, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(board.short(a)).lineLimit(1).help(a.name)
-                    Text(a.standing).font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                    Text(a.standing + (a.stage == .rejected && board.rejections[a.id]?.answered == true ? ", answered" : "")).font(.caption).foregroundColor(Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let i = board.issue(for: a), let l = board.live[i.id] { Clock(began: l.began) }

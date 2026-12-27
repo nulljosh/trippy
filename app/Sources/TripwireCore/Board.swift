@@ -43,6 +43,7 @@ import SwiftUI
     @Published public internal(set) var readingApps = false
     @Published public internal(set) var storeTrouble: String?
     public internal(set) var appsAt: Date?
+    var lastID: Int?   // whose history is kept while nobody is signed in
     @Published public internal(set) var tallies: [Tally] = []   // how much was open, over time: the Progress page
     var talliedAt: Date?, tallying = false
     var talliesFile: URL? { file?.deletingLastPathComponent().appendingPathComponent("progress.json") }

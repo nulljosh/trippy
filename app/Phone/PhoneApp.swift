@@ -161,7 +161,7 @@ struct Home: View {
         case "Issues": board.issues.filter { board.stage($0) != .merged }.count
         case "Pull requests": board.issues.filter { board.stage($0) == .pr }.count
         case "Tests": board.red.count
-        case "App Store": board.turned.count
+        case "App Store": board.owed.count
         default: 0
         }
     }

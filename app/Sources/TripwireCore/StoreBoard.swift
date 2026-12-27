@@ -13,6 +13,8 @@ public extension Board {
         #endif
     }
     var turned: [StoreApp] { apps.filter { $0.stage == .rejected } }
+    /// Turned down, and the next word is yours. Once you have answered it is Apple's turn, until Apple writes again.
+    var owed: [StoreApp] { turned.filter { rejections[$0.id]?.answered != true } }
 
     func loadApps(olderThan age: TimeInterval = 0) async {
         guard file != nil, !readingApps, Date().timeIntervalSince(appsAt ?? .distantPast) >= age else { return }
