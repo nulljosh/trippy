@@ -243,8 +243,8 @@ extension Board {
             guard head.sha == p.sha, head.repo == p.repo, head.branch != main, try await github.status(p.url).state == "OPEN" else { return }
             let i = Issue(repo: p.repo, number: p.number, title: p.title, body: "Make the failing tests of this pull request pass without changing what it is for.", author: me.login, updated: Date()), id = p.id
             pullTries[id] = tried + 1; logs[id] = []; live[id] = Live(steps: [.code, .write, .send]); defer { live[id] = nil }
-            let why = try await Fixer(github: github, token: token, me: me, engine: engine).mend(p.url, branch: head.branch, sha: p.sha, for: i, failing: log, objection: nil,
-                step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } }
+            let why = try await billed(its, on: i) { try await Fixer(github: github, token: token, me: me, engine: engine).mend(p.url, branch: head.branch, sha: p.sha, for: i, failing: log, objection: nil,
+                step: { s in Task { @MainActor in self.live[id]?.step = s } }) { l in Task { @MainActor in self.log(id, l) } } }
             if let why { pullNotes[id] = why; return }
             redPulls.removeAll { $0.id == id }; goingPulls.insert(id)
             for x in its { set(x) { if !$0.stays { $0.unread(); $0.note = "" }; $0.reran = nil }; pulls[x.id] = nil; green[x.id] = nil }

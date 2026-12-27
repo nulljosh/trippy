@@ -398,8 +398,10 @@ public struct Engine: Sendable {
 
     /// Adds up what every model that worked on one try took.
     final class Bill: @unchecked Sendable {
-        private let lock = NSLock(); private var sum = (cost: 0.0, tokens: 0)
+        private let lock = NSLock(); private var sum = (cost: 0.0, tokens: 0), all: [Go] = []
         var total: (cost: Double, tokens: Int) { lock.withLock { sum } }
+        var goes: [Go] { lock.withLock { all } }
+        func add(_ g: Go) { lock.withLock { all.append(g) } }
         /// Claude Code says it in its last line, also when it failed.
         func add(_ e: [String: Any]) {
             let u = e["usage"] as? [String: Any] ?? [:], n = ["input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens"].reduce(0) { $0 + (u[$1] as? Int ?? 0) }
