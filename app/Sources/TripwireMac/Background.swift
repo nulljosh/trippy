@@ -219,7 +219,7 @@ struct MenuPanel: View {
         return HStack(alignment: .firstTextBaseline, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(board.issues.first { $0.id == id }?.shown ?? id).lineLimit(1)
-                Text(name + ", " + doing).font(.caption).foregroundColor(Look.sub).lineLimit(1)
+                Text(name + ", " + doing).font(.callout).foregroundColor(Look.sub).lineLimit(1)
             }
             Spacer(minLength: 0)
             Clock(began: l.began)
@@ -261,7 +261,7 @@ struct LimitBars: View {
             VStack(alignment: .leading, spacing: 12) {
                 if let w = usage.five { bar("5-hour limit", w, prefs.stopFive == 0 ? Board.stops.five : prefs.stopFive, t.date) }
                 if let w = usage.week { bar("Weekly limit", w, prefs.stopWeek == 0 ? Board.stops.week : prefs.stopWeek, t.date) }
-                if why, prefs.stopWeek == 0, usage.ahead(now: t.date) { Text("Using the week up early, so smaller models go first.").font(.caption).foregroundColor(Look.sub) }
+                if why, prefs.stopWeek == 0, usage.ahead(now: t.date) { Text("Using the week up early, so smaller models go first.").font(.callout).foregroundColor(Look.sub) }
             }
         }
     }
@@ -271,7 +271,7 @@ struct LimitBars: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(name).font(.callout)
                 Spacer(minLength: 8)
-                Text(now >= w.resets ? "0%" : "\(n)%, resets \(w.resets.clock)").font(.caption.monospacedDigit()).foregroundColor(Look.sub)
+                Text(now >= w.resets ? "0%" : "\(n)%, resets \(w.resets.clock)").font(.callout.monospacedDigit()).foregroundColor(Look.sub)
             }
             FillBar(used, n >= stop ? Look.bad : n >= stop - 10 ? Look.wait : Look.accent)
                 .overlay { GeometryReader { g in if stop < 100 { Rectangle().fill(Look.text).frame(width: 1.5, height: 8).offset(x: g.size.width * Double(stop) / 100, y: -2) } } }

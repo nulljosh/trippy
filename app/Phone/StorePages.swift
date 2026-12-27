@@ -16,14 +16,14 @@ struct PhoneStore: View {
                             StoreIcon(board: board, app: a, size: 40)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(board.short(a)).foregroundColor(Look.text).lineLimit(1)
-                                Text(a.standing).font(.footnote).foregroundColor(Look.sub).lineLimit(1)
+                                Text(a.standing).font(.callout).foregroundColor(Look.sub).lineLimit(1)
                             }
                             Spacer(minLength: 0)
                         }
                         .frame(minHeight: 48).contentShape(Rectangle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
                         .tag(a.id).listRowBackground(picked == a.id ? Look.raised : Look.bg).listRowSeparatorTint(Look.line)
                     }
-                } header: { Text("\(s.name)  \(s.apps.count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }.textCase(nil)
+                } header: { Text("\(s.name)  \(s.apps.count)").font(.callout.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }.textCase(nil)
             }
         }
         .listStyle(.plain).scrollContentBackground(.hidden).background(Look.bg)
@@ -60,7 +60,7 @@ struct PhoneApp: View {
                     StoreIcon(board: board, app: app, size: 56)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(app.name).font(.title2.weight(.bold))
-                        Text(board.home(app) ?? app.bundle).font(.footnote).foregroundColor(Look.sub)
+                        Text(board.home(app) ?? app.bundle).font(.callout).foregroundColor(Look.sub)
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
@@ -70,7 +70,7 @@ struct PhoneApp: View {
                             Text("\(v.device) \(v.number)").fontWeight(.medium)
                             Text(v.stage.words).foregroundColor(Look.sub)
                             Spacer(minLength: 0)
-                            Text(v.at.ago).font(.footnote.monospacedDigit()).foregroundColor(Look.sub)
+                            Text(v.at.ago).font(.callout.monospacedDigit()).foregroundColor(Look.sub)
                         }.accessibilityElement(children: .combine)
                     }
                 }
@@ -96,7 +96,7 @@ struct PhoneApp: View {
             if let i { Button { open(i) } label: { Text("Open Its Issue").frame(maxWidth: .infinity) }.buttonStyle(QuietButton(height: 48)) }
             else if board.home(app) != nil {
                 Button { busy = true; Task { if let i = await board.report(app) { await fix(i); open(i) }; busy = false } } label: { Text("Fix").frame(maxWidth: .infinity) }.buttonStyle(MainButton(height: 48)).disabled(busy)
-            } else { Text("Trippy found no project of yours with the bundle id \(app.bundle).").font(.footnote).foregroundColor(Look.sub) }
+            } else { Text("Trippy found no project of yours with the bundle id \(app.bundle).").font(.callout).foregroundColor(Look.sub) }
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
