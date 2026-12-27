@@ -1,0 +1,9 @@
+{
+  "client_id": "https://trippy.jaybulb.com/oauth/client.json",
+  "client_name": "Trippy",
+  "client_uri": "https://trippy.jaybulb.com",
+  "redirect_uris": ["http://127.0.0.1:48127/revenuecat"],
+  "grant_types": ["authorization_code", "refresh_token"],
+  "response_types": ["code"],
+  "token_endpoint_auth_method": "none"
+}

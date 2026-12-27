@@ -75,6 +75,15 @@ public struct Rejection: Codable, Hashable, Sendable {
     public let thread: String, version: String, platform: String, rules: [String], said: String, at: Date
     /// We wrote last, so the next word is Apple's.
     public let answered: Bool
+    /// Everything we wrote since Apple's last message, and when.
+    public var reply: String?, repliedAt: Date?
+
+    /// `wrote` is our messages, newest first, each with Apple's own date.
+    mutating func add(_ wrote: [(body: String?, at: String?)]) {
+        let words = wrote.reversed().map { Self.plain($0.body ?? "") }.filter { !$0.isEmpty }
+        guard !words.isEmpty else { return }
+        reply = words.joined(separator: "\n\n"); repliedAt = wrote.first?.at.flatMap(Self.dates.date)
+    }
 
     /// Apple writes in HTML.
     static func plain(_ html: String) -> String {
@@ -125,8 +134,10 @@ public struct Rejection: Codable, Hashable, Sendable {
         for r in (t.rejections ?? []).flatMap({ $0.reasons ?? [] }) {
             let w = [r.reasonSection, r.reasonDescription].compactMap { $0 }.joined(separator: " "); if !w.isEmpty, !rules.contains(w) { rules.append(w) }
         }
-        return Rejection(thread: t.thread.id, version: s.submission?.appStoreVersionForReview?.version ?? "", platform: s.submission?.platform ?? "", rules: rules,
+        var no = Rejection(thread: t.thread.id, version: s.submission?.appStoreVersionForReview?.version ?? "", platform: s.submission?.platform ?? "", rules: rules,
                          said: plain(apple.messageBody ?? ""), at: dates.date(from: apple.createdDate) ?? .distantPast, answered: m[0].fromActor?.actorType != "APPLE")
+        no.add(m.prefix { $0.fromActor?.actorType != "APPLE" }.map { ($0.messageBody, $0.createdDate) })
+        return no
     }
 }
 
@@ -135,6 +146,7 @@ public struct SearchWords: Identifiable, Hashable, Sendable {
     public let id: String, locale: String, name: String, subtitle: String, about: String
     public var field: String
     public static let room = 100
+    public init(id: String, locale: String, name: String, subtitle: String, about: String, field: String) { self.id = id; self.locale = locale; self.name = name; self.subtitle = subtitle; self.about = about; self.field = field }
 
     static func parts(_ s: String) -> [String] { s.lowercased().split { !$0.isLetter && !$0.isNumber }.map(String.init) }
     public static func tidy(_ s: String) -> String {

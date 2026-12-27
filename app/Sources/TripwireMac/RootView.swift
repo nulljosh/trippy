@@ -6,6 +6,11 @@ import TripwireStore
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
     case all, pulls, tests, apps, progress, money, launch, repo(String)
+    static let pages: [Filter] = [.all, .pulls, .tests, .apps, .progress, .money, .launch]
+    init?(link: URL) {
+        guard link.scheme == "trippy", let page = Self.pages.first(where: { "\($0)" == link.host || $0 == .all && link.host == "issues" }) else { return nil }
+        self = page
+    }
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
@@ -63,9 +68,11 @@ struct RootView: View {
         HStack(spacing: 0) {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
             if filter == .money {
-                MoneyPage(sample: board.isSample, under: !shown).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+                MoneyPage(sample: board.isSample, under: !shown, board: board) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .launch {
                 LaunchPage(board: board, under: !shown, open: opened) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+            } else if filter == .apps, app == nil, picked == nil, !board.apps.isEmpty {
+                AppShelves(board: board, under: !shown) { app = $0.id }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filter == .progress {
                 ProgressPage(tallies: board.tallies, left: board.left, under: !shown) { filter = $0.filter }.equatable()
                     .frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
@@ -78,7 +85,7 @@ struct RootView: View {
             Rectangle().fill(Look.line).frame(width: 1)
             Group {
                 if let i = board.issues.first(where: { $0.id == picked }) { Detail(board: board, prefs: prefs, issue: i) { if let n = sections.flatMap(\.1).first(where: { $0.id != i.id && board.ask($0) != nil }) { picked = n.id } }.id(i.id) }
-                else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) ?? board.apps.first(where: { $0.stage == .rejected }) {
+                else if filter == .apps, let a = board.apps.first(where: { $0.id == app }) {
                     StorePage(board: board, app: a, engine: prefs.engine, fix: { a in Task { picked = await prefs.fix([a], on: board) } }, open: { picked = $0.id }).id(a.id)
                 }
                 else if filter != .pulls, filter != .tests, !board.live.isEmpty || board.sweeping != nil { LivePage(board: board, picked: $picked) }
@@ -620,15 +627,9 @@ struct Detail: View {
 struct SettingsView: View {
     @ObservedObject var prefs: Prefs
     @ObservedObject var board: Board
-    @StateObject var setup = LocalSetup()
     @ObservedObject var keeper = Keeper.shared
-    @State private var claudeKey = ""
-    @State private var codexKey = ""
-    @State private var other = ""
-    @State private var state: String?
-    @State private var keyed: Set<String> = []   // which tools have an API key saved
 
-    /// Three short pages instead of one long one.
+    /// Short pages instead of one long one.
     enum Page: String, CaseIterable, Identifiable {
         case general = "General", fixing = "Fixing", model = "Model", limits = "Limits"
         var id: String { rawValue }
@@ -642,14 +643,14 @@ struct SettingsView: View {
             if let only { sheet(only) }
             else { TabView(selection: $page) { ForEach(Page.allCases) { p in sheet(p).tabItem { Label(p.rawValue, systemImage: p.icon) }.tag(p) } } }
         }
-        .onAppear { keyed = Set(["claude", "codex"].filter { Keychain.read($0) != nil }) }
-        .task(id: "\(prefs.kind)\(prefs.ollamaModel)\(prefs.ollamaHost)") { try? await Task.sleep(nanoseconds: 400_000_000); if !Task.isCancelled { await check() } }
     }
 
-    func sheet(_ p: Page) -> some View {
-        VStack(alignment: .leading, spacing: 20) { switch p { case .general: general; case .fixing: fixing; case .model: who; case .limits: limits } }
-            .textFieldStyle(.roundedBorder)
-            .padding(24).frame(width: 480, alignment: .leading).coolGlass().foregroundColor(Look.text).tint(Look.accent)
+    @ViewBuilder func sheet(_ p: Page) -> some View {
+        Group {
+            if p == .model { ModelPage(prefs: prefs, board: board) }
+            else { VStack(alignment: .leading, spacing: 20) { switch p { case .general: general; case .fixing: fixing; case .limits: limits; case .model: EmptyView() } }.padding(24).frame(width: 480, alignment: .leading) }
+        }
+            .textFieldStyle(.roundedBorder).coolGlass().foregroundColor(Look.text).tint(Look.accent)
     }
 
     // MARK: general
@@ -689,18 +690,6 @@ struct SettingsView: View {
         Text(prefs.after == .merge ? "A fix merges only when every test passes and \(prefs.reviewer) has read it. Anything doubtful is held for a look." : "Nothing is merged until you press Merge.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
     }
 
-    // MARK: model
-
-    @ViewBuilder var who: some View {
-        Picker("", selection: $prefs.kind) { Text("Claude Code").tag(EngineKind.claude); Text("Samantha (free)").tag(EngineKind.ollama); Text("Codex").tag(EngineKind.codex) }.pickerStyle(.segmented).labelsHidden()
-        switch prefs.kind {
-        case .ollama: local
-        case .claude: cloud("claude", $claudeKey) { Picker("", selection: $prefs.claudeModel) { ForEach(EngineKind.claude.models, id: \.self) { Text(EngineKind.title($0)).tag($0) } }.labelsHidden() }
-        case .codex: cloud("codex", $codexKey) { TextField("default", text: $prefs.codexModel) }
-        }
-        if let state, !state.isEmpty, setup.busy == nil { Label(state, systemImage: "info.circle.fill").foregroundColor(Look.wait).fixedSize(horizontal: false, vertical: true) }
-    }
-
     // MARK: limits
 
     @ViewBuilder var limits: some View {
@@ -716,83 +705,6 @@ struct SettingsView: View {
     }
     func stops(_ v: Binding<Int>, _ usual: Int) -> some View {
         Picker("", selection: v) { Text("Automatic (\(usual)%)").tag(0); ForEach([50, 60, 70, 80, 90, 95], id: \.self) { Text("\($0)%").tag($0) }; Text("Use all of it").tag(100) }.labelsHidden()
-    }
-
-    // MARK: free
-
-    @ViewBuilder var local: some View {
-        let mine = Ollama(host: prefs.ollamaHost, model: "").onThisMac, full = mine ? LocalModel.noRoom() : nil
-        let away = prefs.ollamaHost == Ollama.github
-        Text(away ? "Runs on a free GitHub machine, a few minutes a fix. Public repos only." : "Runs on your own machine through Ollama. Free, private, and no account.").foregroundColor(Look.sub)
-        VStack(spacing: 0) {
-            ForEach(LocalModel.samantha) { m in
-                model(m.id, m.title, "\(m.detail) \(m.size).", blocked: full != nil || (mine && LocalModel.macMemory < m.memory))
-                Rectangle().fill(Look.line).frame(height: 1)
-            }
-            ForEach(setup.models.filter { id in !LocalModel.samantha.contains { $0.id == id } }, id: \.self) { id in
-                model(id, id, "Already on that machine.", blocked: false)
-                Rectangle().fill(Look.line).frame(height: 1)
-            }
-            HStack(spacing: 8) {
-                TextField("Any other model, like llama3.2 or hf.co/you/model", text: $other)
-                Button("Get") { get(other.trimmingCharacters(in: .whitespaces)); other = "" }.buttonStyle(QuietButton(height: 28)).disabled(other.isEmpty || setup.busy != nil || full != nil)
-            }.padding(12)
-        }
-        .background(Look.surface).clipShape(RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Look.corner, style: .continuous).stroke(Look.line))
-        if let b = setup.busy {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack { Text(b == "ollama" ? "Installing Ollama" : "Downloading \(LocalModel.named(b)?.title ?? b)"); Spacer(); Text("\(Int(setup.share * 100))%").monospacedDigit(); Button("Stop") { setup.stop() }.buttonStyle(.link) }
-                ProgressView(value: min(max(setup.share, 0), 1)).tint(Look.button)
-            }
-        }
-        if let t = setup.trouble { Text(t).foregroundColor(Look.bad).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
-        VStack(alignment: .leading, spacing: 12) {
-            Line("Runs on") { Picker("", selection: Binding(get: { away }, set: { prefs.ollamaHost = $0 ? Ollama.github : Ollama.home })) { Text("My machine").tag(false); Text("GitHub").tag(true) }.labelsHidden() }
-            Line("Proofread by") { Picker("", selection: $prefs.proof) { Text("Nobody").tag(""); ForEach(EngineKind.claude.models.filter { $0 != EngineKind.auto }, id: \.self) { Text("Claude \(EngineKind.title($0))").tag($0) } }.labelsHidden() }
-            if !away { Line("Ollama address") { TextField("", text: $prefs.ollamaHost).onSubmit { if prefs.ollamaHost.isEmpty { prefs.ollamaHost = Ollama.home }; Task { await check() } } } }
-            Line("Reads at once") { Picker("", selection: $prefs.context) { Text("About 6 files").tag(8192); Text("About 10 files").tag(16384); Text("The most, needs 32 GB").tag(32768) }.labelsHidden() }
-        }
-    }
-
-    func model(_ id: String, _ title: String, _ detail: String, blocked: Bool) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: prefs.ollamaModel == id ? "largecircle.fill.circle" : "circle").foregroundColor(prefs.ollamaModel == id ? Look.accent : Look.sub)
-            VStack(alignment: .leading, spacing: 4) { Text(title).fontWeight(.medium).lineLimit(1); Text(detail).font(.callout).foregroundColor(Look.sub).lineLimit(1) }
-            Spacer(minLength: 0)
-            if prefs.ollamaHost == Ollama.github { EmptyView() }
-            else if setup.has(id) {
-                Menu { Button("Remove \(title)", role: .destructive) { Task { await setup.remove(id); await check() } } } label: { Image(systemName: "ellipsis") }.menuStyle(.borderlessButton).menuIndicator(.hidden).frame(width: 24)
-            } else {
-                Button(setup.running ? "Get" : "Install") { get(id) }.buttonStyle(QuietButton(height: 28)).disabled(blocked || setup.busy != nil)
-            }
-        }
-        .padding(.horizontal, 12).padding(.vertical, 8).contentShape(Rectangle())
-        .onTapGesture { prefs.ollamaModel = id }
-        .accessibilityElement(children: .combine).accessibilityAddTraits(prefs.ollamaModel == id ? [.isSelected, .isButton] : .isButton)
-    }
-
-    func get(_ id: String) { setup.get(id, host: prefs.ollamaHost) { prefs.ollamaModel = id; Task { await check() } } }
-
-    // MARK: paid
-
-    func cloud<M: View>(_ name: String, _ key: Binding<String>, @ViewBuilder model: () -> M) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Uses the \(prefs.kind.name) sign-in on this Mac.").foregroundColor(Look.sub)
-            VStack(alignment: .leading, spacing: 12) {
-                Line("Model") { model() }
-                if name == "claude", prefs.claudeModel == EngineKind.auto { Line("") { Text("Picks Haiku, Sonnet or Opus for each issue.").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true) } }
-                Line("API key") { HStack {
-                    if keyed.contains(name) { Text("Saved in your Keychain"); Spacer(); Button("Remove") { Keychain.write(name, ""); keyed.remove(name) }.buttonStyle(QuietButton(height: 28)) }
-                    else { SecureField("Only to pay by use", text: key); Button("Save") { Keychain.write(name, key.wrappedValue.trimmingCharacters(in: .whitespacesAndNewlines)); key.wrappedValue = ""; keyed.insert(name) }.buttonStyle(QuietButton(height: 28)).disabled(key.wrappedValue.isEmpty) }
-                } }
-            }
-        }
-    }
-
-    func check() async {
-        state = await prefs.engine.missing() ?? ""   // this may start Ollama, so the list is read after it
-        if prefs.kind == .ollama { await setup.look(prefs.ollamaHost) }
     }
 }
 

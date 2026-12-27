@@ -10,15 +10,16 @@ About 218 issues open. 16 pull requests merged by hand. Restart with `/loop /tri
 3. Joshua's: Talli Mac was refused (5.1.1(ix)); deleting the old `notes` repo (brain#2).
 4. Held on purpose: patois#145, crimecouver#163, turing#283 and #253, joshuatree#1564 and #1566, kernel#185, echo#68, epiphany#389 and #476, nulljosh.github.io#78.
 
-## Earlier (2026-12-24 17:00)
-239 issues open, from 265 in the morning. Start with `/trippy`.
+## 2.13.0 (2026-12-27): the App Store page, and money that says what to do
 
-1. Merge joshuatree#1526 (30.38.0) when green, then close #1520 to #1525 with "Merged as part of #1526."
-2. Waiting for a GitHub Mac: blackcomb#37, keyrate#52 and #66, patois#140 to #142, plank#73, plain#69 to #71, epiphany#478 and #480, ergot#108.
-3. About 95 issues wait on an answer from Joshua, as questions with buttons in the app.
-4. Held on purpose: elah#33, nimble#134, #158, #159, epiphany#476, ergot#107, kernel#185, #186, #196, nulljosh.github.io#78, #87, echo#67, #72, melete#154, #158, duke#83.
-5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
-6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
+- **Product Hunt signs in through the browser** (`HuntSignIn` in `CatSignIn.swift`), public app, no secret. It only returns to a secure address, so `web/oauth/producthunt.html` hands the answer to the Mac. RevenueCat reads `web/oauth/client.json`. Both files are live. Both worked with the real account on 2026-12-27. `open -a Trippy --args --connect` starts whichever is missing. RevenueCat unlocks its Authorize button only for a person whose mouse moves over the page, so that click is always theirs.
+- App Store opens on every app's icon. An app's page is its real listing: words, pictures by device, drop from the Finder, drag into order, one Save. `Listing.swift`, `ListingPage.swift`.
+- Money compares the weeks and says how to make more (`Income.swift`).
+- Stripe reads through Stripe's own tool when it is signed in on this Mac, so there is no key to paste. RevenueCat signs in through the browser (`CatSignIn.swift`, `CatPass.swift`), read only.
+- `build.sh` signs with the Developer ID when there is one. Ad hoc builds looked like a new app to the Keychain every time.
+
+## Model settings (2026-12-27, part of 2.13.0)
+- Settings, Model has the models down the side and the picked one on the right: status, version, account, plan, options, plan usage (`ModelPage.swift`). Looking at a model does not switch to it; Use does. The facts come from `claude auth status` and `codex login status` (`About.swift`), and none are saved.
 
 ## 2.12.0 (2026-12-27): one estimate, not a range
 - Time left is one number. The pace is the last eight days, where a day counts half as much as one two days later, and never less than three tenths of what gets finished. Tried on 11 days of hourly counts from GitHub against other formulas. It is still typically off by a factor of two, because the work comes in bursts, so do not promise more. A better one would need to know when a sweep runs.

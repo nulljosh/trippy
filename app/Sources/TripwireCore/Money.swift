@@ -16,6 +16,8 @@ public struct Sales: Equatable, Codable, Sendable {
         public init(date: String, downloads: Int) { self.date = date; self.downloads = downloads }
     }
     public var apps: [AppMoney] = [], days: [Day] = []
+    /// Read from Apple's website, which rounds each day to a whole dollar: an 84 cent sale says $1. Optional, as older saved numbers lack it.
+    public var rounded: Bool?
     public var downloads: Int { apps.reduce(0) { $0 + $1.downloads } }
     public var lately: Int { apps.reduce(0) { $0 + $1.lately } }
     public var income: [String: Double] { apps.reduce(into: [:]) { $0.merge($1.income, uniquingKeysWith: +) } }
@@ -62,6 +64,31 @@ public struct Sales: Equatable, Codable, Sendable {
         for (k, a) in apps where a.name.isEmpty { apps[k]?.name = k }
         return Sales(apps: apps.values.sorted { ($0.lately, $0.downloads, $1.name) > ($1.lately, $1.downloads, $0.name) },
                      days: days.map { d in Day(date: d.0, downloads: d.1.filter(\.first).reduce(0) { $0 + $1.units }) })
+    }
+
+    /// Apple's website answers for one app at a time, day by day.
+    static func web(_ all: [(id: String, name: String, said: Data)]) throws -> Sales {
+        struct Doc: Decodable {
+            struct Day: Decodable { let date: String; let value: Double? }
+            struct Measure: Decodable { let measure: String; let total: Double?; let data: [Day]? }
+            struct Result: Decodable { let results: [Measure] }
+            let result: Result
+        }
+        var days: [String: Int] = [:]
+        let apps = try all.map { a -> AppMoney in
+            let m = try JSONDecoder().decode(Doc.self, from: a.said).result.results
+            func of(_ n: String) -> (all: Double, last: [Doc.Day]) { let x = m.first { $0.measure == n }; return (x?.total ?? 0, (x?.data ?? []).suffix(30)) }
+            let units = of("units"), money = of("proceeds"), lately = money.last.reduce(0) { $0 + ($1.value ?? 0) }
+            for d in units.last { days[String(d.date.prefix(10)), default: 0] += Int(d.value ?? 0) }
+            var one = AppMoney(id: a.id); one.name = a.name; one.appID = a.id
+            one.downloads = Int(units.all); one.lately = Int(units.last.reduce(0) { $0 + ($1.value ?? 0) })
+            if money.all != 0 { one.income = ["USD": money.all] }; if lately != 0 { one.latelyIncome = ["USD": lately] }
+            return one
+        }
+        var s = Sales(apps: apps.filter { $0.downloads > 0 || !$0.income.isEmpty }.sorted { ($0.lately, $0.downloads, $1.name) > ($1.lately, $1.downloads, $0.name) },
+                     days: days.sorted { $0.key < $1.key }.suffix(30).map { Day(date: $0.key, downloads: $0.value) })
+        s.rounded = true
+        return s
     }
 
     /// Which reports make up everything without counting a day twice, and which days are the last thirty. Apple's days are Californian.
@@ -132,9 +159,12 @@ public enum SalesReports {
 
     /// The number Apple's reports are filed under: typed in, or the one the asc tool is already set up with.
     public static func vendor(_ typed: String = UserDefaults.standard.string(forKey: "vendor") ?? "",
-                              env: String = (try? String(contentsOfFile: NSHomeDirectory() + "/.config/asc.env", encoding: .utf8)) ?? "") -> String? {
-        let found = env.split(whereSeparator: \.isNewline).first { $0.contains("ASC_VENDOR_NUMBER=") }?.split(separator: "=").last
-        let v = (typed.isEmpty ? String(found ?? "") : typed).filter(\.isNumber)
+                              env: String = (try? String(contentsOfFile: NSHomeDirectory() + "/.config/asc.env", encoding: .utf8)) ?? "",
+                              config: Data = (try? Data(contentsOf: URL(fileURLWithPath: NSHomeDirectory() + "/.asc/config.json"))) ?? Data()) -> String? {
+        struct Config: Decodable { let vendor_number: String? }
+        let found = env.split(whereSeparator: \.isNewline).first { $0.contains("ASC_VENDOR_NUMBER=") }?.split(separator: "=").last.map(String.init)
+            ?? (try? JSONDecoder().decode(Config.self, from: config))?.vendor_number
+        let v = (typed.isEmpty ? found ?? "" : typed).filter(\.isNumber)
         return v.isEmpty ? nil : v
     }
 
@@ -190,6 +220,21 @@ public enum SalesReports {
         return Sales.add(all: all, days: p.last30.map { ($0, Sales.rows(daily[$0].flatMap { $0 } ?? "")) })
     }
 
+    /// The same from Apple's own website, through the asc tool's sign-in, for a key that may not read sales.
+    /// Apple rounds each day to whole US dollars there.
+    static func web(now: Date = Date()) async throws -> Sales {
+        guard let asc = AscLine() else { throw Trouble("Install the asc tool to read what your apps have sold.") }
+        let end = Sales.plan(now).last30.last!
+        var out: [(StoreApp, Data)] = []
+        try await withThrowingTaskGroup(of: (StoreApp, Data).self) { g in
+            var next = try await asc.apps().makeIterator()
+            func more() { if let a = next.next() { g.addTask { (a, Data(try await Shell.must("asc", ["web", "analytics", "metrics", "--app", a.id, "--start", "2025-01-01", "--end", end, "--measures", "units,proceeds", "--output", "json"], timeout: 60).utf8)) } } }
+            for _ in 0..<5 { more() }
+            while let r = try await g.next() { out.append(r); more() }
+        }
+        return try Sales.web(out.map { ($0.0.id, $0.0.name, $0.1) })
+    }
+
     /// Changes what an app costs, starting today. Apple works out the other countries from the US price.
     public static func setPrice(app: String, usd: String, now: Date = Date()) async throws {
         var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "America/Los_Angeles")!
@@ -231,8 +276,9 @@ protocol StripeItem { var id: String { get } }
 
 /// Stripe's own API with the key you give it. A restricted key is enough.
 public struct Stripe: Sendable {
-    let key: String
-    public init(_ key: String) { self.key = key }
+    let key: String?
+    /// With no key it asks through Stripe's own tool, which is signed in on this Mac and keeps its key to itself.
+    public init(_ key: String? = nil) { self.key = key }
 
     static func parts(_ currency: String) -> Double {
         ["bif", "clp", "djf", "gnf", "jpy", "kmf", "krw", "mga", "pyg", "rwf", "ugx", "vnd", "vuv", "xaf", "xof", "xpf"].contains(currency.lowercased()) ? 1 : 100
@@ -244,7 +290,45 @@ public struct Stripe: Sendable {
 
     struct Refusal: Decodable { struct E: Decodable { let message: String? }; let error: E }
 
+    #if os(macOS)
+    /// The tool is here and someone signed in to it. It says so without touching its key.
+    static func onThisMac() async -> Bool {
+        guard Shell.find("stripe") != nil, let r = try? await Shell.run("stripe", ["config", "--list"], timeout: 20) else { return false }
+        return signedIn(r.out)
+    }
+    static func signedIn(_ list: String) -> Bool { list.range(of: #"account_id\s*=\s*"acct_"#, options: .regularExpression) != nil }
+
+    static func words(_ path: String, post: [String: String]?, once: String?) -> [String] {
+        [post == nil ? "get" : "post", "/v1/" + path, "--live"] + (post.map { $0.sorted { $0.key < $1.key }.flatMap { ["-d", "\($0.key)=\($0.value)"] } + ["--confirm"] } ?? []) + (once.map { ["-i", $0] } ?? [])
+    }
+    static func ask<T: Decodable>(_ path: String, post: [String: String]?, once: String?) async throws -> T {
+        let r = try await Shell.run("stripe", words(path, post: post, once: once), timeout: 60)
+        let d = Data(r.out.drop { $0 != "{" }.utf8)
+        if let no = try? JSONDecoder().decode(Refusal.self, from: d) { throw Trouble("Stripe: " + (no.error.message ?? "no answer")) }
+        guard !d.isEmpty else { throw Trouble("Stripe's tool gave no answer. If this keeps up, disconnect Stripe below and connect it again.") }
+        return try JSONDecoder().decode(T.self, from: d)
+    }
+
+    /// Stripe's page in the browser, the words to compare there, and where to wait for the answer.
+    struct Pairing: Decodable { let browser_url: URL; let verification_code: String?; let next_step: String
+        var wait: String? { next_step.split { " '\"".contains($0) }.map(String.init).first { $0.hasPrefix("https://") } }
+    }
+    static func pair() async throws -> Pairing {
+        let r = try await Shell.run("stripe", ["login", "--non-interactive"], timeout: 60)
+        guard let p = try? JSONDecoder().decode(Pairing.self, from: Data(r.out.drop { $0 != "{" }.utf8)), p.browser_url.scheme == "https", p.browser_url.host == "dashboard.stripe.com", p.wait != nil else { throw Trouble("Stripe did not start its sign-in. Try again.") }
+        return p
+    }
+    static func finish(_ p: Pairing) async throws { try await Shell.must("stripe", ["login", "--complete", p.wait ?? ""], timeout: 600) }
+    #endif
+
     func send<T: Decodable>(_ path: String, post: [String: String]? = nil, once: String? = nil) async throws -> T {
+        guard let key else {
+            #if os(macOS)
+            return try await Self.ask(path, post: post, once: once)
+            #else
+            throw Trouble("Stripe is not connected.")
+            #endif
+        }
         var r = URLRequest(url: URL(string: "https://api.stripe.com/v1/" + path)!)
         r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
         if let post { r.httpMethod = "POST"; r.httpBody = Data(Self.form(post).utf8); r.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type") }
