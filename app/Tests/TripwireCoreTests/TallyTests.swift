@@ -64,8 +64,8 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(grows.time, "About 2 days"); XCTAssertEqual(grows.why, "2 stuck. 3 finished and 5 new a day. Not getting shorter yet")
         XCTAssertEqual(grows.note, "2 stuck. Not getting shorter")
         let o = Board.outlook([Left(pile: .issues, count: 4, yours: 0, days: 1, more: ""), grows])
-        XCTAssertEqual(o.0, "Everything fixed in about 2 days")
-        XCTAssertEqual(o.1, "Not counting 2 that are stuck.")
+        XCTAssertEqual(o.0, "All but 2 fixed in about 2 days", "what is stuck is not promised")
+        XCTAssertEqual(o.1, "2 are stuck.")
     }
 
     func testWhatWasFinishedInEachHour() {

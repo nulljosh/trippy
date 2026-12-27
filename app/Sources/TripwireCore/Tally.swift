@@ -211,6 +211,6 @@ public extension Board {
         guard !open.isEmpty else { return yours > 0 ? ("The rest is stuck", "") : ("Everything is done", "") }
         let blind = open.filter { $0.days == nil }
         guard let days = open.compactMap(\.days).max(), !blind.contains(where: { $0.pile == .issues }) else { return ("No estimate yet", "") }
-        return ("Everything fixed in \(Tally.words(days))", [unread.isEmpty ? "" : "\(list(unread).capitalizedFirst) not read yet.", yours > 0 ? "Not counting \(yours) that \(yours == 1 ? "is" : "are") stuck." : "", blind.isEmpty ? "" : "No time yet for \(list(blind))."].filter { !$0.isEmpty }.joined(separator: " "))
+        return ("\(yours > 0 ? "All but \(yours)" : "Everything") fixed in \(Tally.words(days))", [unread.isEmpty ? "" : "\(list(unread).capitalizedFirst) not read yet.", yours > 0 ? "\(yours) \(yours == 1 ? "is" : "are") stuck." : "", blind.isEmpty ? "" : "No time yet for \(list(blind))."].filter { !$0.isEmpty }.joined(separator: " "))
     }
 }
