@@ -22,6 +22,10 @@ final class Quit: NSObject, NSApplicationDelegate {
         if Keeper.shared.startHidden { NSApp.setActivationPolicy(.accessory) }
     }
     @MainActor func applicationDidFinishLaunching(_ note: Notification) { Keeper.shared.start() }
+    /// trippy://progress and the like open that page.
+    @MainActor func application(_ app: NSApplication, open urls: [URL]) {
+        if let page = urls.lazy.compactMap({ Filter(link: $0) }).first { Keeper.shared.go = page }
+    }
     @MainActor func applicationShouldTerminateAfterLastWindowClosed(_ app: NSApplication) -> Bool { !Keeper.shared.prefs.background }
     @MainActor func applicationShouldHandleReopen(_ app: NSApplication, hasVisibleWindows: Bool) -> Bool {
         guard Keeper.shared.prefs.background, !Keeper.shared.windowShown else { return true }
@@ -56,7 +60,7 @@ struct TripwireApp: App {
             CommandGroup(before: .sidebar) {
                 Button(sidebar ? "Hide Sidebar" : "Show Sidebar") { withAnimation(.easeOut(duration: 0.2)) { sidebar.toggle() } }.keyboardShortcut("s", modifiers: [.command, .control])
                 Divider()
-                ForEach(Array([Filter.all, .pulls, .tests, .apps, .progress, .money, .launch].enumerated()), id: \.offset) { n, f in Button(f.title) { keeper.go = f }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))) }
+                ForEach(Array(Filter.pages.enumerated()), id: \.offset) { n, f in Button(f.title) { keeper.go = f }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))) }
                 Divider()
             }
             CommandGroup(after: .appSettings) { Button("Sign Out of GitHub") { board.signOut() }.disabled(board.session != .signedIn) }

@@ -6,6 +6,11 @@ import TripwireStore
 /// What the list shows: everything, one pile across every project, or one project.
 enum Filter: Hashable {
     case all, pulls, tests, apps, progress, money, launch, repo(String)
+    static let pages: [Filter] = [.all, .pulls, .tests, .apps, .progress, .money, .launch]
+    init?(link: URL) {
+        guard link.scheme == "trippy", let page = Self.pages.first(where: { "\($0)" == link.host || $0 == .all && link.host == "issues" }) else { return nil }
+        self = page
+    }
     var repo: String? { if case .repo(let r) = self { return r }; return nil }
     var title: String {
         switch self {
