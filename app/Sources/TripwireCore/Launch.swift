@@ -2,13 +2,34 @@ import Foundation
 
 /// Where words about an app can be posted.
 public enum Place: String, Codable, Sendable, CaseIterable {
-    case hunt, reddit, hacker, x
-    public var words: String { switch self { case .hunt: "Product Hunt"; case .reddit: "Reddit"; case .hacker: "Hacker News"; case .x: "X" } }
+    case hunt, reddit, hacker, x, alternativeTo, betaList, uneed, indieHackers
+    public var words: String {
+        switch self {
+        case .hunt: "Product Hunt"; case .reddit: "Reddit"; case .hacker: "Hacker News"; case .x: "X"
+        case .alternativeTo: "AlternativeTo"; case .betaList: "BetaList"; case .uneed: "Uneed"; case .indieHackers: "Indie Hackers"
+        }
+    }
+    /// Where a new post starts there.
+    public var start: URL {
+        let s = switch self {
+        case .hunt: "https://www.producthunt.com/posts/new"; case .reddit: "https://www.reddit.com/submit"
+        case .hacker: "https://news.ycombinator.com/submit"; case .x: "https://x.com/intent/post"
+        case .alternativeTo: "https://alternativeto.net/"; case .betaList: "https://betalist.com/submit"
+        case .uneed: "https://www.uneed.best/"; case .indieHackers: "https://www.indiehackers.com/"
+        }
+        return URL(string: s)!
+    }
     public static func of(_ u: URL) -> Place? {
         let h = (u.host ?? "").lowercased()
         func at(_ d: String) -> Bool { h == d || h.hasSuffix("." + d) }
-        return at("producthunt.com") ? .hunt : at("reddit.com") ? .reddit : at("ycombinator.com") ? .hacker : at("x.com") || at("twitter.com") ? .x : nil
+        if at("twitter.com") { return .x }
+        return allCases.first { at(($0.start.host ?? "").replacingOccurrences(of: "www.", with: "").replacingOccurrences(of: "news.", with: "")) }
     }
+}
+
+/// One page to open for a post. `filled` says the words are already in it.
+public struct Door: Equatable, Sendable {
+    public let place: Place, name: String, url: URL, filled: Bool
 }
 
 /// A link someone wrote down after posting.
@@ -245,6 +266,26 @@ public struct Pitch: Identifiable, Equatable, Sendable {
     /// The words still promise one payment, and there is a subscription now.
     public var oldWords: Bool { kit.once && !plans.isEmpty }
     public var onHunt: Bool { hunt != nil || !kit.links(.hunt).isEmpty }
+
+    /// Every place with no post written down yet. Reddit gets one of its places, since two posts in a day tend to be taken down.
+    /// Hacker News is opened empty: its rules ban words written by AI. None for an app that is not out, or with no words.
+    public var doors: [Door] {
+        guard app == nil || live, kit.written || !kit.threads.isEmpty else { return [] }
+        return Place.allCases.compactMap { place in
+            if place == .reddit {
+                let used = kit.links(.reddit).map { $0.url.path.lowercased() }
+                guard let t = kit.threads.first(where: { t in !used.contains { $0.hasPrefix("/r/\(t.place.lowercased())/") } }), let u = t.link else { return nil }
+                return Door(place: place, name: "r/\(t.place)", url: u, filled: true)
+            }
+            guard kit.written, kit.links(place).isEmpty, place != .hunt || hunt == nil else { return nil }
+            if place == .x, !kit.tagline.isEmpty, var c = URLComponents(url: place.start, resolvingAgainstBaseURL: false) {
+                let store = app.map { " https://apps.apple.com/app/id\($0.id)" } ?? ""
+                c.queryItems = [.init(name: "text", value: "\(name): \(kit.tagline)\(store)")]
+                if let u = c.url { return Door(place: place, name: place.words, url: u, filled: true) }
+            }
+            return Door(place: place, name: place.words, url: place.start, filled: false)
+        }
+    }
 }
 
 /// One thing worth doing, with the reason in numbers.
@@ -327,12 +368,15 @@ public enum Launch {
         let live = all.filter { $0.app != nil }, lately = live.reduce(0) { $0 + $1.lately }
         guard lately >= 50 else { return [] }
         let can = live.filter { $0.selling == .onSale || $0.selling == .once }.reduce(0) { $0 + $1.lately }, few = lately / 50
+        // Only people who got an app with a subscription on sale can become subscribers today.
+        let now = live.filter { $0.selling == .onSale }.reduce(0) { $0 + $1.lately } / 50
+        func subscribers(_ n: Int) -> String { "about \(n) new \(n == 1 ? "subscriber" : "subscribers") a month" }
         // Until Apple has said what each app sells, nothing here about buying would be true.
         if all.contains(where: { $0.selling == .unread }) { return [] }
         return ["\(lately.formatted()) people got an app in the last 30 days, and \(can.formatted()) of them got one with something to buy.",
                 can * 2 < lately ? "Most people who come cannot pay yet. Something to buy in the apps they already get comes before finding more people."
                                  : "Most people who come can pay. More people finding the apps is what moves the number now.",
-                "Around 2 in 100 downloads of a free app with a subscription end up paying. If every one of these apps had one, that would be about \(few) new \(few == 1 ? "subscriber" : "subscribers") a month."]
+                "Around 2 in 100 downloads of a free app with a subscription end up paying. With the subscriptions on sale today that is \(now == 0 ? "less than 1 new subscriber a month" : subscribers(now)). If every one of these apps had one, it would be \(subscribers(few))."]
     }
 
     /// What every hundred downloads has made. Nil until there are enough to say.
