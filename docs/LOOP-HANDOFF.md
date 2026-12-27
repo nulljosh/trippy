@@ -20,6 +20,12 @@ About 218 issues open. 16 pull requests merged by hand. Restart with `/loop /tri
 5. Deploys fail with Cloudflare error 10000 for davey, eponym, kernel, temida: the key needs Pages: Edit.
 6. Stripe sign-in in Money has not been tried with a real account. The iPhone still does not see the Mac's questions.
 
+## 2.12.0 (2026-12-27): one estimate, not a range
+- Time left is one number. The pace is the last eight days, where a day counts half as much as one two days later, and never less than three tenths of what gets finished. Tried on 11 days of hourly counts from GitHub against other formulas. It is still typically off by a factor of two, because the work comes in bursts, so do not promise more. A better one would need to know when a sweep runs.
+- App Store time is a fixed three days for what is with Apple. Nothing measures how long Apple takes yet.
+- A rejection you answered has no badge and counts as Apple's turn (`Board.owed`).
+- A sign-in that fails no longer erases the saved issues and the Progress history. Signing out still does.
+
 ## 2.11.1 (2026-12-26): every go is written down
 - `tries.jsonl` beside `state.json` gets one line for each go a model had (model, job, how it ended, time, cost, files, lines) and one for what became of it (merged, closed, held, taken back). `tripwire-cli tries` adds it up. Before, a go that Haiku gave up on and Opus finished left no trace of Haiku.
 - A pull request merged by hand no longer counts as closed.

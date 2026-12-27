@@ -12,4 +12,6 @@ Fixes the open issues, red tests and App Store rejections of one account (Mac an
 - Web version (not open): `service/`, design in `service/DESIGN.md`, checklist in `docs/WEB.md`. `cd service && npm ci && npm test` (box tests need Docker and run in CI); `npm run demo` for pretend GitHub, Stripe and mail. Email accounts are in `src/accounts.js`; mail goes through authmail. One product: its sales copy lives on the front page (`web/index.html`), not a page of its own
 - The Mac app and the command line tool share `~/Library/Application Support/Tripwire`. Never sweep in both at once
 
+The time left is one number (`Tally.eta`), never a range. Try a new formula on the real hourly history from GitHub before changing it. An answered rejection is Apple's turn (`Board.owed`), so it has no badge.
+
 Safety that must stay: `claude --restricted` with no Bash, the token only in git's credential helper, `Fixer.refuse` paths, strangers' issues never swept, no answer to Apple and no change to App Store Connect without a click, and nothing merges without a person unless auto-merge is on and real tests passed twice.

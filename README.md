@@ -2,7 +2,7 @@
 
 # Trippy
 
-![version](https://img.shields.io/badge/version-v2.11.1-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
+![version](https://img.shields.io/badge/version-v2.12.0-1f883d) ![license](https://img.shields.io/badge/license-Apache%202.0-1f883d) [![tests](https://img.shields.io/github/actions/workflow/status/nulljosh/trippy/test.yml?branch=main&label=tests)](https://github.com/nulljosh/trippy/actions/workflows/test.yml)
 
 Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app that runs on the Claude plan you already have.
 
@@ -17,6 +17,7 @@ Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app
 - **Red tests:** one page lists every project that is failing. One button keeps fixing until none are.
 - **App Review:** shows Apple's own words when an app is rejected, fixes it, and drafts your answer.
 - **Money:** downloads, App Store sales, Stripe and RevenueCat on one page.
+- **Progress:** how much is left and one estimate of when it will all be done, from the pace of your own last eight days.
 - **Launch:** what to do next to get each app seen and paid for, with the words for Product Hunt and Reddit one press from the clipboard.
 
 You read the diff and press Merge, or turn on auto-merge for fixes whose tests pass.
