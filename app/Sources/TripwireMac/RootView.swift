@@ -173,6 +173,7 @@ struct Sidebar: View {
                     }
                 }.padding(.horizontal, 8).padding(.bottom, 8).animation(.easeOut(duration: 0.2), value: board.hands.map(\.repo))
             }
+            UpdateRow()
             Button { openSettings() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "gearshape").frame(width: 18)
@@ -184,7 +185,7 @@ struct Sidebar: View {
     }
 
     func head(_ s: String) -> some View {
-        Text(s).font(.caption.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+        Text(s).font(.callout.weight(.semibold)).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
     }
 
     func row(_ f: Filter, icon: String? = nil, count: Int? = nil, wrong: Bool = false, share: Double = 0, work: [Live] = []) -> some View {
@@ -194,7 +195,7 @@ struct Sidebar: View {
                 if let icon { Image(systemName: icon).foregroundColor(Look.sub).frame(width: 18) } else if work.isEmpty { Pie(share).frame(width: 18) } else { BusyPie(share, work).frame(width: 18) }
                 Text(f.title).fontWeight(filter == f ? .semibold : .regular).lineLimit(1)
                 Spacer(minLength: 4)
-                if n > 0 { Text("\(n)").font(.caption.weight(wrong ? .semibold : .regular).monospacedDigit()).foregroundColor(wrong ? Look.bad : Look.sub) }
+                if n > 0 { Text("\(n)").font(.callout.weight(wrong ? .semibold : .regular).monospacedDigit()).foregroundColor(wrong ? Look.bad : Look.sub) }
             }
             .padding(.horizontal, 8).frame(height: 28)
             .background(filter == f ? Look.raised : .clear, in: RoundedRectangle(cornerRadius: Look.corner, style: .continuous))
@@ -233,9 +234,9 @@ struct Fold: View {
         Button(action: go) {
             HStack(spacing: 8) {
                 Text("\(name)  \(count)")
-                Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).rotationEffect(.degrees(shut ? 0 : 90))
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).rotationEffect(.degrees(shut ? 0 : 90))
                 Spacer(minLength: 0)
-            }.font(.caption.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).contentShape(Rectangle())
+            }.font(.callout.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub).padding(.horizontal, 8).padding(.top, 16).padding(.bottom, 4).contentShape(Rectangle())
         }.buttonStyle(.plain).help(shut ? "Show these" : "Hide these").accessibilityValue(shut ? "Hidden" : "")
     }
 }
@@ -260,7 +261,7 @@ struct IssueRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(i.shown).lineLimit(1)
-                    Text(sub(i, r)).font(.caption).foregroundColor(wrong(i, r) ? Look.bad : Look.sub).lineLimit(1)
+                    Text(sub(i, r)).font(.callout).foregroundColor(wrong(i, r) ? Look.bad : Look.sub).lineLimit(1)
                 }
                 Spacer(minLength: 0)
                 if let l = board.live[i.id] { Clock(began: l.began) }
@@ -364,7 +365,7 @@ struct Trouble: View {
         HStack(alignment: .top) {
             Text(text).font(.callout).textSelection(.enabled).lineLimit(6).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button(action: close) { Image(systemName: "xmark").font(.caption.weight(.bold)) }.buttonStyle(.plain).accessibilityLabel("Dismiss")
+            Button(action: close) { Image(systemName: "xmark").font(.callout.weight(.bold)) }.buttonStyle(.plain).accessibilityLabel("Dismiss")
         }.padding(12).background(Look.removed, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 }
@@ -418,8 +419,8 @@ struct ProjectRow: View {
             Button { if let i { open(i) } else { openURL(page) } } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(p.name).lineLimit(1)
-                    Text(p.what).font(.caption).foregroundColor(Look.sub).lineLimit(1).truncationMode(.middle)
-                    if p.pile == .failing, let s = board.standing(p) { Text(s).font(.caption).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading) }
+                    Text(p.what).font(.callout).foregroundColor(Look.sub).lineLimit(1).truncationMode(.middle)
+                    if p.pile == .failing, let s = board.standing(p) { Text(s).font(.callout).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading) }
                 }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain).help(i == nil ? "Open on GitHub" : "Open its issue")
             if busy { ProgressView().controlSize(.small).accessibilityLabel("Being fixed") }
@@ -506,7 +507,7 @@ struct LivePage: View {
                 StageMark(r.stage).font(.callout).frame(width: 18)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(i.shown).lineLimit(1)
-                    Text(r.note.isEmpty ? r.stage.words : r.note).font(.caption).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading)
+                    Text(r.note.isEmpty ? r.stage.words : r.note).font(.callout).foregroundColor(Look.sub).lineLimit(2).multilineTextAlignment(.leading)
                 }
                 Spacer(minLength: 0)
             }.padding(.vertical, 6).contentShape(Rectangle())
@@ -671,7 +672,7 @@ struct SettingsView: View {
         }
         Line("Appearance") { AppearancePicker().labelsHidden() }
         Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
-        Text("Trippy \(appVersion)").font(.caption).foregroundColor(Look.sub).textSelection(.enabled)
+        VersionLine()
     }
 
     // MARK: fixing
@@ -757,7 +758,7 @@ struct SettingsView: View {
     func model(_ id: String, _ title: String, _ detail: String, blocked: Bool) -> some View {
         HStack(spacing: 12) {
             Image(systemName: prefs.ollamaModel == id ? "largecircle.fill.circle" : "circle").foregroundColor(prefs.ollamaModel == id ? Look.accent : Look.sub)
-            VStack(alignment: .leading, spacing: 4) { Text(title).fontWeight(.medium).lineLimit(1); Text(detail).font(.caption).foregroundColor(Look.sub).lineLimit(1) }
+            VStack(alignment: .leading, spacing: 4) { Text(title).fontWeight(.medium).lineLimit(1); Text(detail).font(.callout).foregroundColor(Look.sub).lineLimit(1) }
             Spacer(minLength: 0)
             if prefs.ollamaHost == Ollama.github { EmptyView() }
             else if setup.has(id) {

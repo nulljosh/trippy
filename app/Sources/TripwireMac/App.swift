@@ -56,7 +56,7 @@ struct TripwireApp: App {
             CommandGroup(before: .sidebar) {
                 Button(sidebar ? "Hide Sidebar" : "Show Sidebar") { withAnimation(.easeOut(duration: 0.2)) { sidebar.toggle() } }.keyboardShortcut("s", modifiers: [.command, .control])
                 Divider()
-                ForEach(Array([Filter.all, .pulls, .tests, .apps].enumerated()), id: \.offset) { n, f in Button(f.title) { keeper.go = f }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))) }
+                ForEach(Array([Filter.all, .pulls, .tests, .apps, .progress, .money, .launch].enumerated()), id: \.offset) { n, f in Button(f.title) { keeper.go = f }.keyboardShortcut(KeyEquivalent(Character("\(n + 1)"))) }
                 Divider()
             }
             CommandGroup(after: .appSettings) { Button("Sign Out of GitHub") { board.signOut() }.disabled(board.session != .signedIn) }

@@ -46,6 +46,9 @@ struct Home: View {
     @State private var writing = false
     static let pages = [("Issues", "smallcircle.filled.circle"), ("Pull requests", "arrow.triangle.pull"), ("Tests", "checkmark.seal"), ("App Store", "bag"), ("Progress", "chart.xyaxis.line"), ("Money", "dollarsign.circle"), ("Launch", "megaphone")]
     static let tests = "Tests"
+    /// The iPhone's tabs: the four pages opened most. More is the sidebar, with the rest.
+    static let tabs = [("Issues", "smallcircle.filled.circle"), ("Tests", "checkmark.seal"), ("Progress", "chart.xyaxis.line"), ("Money", "dollarsign.circle")]
+    @Environment(\.horizontalSizeClass) private var width
     static let order: [(String, [Stage])] = [("Working", [.working, .queued]), ("Ready to look at", [.ready]), ("Pull requests", [.pr]), ("Fixed", [.merged]),
                                              ("To do", [.open, .failed, .person])]
     var target: String { fixer.isEmpty ? "\(board.me?.login ?? "you")/trippy" : fixer }
@@ -74,6 +77,7 @@ struct Home: View {
             else { Blank(board.issues.isEmpty ? "Trippy" : "Pick an issue").frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg) }
         }
         .navigationSplitViewStyle(.balanced)
+        .safeAreaInset(edge: .bottom, spacing: 0) { if width == .compact, query.isEmpty { tabBar } }
         .onChange(of: board.issues) { l in if let picked, !l.contains(where: { $0.id == picked }) { self.picked = nil } }  // closed somewhere else
         .sheet(isPresented: $writing) { ScrollView { NewIssue(board: board, repo: repo) { i in writing = false; if let i { picked = i.id } } }.background(Look.bg) }
         .sheet(isPresented: $settings) { setup }
@@ -130,7 +134,7 @@ struct Home: View {
                                 }
                                 .swipeActions(edge: .leading) { Link("GitHub", destination: board.record(i).pr ?? i.url).tint(Look.accent) }
                         }
-                    } header: { Text("\(name)  \(part.count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }
+                    } header: { Text("\(name)  \(part.count)").font(.callout.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }
                         .textCase(nil)
                 }
             }
@@ -177,15 +181,45 @@ struct Home: View {
                         BuildRow(board: board, b, height: 44, fix: { Task { if let i = await board.report(b) { await fix(i); picked = i.id } } }, open: { picked = $0.id })
                             .listRowBackground(Look.bg).listRowSeparatorTint(Look.line)
                     }
-                } header: { Text("\(s.words)  \(part.count)").font(.footnote.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }.textCase(nil)
+                } header: { Text("\(s.words)  \(part.count)").font(.callout.weight(.semibold).monospacedDigit()).foregroundColor(Look.sub) }.textCase(nil)
             }
         }
+    }
+
+    /// A narrow screen has no room for the sidebar beside the page, so its pages are tabs along the bottom.
+    var tabButtons: some View {
+        HStack(spacing: 0) {
+            ForEach(Self.tabs + [("More", "ellipsis")], id: \.0) { name, icon in
+                let on = name == "More" ? !Self.tabs.contains { $0.0 == page } : page == name
+                let red = name == Self.tests ? count(name) : 0
+                Button { picked = nil; app = nil; page = name == "More" ? nil : name } label: {
+                    VStack(spacing: 2) {
+                        Image(systemName: icon).font(.title3).frame(height: 26)
+                            .overlay(alignment: .topTrailing) {
+                                if red > 0 { Text("\(red)").font(.caption.weight(.bold).monospacedDigit()).foregroundColor(.white).padding(.horizontal, 5).frame(minWidth: 18, minHeight: 18).background(Look.bad, in: Capsule()).offset(x: 14, y: -4) }
+                            }
+                        Text(name).font(.caption)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).foregroundColor(on ? Look.accent : Look.sub)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(.horizontal, 8).padding(.vertical, 4)
+    }
+    @ViewBuilder var tabBar: some View {
+        #if compiler(>=6.2)
+        if #available(iOS 26, *) { tabButtons.glass(Capsule()).padding(.horizontal, 16).padding(.bottom, 4) } else { tabButtons.floatingBar() }
+        #else
+        tabButtons.floatingBar()
+        #endif
     }
 
     /// What you press most, under the thumb: Start and Stop for the whole loop. Trippy on the Mac does the work, so this is a switch.
     var bar: some View {
         VStack(spacing: 8) {
-            if running { Text(onGitHub ? "Sent to GitHub Actions." : "Trippy on your Mac works through everything. It hears you within two minutes.").font(.footnote).foregroundColor(Look.sub).multilineTextAlignment(.center) }
+            if running { Text(onGitHub ? "Sent to GitHub Actions." : "Trippy on your Mac works through everything. It hears you within two minutes.").font(.callout).foregroundColor(Look.sub).multilineTextAlignment(.center) }
             HStack(spacing: 8) {
                 Button { writing = true } label: { Image(systemName: "square.and.pencil").font(.title3).frame(width: 48, height: 48).glass(Circle()) }
                     .buttonStyle(.plain).foregroundColor(Look.text).disabled(board.repos.isEmpty).accessibilityLabel("New issue")
@@ -223,11 +257,11 @@ struct Home: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(i.title).foregroundColor(Look.text).lineLimit(2)
                 Text([repo == nil ? "\(i.name) #\(i.number)" : "#\(i.number)", !i.trusted ? "from \(i.author)" : r.stage == .pr ? board.pulls[i.id]?.words.lowercased() ?? "" : r.stage == .working ? "being fixed" : r.note].filter { !$0.isEmpty }.joined(separator: ", "))
-                    .font(.footnote).foregroundColor(Look.sub).lineLimit(1)
+                    .font(.callout).foregroundColor(Look.sub).lineLimit(1)
             }
             Spacer(minLength: 0)
             if r.stage == .working, let s = r.sent { Clock(began: s) }
-            else if i.updated > .distantPast { Text(i.updated.ago).font(.footnote.monospacedDigit()).foregroundColor(Look.sub) }
+            else if i.updated > .distantPast { Text(i.updated.ago).font(.callout.monospacedDigit()).foregroundColor(Look.sub) }
         }
         .frame(minHeight: 44).contentShape(Rectangle()).accessibilityElement(children: .combine).accessibilityAddTraits(.isButton)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] + 34 }

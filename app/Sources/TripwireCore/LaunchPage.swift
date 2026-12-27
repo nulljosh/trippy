@@ -45,8 +45,11 @@ import SwiftUI
         var homes: [String: String] = [:]
         for a in board.apps { if let h = board.home(a) { homes[a.id] = h } }
         let all = Launch.pitches(apps: board.apps, homes: homes, sales: MoneyBook.shared.sales, plans: cache.plans, kits: cache.kits, hunts: cache.hunts, free: free)
-        let next = Launch.steps(all, hunted: cache.hunted)
-        if all != pitches { pitches = all }
+        var seen = all
+        // Apple has not been asked about these yet, which is not the same as nothing to buy.
+        if board.apple != nil, !board.isSample { for i in seen.indices where seen[i].selling != .free && seen[i].app.map({ cache.plans[$0.id] == nil }) == true { seen[i].selling = .unread } }
+        let next = Launch.steps(seen, hunted: cache.hunted)
+        if seen != pitches { pitches = seen }
         if next != steps { steps = next }
     }
 
@@ -155,14 +158,14 @@ public struct LaunchPage: View {
     // MARK: the numbers
 
     func tiles(_ narrow: Bool) -> some View {
-        let all = book.pitches.filter { $0.app != nil }, live = all.filter { $0.selling != .free }, sells = live.filter { $0.selling == .onSale || $0.selling == .once }
-        let waiting = live.filter { [.notSent, .unfinished, .withApple, .turnedDown].contains($0.selling) }.count, free = all.count - live.count, out = all.filter(\.live).count
+        let all = book.pitches.filter { $0.app != nil }, live = all.filter { $0.live && $0.selling != .free }, unread = all.contains { $0.selling == .unread }, sells = live.filter { $0.selling == .onSale || $0.selling == .once }
+        let waiting = live.filter { [.notSent, .unfinished, .withApple, .turnedDown].contains($0.selling) }.count, free = all.filter { $0.selling == .free }.count, out = all.filter(\.live).count
         let pages = book.pitches.filter(\.onHunt).count, votes = book.cache.hunts.reduce(0) { $0 + $1.votes }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
             tile("Downloads, 30 days", money.sales.map { $0.lately.formatted() }, money.sales == nil ? MoneyPage.elsewhere : "\(out) \(out == 1 ? "app" : "apps") on the App Store")
             tile("Each 100 downloads made", money.sales.flatMap { Launch.perHundred($0, rates: money.rates) }.map { $0.formatted(.currency(code: Cash.home)) },
                  money.sales.map { $0.downloads >= 100 ? "\($0.downloads.formatted()) downloads so far" : "Once 100 people have an app" } ?? MoneyPage.elsewhere)
-            tile("Something to buy", live.isEmpty ? nil : "\(sells.count) of \(live.count) apps", waiting > 0 ? "\(waiting) more on the way" : free > 0 ? "\(free) free on purpose" : live.isEmpty ? nil : sells.count == live.count ? "In every app" : "The rest have nothing")
+            tile("Something to buy", live.isEmpty || unread ? nil : "\(sells.count) of \(live.count) apps", unread ? "Asking Apple" : waiting > 0 ? "\(waiting) more on the way" : free > 0 ? "\(free) free on purpose" : live.isEmpty ? nil : sells.count == live.count ? "In every app" : "The rest have nothing")
             tile("Product Hunt", book.cache.hunted ? "\(votes.formatted()) \(votes == 1 ? "vote" : "votes")" : pages > 0 ? "\(pages) \(pages == 1 ? "page" : "pages")" : nil,
                  book.cache.hunted ? "\(pages) \(pages == 1 ? "page" : "pages")" : pages > 0 ? "From your launch notes" : "Connect it below")
         }
@@ -222,7 +225,7 @@ public struct LaunchPage: View {
 
     // MARK: each app
 
-    static let colours: [Selling: Color] = [.turnedDown: Look.bad, .onSale: Look.live, .withApple: Look.wait, .notSent: Look.wait, .unfinished: Look.wait, .once: Look.live, .nothing: Look.sub, .free: Look.sub]
+    static let colours: [Selling: Color] = [.turnedDown: Look.bad, .onSale: Look.live, .withApple: Look.wait, .notSent: Look.wait, .unfinished: Look.wait, .once: Look.live, .nothing: Look.sub, .free: Look.sub, .unread: Look.sub]
 
     func apps(_ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 0) {

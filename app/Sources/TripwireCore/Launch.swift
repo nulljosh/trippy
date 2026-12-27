@@ -205,11 +205,11 @@ public struct Plan: Equatable, Hashable, Codable, Sendable {
 
 /// Whether there is anything to pay for, the most pressing answer first.
 public enum Selling: String, Codable, Sendable, CaseIterable {
-    case turnedDown, onSale, withApple, notSent, unfinished, once, nothing, free
+    case turnedDown, onSale, withApple, notSent, unfinished, once, nothing, free, unread
     public var words: String {
         switch self {
         case .turnedDown: "Turned down"; case .onSale: "Subscription"; case .withApple: "With Apple"; case .notSent: "Not sent"
-        case .unfinished: "Unfinished"; case .once: "Paid for"; case .nothing: "Nothing to buy"; case .free: "Free on purpose"
+        case .unfinished: "Unfinished"; case .once: "Paid for"; case .nothing: "Nothing to buy"; case .free: "Free on purpose"; case .unread: "Not read yet"
         }
     }
     /// From what App Store Connect says about each plan. An app that took money lately with no plan is paid for once.
@@ -310,7 +310,7 @@ public enum Launch {
             case .nothing where p.live && p.lately >= 30: add(.nothing, 300, "Give \(p.name) something to buy", "\(got.prefix(1).uppercased() + got.dropFirst()) in 30 days, and there is nothing to pay for.")
             default: break
             }
-            if p.oldWords { add(.oldWords, 1000, "Rewrite \(p.name)'s launch words", "They still promise one payment or no subscription. The app has a subscription now.") }
+            if p.oldWords { add(.oldWords, 1000, "Rewrite \(p.name)'s launch words", "They still promise one payment or no subscription, and the app has one set up.") }
             if let old = p.oldName { add(.oldName, 600, "Rename \(old) on Product Hunt", "The app is called \(p.name) now.") }
             if p.live, !p.onHunt, hunted {
                 add(.noPage, 100, "Put \(p.name) on Product Hunt", p.kit.written ? "The words are written and it has no page there yet." : "It has no page there, and no words yet.")
@@ -327,10 +327,12 @@ public enum Launch {
         let live = all.filter { $0.app != nil }, lately = live.reduce(0) { $0 + $1.lately }
         guard lately >= 50 else { return [] }
         let can = live.filter { $0.selling == .onSale || $0.selling == .once }.reduce(0) { $0 + $1.lately }, few = lately / 50
+        // Until Apple has said what each app sells, nothing here about buying would be true.
+        if all.contains(where: { $0.selling == .unread }) { return [] }
         return ["\(lately.formatted()) people got an app in the last 30 days, and \(can.formatted()) of them got one with something to buy.",
                 can * 2 < lately ? "Most people who come cannot pay yet. Something to buy in the apps they already get comes before finding more people."
                                  : "Most people who come can pay. More people finding the apps is what moves the number now.",
-                "Around 2 in 100 downloads of a free app with a subscription end up paying. At that rate these downloads are about \(few) new \(few == 1 ? "subscriber" : "subscribers") a month."]
+                "Around 2 in 100 downloads of a free app with a subscription end up paying. If every one of these apps had one, that would be about \(few) new \(few == 1 ? "subscriber" : "subscribers") a month."]
     }
 
     /// What every hundred downloads has made. Nil until there are enough to say.
