@@ -33,6 +33,7 @@ import TripwireCore
         // Turned on somewhere other than the switch, or the login item was never made. Taking it out of System Settings later sticks.
         if prefs.background, !UserDefaults.standard.bool(forKey: "loginAsked") { addToLogin() }
         listen()
+        Task { while !Task.isCancelled { await Update.shared.look(olderThan: 6 * 3600); try? await Task.sleep(nanoseconds: 3_600_000_000_000) } }
     }
 
     private func listen() {

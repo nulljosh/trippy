@@ -173,6 +173,7 @@ struct Sidebar: View {
                     }
                 }.padding(.horizontal, 8).padding(.bottom, 8).animation(.easeOut(duration: 0.2), value: board.hands.map(\.repo))
             }
+            UpdateRow()
             Button { openSettings() } label: {
                 HStack(spacing: 8) {
                     Image(systemName: "gearshape").frame(width: 18)
@@ -671,7 +672,7 @@ struct SettingsView: View {
         }
         Line("Appearance") { AppearancePicker().labelsHidden() }
         Line("Dock badge") { Picker("", selection: $prefs.badge) { Text("Open pull requests").tag("pulls"); Text("Open issues").tag("issues") }.labelsHidden() }
-        Text("Trippy \(appVersion)").font(.caption).foregroundColor(Look.sub).textSelection(.enabled)
+        VersionLine()
     }
 
     // MARK: fixing
