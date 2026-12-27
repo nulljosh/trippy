@@ -32,9 +32,9 @@ import SwiftUI
         if !hacker.isEmpty, let k = await Hacker.karma(of: hacker) { cache.karma = k }
         await MoneyBook.shared.load(sample: false)   // the downloads; it has its own last numbers until then
         build(board); keep()
-        // What Apple sells inside each app changes rarely and takes a question for each app, so once a day unless asked.
+        // What Apple sells inside each app changes rarely and takes a question for each app, so once a day unless asked or an app is new.
         let ids = board.apps.filter { $0.pulled != true }.map(\.id)
-        if let apple = board.apple, !ids.isEmpty, force || cache.plans.isEmpty || Date().timeIntervalSince(cache.plansAt ?? .distantPast) > 86_400 {
+        if let apple = board.apple, !ids.isEmpty, force || ids.contains(where: { cache.plans[$0] == nil }) || Date().timeIntervalSince(cache.plansAt ?? .distantPast) > 86_400 {
             let got = await apple.plans(for: ids, known: cache.plans)
             if !got.isEmpty { cache.plans = got; cache.plansAt = Date() }
         }
@@ -162,7 +162,8 @@ public struct LaunchPage: View {
         let waiting = live.filter { [.notSent, .unfinished, .withApple, .turnedDown].contains($0.selling) }.count, free = all.filter { $0.selling == .free }.count, out = all.filter(\.live).count
         let pages = book.pitches.filter(\.onHunt).count, votes = book.cache.hunts.reduce(0) { $0 + $1.votes }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
-            tile("Downloads, 30 days", money.sales.map { $0.lately.formatted() }, money.sales == nil ? MoneyPage.elsewhere : "\(out) \(out == 1 ? "app" : "apps") on the App Store")
+            // The same apps as the lines under the tiles count, so the two numbers agree.
+            tile("Downloads, 30 days", money.sales.map { _ in all.reduce(0) { $0 + $1.lately }.formatted() }, money.sales == nil ? MoneyPage.elsewhere : "\(out) \(out == 1 ? "app" : "apps") on the App Store")
             tile("Each 100 downloads made", money.sales.flatMap { Launch.perHundred($0, rates: money.rates) }.map { $0.formatted(.currency(code: Cash.home)) },
                  money.sales.map { $0.downloads >= 100 ? "\($0.downloads.formatted()) downloads so far" : "Once 100 people have an app" } ?? MoneyPage.elsewhere)
             tile("Something to buy", live.isEmpty || unread ? nil : "\(sells.count) of \(live.count) apps", unread ? "Asking Apple" : waiting > 0 ? "\(waiting) more on the way" : free > 0 ? "\(free) free on purpose" : live.isEmpty ? nil : sells.count == live.count ? "In every app" : "The rest have nothing")
