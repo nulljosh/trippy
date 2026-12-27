@@ -113,6 +113,15 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(Launch.perHundred(Sales(apps: [sold("1", 100, 3)]), rates: [:], in: "CAD")!, 1.5, accuracy: 0.001); XCTAssertNil(Launch.perHundred(Sales(apps: [sold("1", 20, 3)]), rates: [:], in: "CAD"))
     }
 
+    /// Until Apple has said what an app sells, nobody is told it sells nothing.
+    func testSaysNothingBeforeItIsRead() {
+        let apps = [app("1", "Airwell")], sales = Sales(apps: [sold("1", 161)])
+        let early = Launch.unread(Launch.pitches(apps: apps, homes: [:], sales: sales, plans: [:], kits: [:], hunts: []), plans: [:])
+        XCTAssertTrue(early[0].unread); XCTAssertEqual(Launch.steps(early, hunted: false), []); XCTAssertEqual(Launch.says(early), [])
+        let read = Launch.unread(Launch.pitches(apps: apps, homes: [:], sales: sales, plans: ["1": []], kits: [:], hunts: []), plans: ["1": []])
+        XCTAssertFalse(read[0].unread); XCTAssertEqual(Launch.steps(read, hunted: false).map(\.kind), [.nothing])
+    }
+
     /// RevenueCat counts Stripe when Stripe is one of its apps, and then Stripe's own number is not added again.
     func testRevenueCat() throws {
         let o = try JSONDecoder().decode(RevenueCat.Overview.self, from: Data(##"{"object":"overview_metrics","currency":"CAD","metrics":[{"object":"overview_metric","id":"active_trials","name":"Active Trials","unit":"#","period":"P0D","value":7,"last_updated_at":null},{"id":"active_subscriptions","value":29},{"id":"mrr","value":86.71},{"id":"revenue","value":104.2},{"id":"something_new","value":null}]}"##.utf8))

@@ -235,6 +235,8 @@ public struct Pitch: Identifiable, Equatable, Sendable {
     public var made: [String: Double] = [:]
     public var plans: [Plan] = []
     public var selling = Selling.nothing
+    /// Apple has not said yet what is sold inside, so "nothing to buy" would be a guess.
+    public var unread = false
     public var kit = Kit()
     public var hunt: Hunt?
     /// On Product Hunt under a name the app no longer has.
@@ -296,6 +298,11 @@ public enum Launch {
         return out + left.map { h in var p = Pitch(id: "hunt:" + h.slug, name: h.short); p.hunt = h; return p }
     }
 
+    /// Marks the apps that look empty only because their subscriptions have not been read.
+    static func unread(_ all: [Pitch], plans: [String: [Plan]]) -> [Pitch] {
+        all.map { p in var p = p; p.unread = p.app != nil && p.selling == .nothing && plans[p.id] == nil; return p }
+    }
+
     /// What to do, the step that is nearest to money first. `hunted` says Product Hunt was read: without its answer a missing page is only a guess.
     public static func steps(_ all: [Pitch], hunted: Bool) -> [Step] {
         var out: [Step] = []
@@ -307,10 +314,10 @@ public enum Launch {
             case .turnedDown: add(.turnedDown, 10_000, "Fix \(p.name)'s subscription", "Apple turned it down. Until it is through, nobody can pay.")
             case .notSent: add(.notSent, 3000, "Send \(p.name)'s subscription to Apple", "It is ready and not sent." + came)
             case .unfinished: add(.unfinished, 2000, "Finish \(p.name)'s subscription", "App Store Connect says something is missing. It is often the picture for review.")
-            case .nothing where p.live && p.lately >= 30: add(.nothing, 300, "Give \(p.name) something to buy", "\(got.prefix(1).uppercased() + got.dropFirst()) in 30 days, and there is nothing to pay for.")
+            case .nothing where p.live && !p.unread && p.lately >= 30: add(.nothing, 300, "Give \(p.name) something to buy", "\(got.prefix(1).uppercased() + got.dropFirst()) in 30 days, and there is nothing to pay for.")
             default: break
             }
-            if p.oldWords { add(.oldWords, 1000, "Rewrite \(p.name)'s launch words", "They still promise one payment or no subscription. The app has a subscription now.") }
+            if p.oldWords { add(.oldWords, 1000, "Rewrite \(p.name)'s launch words", "They still promise one payment or no subscription. " + (p.selling == .onSale ? "The app has a subscription now." : "The app has a subscription that is not on sale yet.")) }
             if let old = p.oldName { add(.oldName, 600, "Rename \(old) on Product Hunt", "The app is called \(p.name) now.") }
             if p.live, !p.onHunt, hunted {
                 add(.noPage, 100, "Put \(p.name) on Product Hunt", p.kit.written ? "The words are written and it has no page there yet." : "It has no page there, and no words yet.")
@@ -325,12 +332,12 @@ public enum Launch {
     /// What the numbers add up to, in a few lines. Nothing until some people have come.
     public static func says(_ all: [Pitch]) -> [String] {
         let live = all.filter { $0.app != nil }, lately = live.reduce(0) { $0 + $1.lately }
-        guard lately >= 50 else { return [] }
+        guard lately >= 50, !live.contains(where: \.unread) else { return [] }
         let can = live.filter { $0.selling == .onSale || $0.selling == .once }.reduce(0) { $0 + $1.lately }, few = lately / 50
         return ["\(lately.formatted()) people got an app in the last 30 days, and \(can.formatted()) of them got one with something to buy.",
                 can * 2 < lately ? "Most people who come cannot pay yet. Something to buy in the apps they already get comes before finding more people."
                                  : "Most people who come can pay. More people finding the apps is what moves the number now.",
-                "Around 2 in 100 downloads of a free app with a subscription end up paying. At that rate these downloads are about \(few) new \(few == 1 ? "subscriber" : "subscribers") a month."]
+                "Around 2 in 100 downloads of a free app with a subscription end up paying. " + (can < lately ? "If every one of these apps had one, these downloads would be" : "At that rate these downloads are") + " about \(few) new \(few == 1 ? "subscriber" : "subscribers") a month."]
     }
 
     /// What every hundred downloads has made. Nil until there are enough to say.

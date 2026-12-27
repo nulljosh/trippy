@@ -34,7 +34,7 @@ import SwiftUI
         build(board); keep()
         // What Apple sells inside each app changes rarely and takes a question for each app, so once a day unless asked.
         let ids = board.apps.filter { $0.pulled != true }.map(\.id)
-        if let apple = board.apple, !ids.isEmpty, force || cache.plans.isEmpty || Date().timeIntervalSince(cache.plansAt ?? .distantPast) > 86_400 {
+        if let apple = board.apple, !ids.isEmpty, force || ids.contains(where: { cache.plans[$0] == nil }) ||Date().timeIntervalSince(cache.plansAt ?? .distantPast) > 86_400 {
             let got = await apple.plans(for: ids, known: cache.plans)
             if !got.isEmpty { cache.plans = got; cache.plansAt = Date() }
         }
@@ -44,7 +44,8 @@ import SwiftUI
     func build(_ board: Board) {
         var homes: [String: String] = [:]
         for a in board.apps { if let h = board.home(a) { homes[a.id] = h } }
-        let all = Launch.pitches(apps: board.apps, homes: homes, sales: MoneyBook.shared.sales, plans: cache.plans, kits: cache.kits, hunts: cache.hunts, free: free)
+        var all = Launch.pitches(apps: board.apps, homes: homes, sales: MoneyBook.shared.sales, plans: cache.plans, kits: cache.kits, hunts: cache.hunts, free: free)
+        if !board.isSample { all = Launch.unread(all, plans: cache.plans) }
         let next = Launch.steps(all, hunted: cache.hunted)
         if all != pitches { pitches = all }
         if next != steps { steps = next }
@@ -155,14 +156,17 @@ public struct LaunchPage: View {
     // MARK: the numbers
 
     func tiles(_ narrow: Bool) -> some View {
-        let all = book.pitches.filter { $0.app != nil }, live = all.filter { $0.selling != .free }, sells = live.filter { $0.selling == .onSale || $0.selling == .once }
-        let waiting = live.filter { [.notSent, .unfinished, .withApple, .turnedDown].contains($0.selling) }.count, free = all.count - live.count, out = all.filter(\.live).count
+        let all = book.pitches.filter { $0.app != nil }, out = all.filter(\.live), live = out.filter { $0.selling != .free }, sells = live.filter { $0.selling == .onSale || $0.selling == .once }
+        let waiting = live.filter { [.notSent, .unfinished, .withApple, .turnedDown].contains($0.selling) }.count, free = out.count - live.count
+        let unread = live.filter(\.unread).count, early = unread > 0 && (book.reading || unread == live.count)
+        let toBuy: String? = early ? (book.reading ? "Reading" : "Not read yet") : unread > 0 ? "\(unread) not read yet" : waiting > 0 ? "\(waiting) more on the way" : free > 0 ? "\(free) free on purpose" : live.isEmpty ? nil : sells.count == live.count ? "In every app" : "The rest have nothing"
         let pages = book.pitches.filter(\.onHunt).count, votes = book.cache.hunts.reduce(0) { $0 + $1.votes }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
-            tile("Downloads, 30 days", money.sales.map { $0.lately.formatted() }, money.sales == nil ? MoneyPage.elsewhere : "\(out) \(out == 1 ? "app" : "apps") on the App Store")
+            // The same apps as the lines under the tiles count, so the two numbers agree.
+            tile("Downloads, 30 days", money.sales.map { _ in all.reduce(0) { $0 + $1.lately }.formatted() }, money.sales == nil ? MoneyPage.elsewhere : "\(out.count) \(out.count == 1 ? "app" : "apps") on the App Store")
             tile("Each 100 downloads made", money.sales.flatMap { Launch.perHundred($0, rates: money.rates) }.map { $0.formatted(.currency(code: Cash.home)) },
                  money.sales.map { $0.downloads >= 100 ? "\($0.downloads.formatted()) downloads so far" : "Once 100 people have an app" } ?? MoneyPage.elsewhere)
-            tile("Something to buy", live.isEmpty ? nil : "\(sells.count) of \(live.count) apps", waiting > 0 ? "\(waiting) more on the way" : free > 0 ? "\(free) free on purpose" : live.isEmpty ? nil : sells.count == live.count ? "In every app" : "The rest have nothing")
+            tile("Something to buy", live.isEmpty || early ? nil : "\(sells.count) of \(live.count) apps", toBuy)
             tile("Product Hunt", book.cache.hunted ? "\(votes.formatted()) \(votes == 1 ? "vote" : "votes")" : pages > 0 ? "\(pages) \(pages == 1 ? "page" : "pages")" : nil,
                  book.cache.hunted ? "\(pages) \(pages == 1 ? "page" : "pages")" : pages > 0 ? "From your launch notes" : "Connect it below")
         }
@@ -186,7 +190,7 @@ public struct LaunchPage: View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Do next").font(.headline).padding(.bottom, 8)
             if book.steps.isEmpty {
-                Text(book.pitches.isEmpty ? (book.reading ? "Reading your apps." : "No apps here yet.") : "Nothing stands out. Every app people get has something to buy and a page.").foregroundColor(Look.sub)
+                Text(book.reading ? "Reading your apps." : book.pitches.isEmpty ? "No apps here yet." : book.pitches.contains(where: \.unread) ? "Nothing stands out in what has been read so far." : "Nothing stands out. Every app people get has something to buy and a page.").foregroundColor(Look.sub)
             }
             ForEach(shown) { s in
                 Divider()
@@ -245,6 +249,7 @@ public struct LaunchPage: View {
                         if !narrow { Text(p.lately > 0 ? p.lately.formatted() : "–").monospacedDigit().frame(width: 70, alignment: .trailing) }
                         Group {
                             if p.app == nil { Text("–").foregroundColor(Look.sub) }
+                            else if p.unread { Text(book.reading ? "Reading" : "Not read").foregroundColor(Look.sub) }
                             else { HStack(spacing: 6) { Circle().fill(Self.colours[p.selling]!).frame(width: 8, height: 8); Text(p.selling.words).lineLimit(1) } }
                         }.frame(width: 124, alignment: .leading).padding(.leading, 16)
                         if !narrow {
@@ -270,7 +275,7 @@ public struct LaunchPage: View {
     /// The words to post, each with a button that copies it, and where they went.
     func words(_ p: Pitch, _ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            if p.oldWords { Label("These words still promise one payment or no subscription. The app has a subscription now.", systemImage: "exclamationmark.triangle.fill").foregroundColor(Look.wait).fixedSize(horizontal: false, vertical: true) }
+            if p.oldWords { Label("These words still promise one payment or no subscription. " + (p.selling == .onSale ? "The app has a subscription now." : "The app has a subscription that is not on sale yet."), systemImage: "exclamationmark.triangle.fill").foregroundColor(Look.wait).fixedSize(horizontal: false, vertical: true) }
             if let old = p.oldName { Label("Product Hunt still calls it \(old).", systemImage: "exclamationmark.triangle.fill").foregroundColor(Look.wait) }
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
@@ -315,10 +320,10 @@ public struct LaunchPage: View {
             }
             if let a = p.app {
                 HStack(alignment: .firstTextBaseline) {
-                    if p.selling == .nothing || p.selling == .free {
+                    if (p.selling == .nothing && !p.unread) || p.selling == .free {
                         Toggle("Free on purpose", isOn: Binding(get: { book.free.contains(a.id) }, set: { book.keepFree(a.id, $0, board) })).toggleStyle(.switch).controlSize(.small).fixedSize()
                     }
-                    Text(p.plans.isEmpty ? "No subscription in App Store Connect." : p.plans.map { "\($0.name): \($0.state.lowercased().replacingOccurrences(of: "_", with: " "))" }.joined(separator: ". ") + ".").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                    Text(p.unread ? "Subscriptions not read yet." : p.plans.isEmpty ? "No subscription in App Store Connect." :p.plans.map { "\($0.name): \($0.state.lowercased().replacingOccurrences(of: "_", with: " "))" }.joined(separator: ". ") + ".").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button(show == nil ? "Open App Store Connect" : "Show the App") { store(a) }.buttonStyle(QuietButton(height: 28))
                 }
