@@ -2,7 +2,15 @@
 
 Updated 2026-12-24 13:45. Goal: no open issues in any repo and nothing turned down on the App Store, fixed from inside the app, real fixes only. 548 at the start.
 
-## START HERE (2026-12-24 17:00, stopped by Joshua's /save)
+## START HERE (2026-12-26 23:07, stopped by Joshua's /save)
+About 218 issues open. 16 pull requests merged by hand. Restart with `/loop /trippy`.
+
+1. Merge when green, diff read first: trippy#19 (then release 2.11.1), kernel#206 (close #199, #200, #205), eponym#47, elah#29, plain#71 (look at the pictures), joshuatree#1567 (close #1532, #1540, #1541, #1542).
+2. crimecouver#164 is green, held until the Steam session's Web build and CI on main finish green (then close #154, #155, #156, #158, #159).
+3. Joshua's: Talli Mac was refused (5.1.1(ix)); deleting the old `notes` repo (brain#2).
+4. Held on purpose: patois#145, crimecouver#163, turing#283 and #253, joshuatree#1564 and #1566, kernel#185, echo#68, epiphany#389 and #476, nulljosh.github.io#78.
+
+## Earlier (2026-12-24 17:00)
 239 issues open, from 265 in the morning. Start with `/trippy`.
 
 1. Merge joshuatree#1526 (30.38.0) when green, then close #1520 to #1525 with "Merged as part of #1526."
