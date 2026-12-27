@@ -100,9 +100,7 @@ struct TripwireApp: App {
     @AppStorage("autoMerge") var autoMerge = false
     @AppStorage("loop") var loop = false   // Start was pressed, and Stop was not
     init() {
-        // Trippy used to start on the free model. Whoever has used it that way stays there rather than starting to spend a plan.
         let d = UserDefaults.standard
-        if d.object(forKey: "engine") == nil, FileManager.default.fileExists(atPath: Board.defaultStore.path) { d.set(EngineKind.ollama.rawValue, forKey: "engine") }
         if d.string(forKey: "claudeModel") == "opus" { d.set(EngineKind.opus, forKey: "claudeModel") }
         if d.string(forKey: "proof") == "opus" { d.set(EngineKind.opus, forKey: "proof") }
     }
