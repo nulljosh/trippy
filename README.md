@@ -21,6 +21,8 @@ Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app
 - **Progress:** how much is left and one estimate of when it will all be done, from the pace of your own last eight days.
 - **Launch:** what to do next to get each app seen and paid for, with the words for Product Hunt and Reddit one press from the clipboard.
 
+Claude does the fixing unless you pick Codex or a free local model in Settings.
+
 You read the diff and press Merge, or turn on auto-merge for fixes whose tests pass.
 
 ## Get it
