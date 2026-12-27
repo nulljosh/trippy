@@ -186,11 +186,12 @@ public struct MoneyPage: View {
                     Button("Refresh") { Task { await book.load(sample: sample, force: true) } }.buttonStyle(QuietButton(height: 28)).disabled(book.reading)
                     #endif
                 }
+                if book.sales?.rounded == true { Text("Apple's website rounds each day's sales to a whole dollar, so a 99 cent sale reads high. Exact cents need an App Store Connect key with the Sales role.").font(.callout).foregroundColor(Look.sub) }
                 if let t = book.trouble { Text(t).foregroundColor(Look.wait).textSelection(.enabled) }
                 if let d = book.done { Text(d).foregroundColor(Look.live) }
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
-                    tile("App Store, ever", book.sales.map { words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" } ?? Self.elsewhere)
-                    tile("Last 30 days", book.sales.map { words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" } ?? Self.elsewhere)
+                    tile("App Store, ever", book.sales.map { upTo($0) + words($0.income) }, book.sales.map { "\($0.downloads.formatted()) downloads" } ?? Self.elsewhere)
+                    tile("Last 30 days", book.sales.map { upTo($0) + words($0.latelyIncome) }, book.sales.map { "\($0.lately.formatted()) downloads" } ?? Self.elsewhere)
                     tile("On the web", book.stripe.map { words($0.income) }, book.stripe.map { "\(words($0.lately)) in 30 days" } ?? (stripe.known ? "In your Stripe dashboard" : "Sign in to Stripe below"))
                     let m = book.stripe == nil && book.cat == nil ? nil : Monthly(stripe: book.stripe, cat: book.cat)
                     tile("Every month", m.map { words($0.money) }, m?.note ?? "Subscriptions, once one is connected")
@@ -215,6 +216,7 @@ public struct MoneyPage: View {
     }
 
     func words(_ m: [String: Double]) -> String { Cash.words(m, rates: book.rates) }
+    func upTo(_ s: Sales) -> String { s.rounded == true && !s.income.isEmpty ? "Up to " : "" }
 
     func tile(_ name: String, _ value: String?, _ note: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {

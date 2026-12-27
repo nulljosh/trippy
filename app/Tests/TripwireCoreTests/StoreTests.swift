@@ -92,6 +92,7 @@ final class StoreTests: XCTestCase {
         let s = try Sales.web([("1", "Air", said([5] + Array(repeating: 1, count: 30), [2] + Array(repeating: 0, count: 30))), ("2", "Bay", said([0] + Array(repeating: 2, count: 30), [1] + Array(repeating: 1, count: 30))), ("3", "None", said([0], [0]))])
         XCTAssertEqual(s.apps.map(\.name), ["Bay", "Air"]); XCTAssertEqual(s.downloads, 95); XCTAssertEqual(s.lately, 90)
         XCTAssertEqual(s.income, ["USD": 33]); XCTAssertEqual(s.latelyIncome, ["USD": 30]); XCTAssertEqual(s.days.count, 30); XCTAssertEqual(s.days.last?.downloads, 3)
+        XCTAssertEqual(s.rounded, true)   // whole dollars from the website: the page says "Up to"
         XCTAssertThrowsError(try Sales.web([("1", "Air", Data("no".utf8))]))
     }
 

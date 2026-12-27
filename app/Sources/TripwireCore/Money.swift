@@ -16,6 +16,8 @@ public struct Sales: Equatable, Codable, Sendable {
         public init(date: String, downloads: Int) { self.date = date; self.downloads = downloads }
     }
     public var apps: [AppMoney] = [], days: [Day] = []
+    /// Read from Apple's website, which rounds each day to a whole dollar: an 84 cent sale says $1. Optional, as older saved numbers lack it.
+    public var rounded: Bool?
     public var downloads: Int { apps.reduce(0) { $0 + $1.downloads } }
     public var lately: Int { apps.reduce(0) { $0 + $1.lately } }
     public var income: [String: Double] { apps.reduce(into: [:]) { $0.merge($1.income, uniquingKeysWith: +) } }
@@ -83,8 +85,10 @@ public struct Sales: Equatable, Codable, Sendable {
             if money.all != 0 { one.income = ["USD": money.all] }; if lately != 0 { one.latelyIncome = ["USD": lately] }
             return one
         }
-        return Sales(apps: apps.filter { $0.downloads > 0 || !$0.income.isEmpty }.sorted { ($0.lately, $0.downloads, $1.name) > ($1.lately, $1.downloads, $0.name) },
+        var s = Sales(apps: apps.filter { $0.downloads > 0 || !$0.income.isEmpty }.sorted { ($0.lately, $0.downloads, $1.name) > ($1.lately, $1.downloads, $0.name) },
                      days: days.sorted { $0.key < $1.key }.suffix(30).map { Day(date: $0.key, downloads: $0.value) })
+        s.rounded = true
+        return s
     }
 
     /// Which reports make up everything without counting a day twice, and which days are the last thirty. Apple's days are Californian.
