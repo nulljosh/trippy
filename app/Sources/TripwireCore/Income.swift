@@ -62,9 +62,20 @@ public enum Income {
             }
         }
         // Where a download is worth most is where the next visitor should go.
-        let earns = s.apps.filter { $0.downloads >= 30 }.compactMap { a in Cash.total(a.income, rates: rates).map { (a, $0 / Double(a.downloads) * 100) } }.filter { $0.1 > 0 }.sorted { $0.1 > $1.1 }
-        if earns.count >= 2, let (a, each) = earns.first {
-            out.append(.init(kind: .first, app: all.first { $0.app?.id == a.appID }?.id, title: "Send people to \(a.name) first", why: "It makes \(s.rounded == true ? "up to " : "")\(each.formatted(.currency(code: Cash.home))) for every 100 downloads, the most of your apps. Next is \(earns[1].0.name).", weight: 700))
+        // Spelled out step by step: as one chain the iPhone build could not type-check it in time.
+        var earns: [(AppMoney, Double)] = []
+        for a in s.apps where a.downloads >= 30 {
+            guard let sum: Double = Cash.total(a.income, rates: rates) else { continue }
+            let each: Double = sum / Double(a.downloads) * 100
+            if each > 0 { earns.append((a, each)) }
+        }
+        earns.sort { $0.1 > $1.1 }
+        if earns.count >= 2 {
+            let a: AppMoney = earns[0].0, each: Double = earns[0].1
+            let upTo: String = s.rounded == true ? "up to " : ""
+            let price: String = each.formatted(.currency(code: Cash.home))
+            let why: String = "It makes \(upTo)\(price) for every 100 downloads, the most of your apps. Next is \(earns[1].0.name)."
+            out.append(.init(kind: .first, app: all.first { $0.app?.id == a.appID }?.id, title: "Send people to \(a.name) first", why: why, weight: 700))
         }
         if let d = spike(s.days) { out.append(.init(kind: .spike, app: nil, title: "Find out what happened on \(day(d.date))", why: "\(d.downloads.formatted()) downloads that day, far above the usual. App Store Connect shows where they came from under Analytics, Sources. Whatever it was, do it again.", weight: 800)) }
         // The best idea of each kind, then the second of each, so eighteen of one kind do not bury the rest.
