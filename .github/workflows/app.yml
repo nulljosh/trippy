@@ -20,7 +20,7 @@ jobs:
   app:
     if: ${{ !inputs.phone }}
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 90
     defaults: { run: { working-directory: app } }
     steps:
       - uses: actions/checkout@v4
