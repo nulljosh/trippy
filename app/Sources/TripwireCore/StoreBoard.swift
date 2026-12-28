@@ -85,7 +85,11 @@ public extension Board {
     /// The list in piles, the most pressing first, and what you took off sale last.
     var shelves: [(name: String, apps: [StoreApp])] {
         func off(_ a: StoreApp) -> Bool { a.stage == .live && a.pulled == true }
-        return (StoreVersion.Stage.allCases.map { s in (s.words, apps.filter { $0.stage == s && !off($0) }) } + [("Off sale", apps.filter(off))]).filter { !$0.1.isEmpty }
+        // One you have answered has its own pile, so "Rejected" counts what the badge counts: the ones waiting on you.
+        func answered(_ a: StoreApp) -> Bool { a.stage == .rejected && rejections[a.id]?.answered == true }
+        var piles = StoreVersion.Stage.allCases.map { s in (s.words, apps.filter { $0.stage == s && !off($0) && !answered($0) }) }
+        piles.insert(("Answered, waiting for Apple", apps.filter(answered)), at: 1)
+        return (piles + [("Off sale", apps.filter(off))]).filter { !$0.1.isEmpty }
     }
     /// What you call the app. The store often makes a name longer because the short one is taken: "Pan Graphing" is made in pan, so it is Pan.
     func short(_ a: StoreApp) -> String { Self.short(a.name, home: home(a)) }
