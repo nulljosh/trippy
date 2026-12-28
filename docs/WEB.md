@@ -15,7 +15,8 @@ version runs on our machines, under one account, and you pay for what gets fixed
 ## Order of work
 
 - [x] Accounts: sign up, log in, forgot password, themed mail through authmail (needs `AUTHMAIL_SECRET` on the server)
-- [ ] Price by size, and bring your own key
+- [x] Price by size (reserved at $20 until the fix is written)
+- [ ] Bring your own key, and the first 3 fixes free
 - [ ] Pull requests page, as in the Mac app
 - [ ] Tests page: red builds, fix them all
 - [ ] Progress page: what is left and when it will be done
@@ -23,7 +24,7 @@ version runs on our machines, under one account, and you pay for what gets fixed
 - [ ] The web app's front page is this site's front page
 - [ ] QA until nothing is found: 320, 390, 768 and 1280 wide, light and dark
 
-## Price (decided 2026-12-23, not in the code yet, not published)
+## Price (decided 2026-12-23, sizes are in the code, their-key rates are not, not published)
 
 Charged per merged fix, by changed lines outside tests. Issues, red tests, pull requests and App Review fixes alike.
 

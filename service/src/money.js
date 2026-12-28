@@ -2,6 +2,19 @@
 import { newId } from './db.js'
 import { log } from './config.js'
 
+// ponytail: judged by the file's path, and sized once, when the pull request is opened.
+const TEST = /(^|\/)(tests?|specs?|__tests__|[^/]*Tests)\/|[._-](test|spec)\.|Tests?\.\w+$|(^|\/)test_/
+/** What a fix costs if merged, by the lines it changes outside tests: up to 30, up to 200, more. */
+export function priceOf(diff) {
+  let n = 0, counted = false, body = false
+  for (const l of String(diff).split('\n')) {
+    if (l.startsWith('diff --git ')) { counted = !TEST.test(l.slice(l.lastIndexOf(' b/') + 3).replace(/"$/, '')); body = false }
+    else if (l.startsWith('@@')) body = true
+    else if (body && counted && (l[0] === '+' || l[0] === '-')) n++
+  }
+  return n <= 30 ? 300 : n <= 200 ? 800 : 2000
+}
+
 export const WINDOW = 14 * 864e5
 export const month = d => new Date(d).toISOString().slice(0, 7)
 const start = d => month(d) + '-01T00:00:00.000Z'

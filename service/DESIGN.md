@@ -1,7 +1,7 @@
 # Hosted Trippy: how it fits together
 
 A person connects GitHub, picks projects, sets a monthly limit. Trippy fixes their issues and opens pull requests.
-They pay `$5` for a fix that merges and stays in for 14 days, and nothing otherwise.
+They pay `$3`, `$8` or `$20`, by the lines changed outside tests (up to 30, up to 200, more), for a fix that merges and stays in for 14 days, and nothing otherwise.
 
 Node 22, ES modules, `node:http`, `node:sqlite`. Dependencies: `@anthropic-ai/sdk` and `stripe`. No framework, no build step. Tests: `cd service && npm test` (`node --test`).
 
@@ -28,7 +28,7 @@ Node 22, ES modules, `node:http`, `node:sqlite`. Dependencies: `@anthropic-ai/sd
 5. `refuse(files)` paths are never written: `.github/workflows/`, `.github/actions/`, `.claude/`, `.mcp.json`, `.env*`, key files, `.git*` config that runs code.
 6. Issues written by strangers (author is not OWNER, MEMBER or COLLABORATOR) wait for a yes from the customer, one by one. Comments by strangers are left out of the prompt until then.
 7. Auto-merge is off until a team has merged five fixes by hand, then it is their choice per project. It needs the project's real tests to have passed in two separate runs on the exact commit, up to date with the default branch, and the last reader's yes.
-8. Nobody pays more than their limit. No job starts when `(charged + waiting + open fixes) x price` would pass it. A merge that would pass it is free.
+8. Nobody pays more than their limit. No job starts when charged, waiting and open fixes would leave less than `$20`, the most one can cost. A job holds `$20` until its fix is written, then its real price. A merge that would pass it is free.
 9. A charge is made when a fix merges, waits 14 days, and is dropped if the fix is reverted or the customer takes it back. Stripe stays in test mode: a live key is refused unless `TRIPPY_LIVE=yes`.
 10. Every try is logged with its cost and how it ended, including failures.
 11. Tries that nobody pays for are limited, or one account could run up our bill by never merging. A new team may have 3 pull requests open at once, plus 1 for each fix it has merged, up to 20. Without a card on file a team gets 3 fixes in all. When a team's unpaid model cost in a month passes `$10 + what it was charged`, new jobs wait and the reason is shown.
@@ -71,7 +71,7 @@ Ids are text (`crypto.randomUUID()`), times are ISO strings, money is whole cent
 - `access(user, project)`: who can push to what, read from GitHub with their own sign-in every ten minutes. A project a person cannot push to is not shown to them, whatever team they are in
 - `projects(id, team, install, github_id, repo, private, default_branch, on_, auto_merge, rules, setup, test, open_hint, gone, created)`
 - `issues(id, project, number, title, body, author, trusted, approved, approved_hash, assoc, url, state, updated)`: a yes covers the words as they were. Changed afterwards, it needs a new one
-- `jobs(id, team, project, issue, state, step, why, summary, diff, files, tests, review, branch, base, head, pr, pr_url, merge_sha, by_hand, cost_usd, seconds, tries, lease, worker, account, cents, part, pushed, ours, merging, updates, revert_pr, created, started, finished, merged, closed)`: `cents` is the price when it was queued, `pushed` the commit Trippy made, `ours` the newest commit on the branch that is still only Trippy's
+- `jobs(id, team, project, issue, state, step, why, summary, diff, files, tests, review, branch, base, head, pr, pr_url, merge_sha, by_hand, cost_usd, seconds, tries, lease, worker, account, cents, part, pushed, ours, merging, updates, revert_pr, created, started, finished, merged, closed)`: `cents` is `$20` when queued and the price by size once the fix is written, `pushed` the commit Trippy made, `ours` the newest commit on the branch that is still only Trippy's
 - `calls(id, job, step, model, input, cache_read, cache_write, output, usd, ms, created)`
 - `charges(id, team, job, cents, state, waived, created, due, invoiced, dropped, reason, stripe_item, bill)`: state `waiting`, `due`, `billed`, `dropped`. One per job at most. A free one is `dropped` with `waived` 1
 - `bills(id, team, month, cents, state, invoice, url, tries, created, paid)`: one invoice per team and month, with a line per fix. State `new`, `sent`, `paid`, `failed`

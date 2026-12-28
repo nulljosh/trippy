@@ -4,7 +4,7 @@ import { fix, row, button, say, where } from './parts.js'
 import { icon } from './dom.js'
 import { price, clock } from './words.js'
 
-const COST = 500, DAY = 864e5, now = Date.now(), at = ms => new Date(now - ms).toISOString()
+const COST = 800, DAY = 864e5, now = Date.now(), at = ms => new Date(now - ms).toISOString()
 const pass = (command, before, after, proof = true) => ({ command, before: { ok: !before[1], passed: before[0], failed: before[1] }, after: [1, 2].map(() => ({ ok: true, passed: after, failed: 0 })), proof })
 const step = (...lines) => lines.map(text => ({ text, created: at(0) }))
 const jobs = [
