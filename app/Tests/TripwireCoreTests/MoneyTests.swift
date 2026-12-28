@@ -105,6 +105,9 @@ final class MoneyTests: XCTestCase {
         XCTAssertTrue(SalesReports.settled("2026-11", now: now))
         XCTAssertFalse(SalesReports.settled("2026-12", now: now))
         XCTAssertTrue(SalesReports.settled("2025", now: now))
+        // Apple's own words at 2 am for yesterday's report (2026-12-28): a day with no numbers yet. Anything else is still an error.
+        XCTAssertTrue(SalesReports.notYet("asc analytics failed: Error: analytics sales: failed to download report: The request expected results but none were found: Report is not available yet. Daily reports for the Americas are available by 5 am Pacific Time"))
+        XCTAssertFalse(SalesReports.notYet("asc analytics failed: Error: analytics sales: forbidden: this key may not read sales"))
         XCTAssertFalse(SalesReports.settled("2026", now: now))
     }
     #endif

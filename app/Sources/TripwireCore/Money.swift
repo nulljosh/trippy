@@ -181,6 +181,10 @@ public enum SalesReports {
         return now >= done
     }
 
+    /// Apple makes yesterday's report around 5 am. Asked before that, the asc tool fails, even with --allow-missing.
+    /// That is a day with no numbers yet, not a reason to show none of the others.
+    static func notYet(_ said: String) -> Bool { said.contains("Report is not available yet") }
+
     /// Nil when Apple has no report for that day, month or year.
     static func report(_ vendor: String, _ how: String, _ date: String) async throws -> String? {
         let file = folder.appendingPathComponent("\(how)-\(date).tsv")
@@ -188,8 +192,10 @@ public enum SalesReports {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let packed = file.appendingPathExtension("gz")
         defer { try? FileManager.default.removeItem(at: packed) }
-        _ = try await Shell.must("asc", ["analytics", "sales", "--vendor", vendor, "--type", "SALES", "--subtype", "SUMMARY",
-                                         "--frequency", how, "--date", date, "--output", packed.path, "--decompress", "--allow-missing"])
+        do {
+            _ = try await Shell.must("asc", ["analytics", "sales", "--vendor", vendor, "--type", "SALES", "--subtype", "SUMMARY",
+                                             "--frequency", how, "--date", date, "--output", packed.path, "--decompress", "--allow-missing"])
+        } catch { guard notYet(error.localizedDescription) else { throw error }; return nil }
         if let s = try? String(contentsOf: file, encoding: .utf8) { return s }
         if settled(date) { try? "".write(to: file, atomically: true, encoding: .utf8); return "" }
         return nil
