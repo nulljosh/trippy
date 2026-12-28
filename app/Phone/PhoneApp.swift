@@ -71,6 +71,8 @@ struct Home: View {
                 else if page == nil { sidebar }   // More: the sidebar, with the pages that are not tabs
                 else { list }
             }
+            // On this column, not the whole split view: a page's own buttons then sit above the tabs, and an open issue has none over its Merge.
+            .safeAreaInset(edge: .bottom, spacing: 0) { if width == .compact, query.isEmpty { tabBar } }
             .navigationSplitViewColumnWidth(min: 320, ideal: 380, max: 440)
         } detail: {
             if page == "App Store", picked == nil, let a = board.apps.first(where: { $0.id == app }) { PhoneApp(board: board, app: a, open: { picked = $0.id }) { await fix($0) }.id(a.id) }
@@ -78,7 +80,6 @@ struct Home: View {
             else { Blank(board.issues.isEmpty ? "Trippy" : "Pick an issue").frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg) }
         }
         .navigationSplitViewStyle(.balanced)
-        .safeAreaInset(edge: .bottom, spacing: 0) { if width == .compact, query.isEmpty { tabBar } }
         .onChange(of: board.issues) { l in if let picked, !l.contains(where: { $0.id == picked }) { self.picked = nil } }  // closed somewhere else
         .sheet(isPresented: $writing) { ScrollView { NewIssue(board: board, repo: repo) { i in writing = false; if let i { picked = i.id } } }.background(Look.bg) }
         .sheet(isPresented: $settings) { setup }
