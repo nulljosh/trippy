@@ -68,7 +68,7 @@ struct RootView: View {
         HStack(spacing: 0) {
             if shown { Sidebar(board: board, filter: $filter).frame(width: 208).transition(.move(edge: .leading)) }
             if filter == .money {
-                MoneyPage(sample: board.isSample, under: !shown, board: board) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+                MoneyPage(sample: board.isSample, under: !shown, board: board, show: { a in app = a.id; filter = .apps }, sell: { p in await prefs.sell(p, on: board) }).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .launch {
                 LaunchPage(board: board, under: !shown, open: opened) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .apps, app == nil, picked == nil, !board.apps.isEmpty {

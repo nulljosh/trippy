@@ -343,7 +343,7 @@ public struct LaunchPage: View {
                     if p.selling == .nothing || p.selling == .free {
                         Toggle("Free on purpose", isOn: Binding(get: { book.free.contains(a.id) }, set: { book.keepFree(a.id, $0, board) })).toggleStyle(.switch).controlSize(.small).fixedSize()
                     }
-                    Text(p.plans.isEmpty ? "No subscription in App Store Connect." : p.plans.map { "\($0.name): \($0.state.lowercased().replacingOccurrences(of: "_", with: " "))" }.joined(separator: ". ") + ".").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                    Text(p.selling == .unread ? "Subscriptions not read yet." : p.plans.isEmpty ? "No subscription in App Store Connect." :p.plans.map { "\($0.name): \($0.state.lowercased().replacingOccurrences(of: "_", with: " "))" }.joined(separator: ". ") + ".").font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
                     Button(show == nil ? "Open App Store Connect" : "Show the App") { store(a) }.buttonStyle(QuietButton(height: 28))
                 }

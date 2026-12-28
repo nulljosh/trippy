@@ -193,7 +193,10 @@ public struct MoneyPage: View {
     var under = false
     var board: Board?
     var show: ((StoreApp) -> Void)?
-    public init(sample: Bool, under: Bool = false, board: Board? = nil, show: ((StoreApp) -> Void)? = nil) { self.sample = sample; self.under = under; self.board = board; self.show = show }
+    /// Files the issue that gives an app something to buy, and starts on it. False when it could not be filed.
+    var sell: ((Pitch) async -> Bool)?
+    public init(sample: Bool, under: Bool = false, board: Board? = nil, show: ((StoreApp) -> Void)? = nil, sell: ((Pitch) async -> Bool)? = nil) { self.sample = sample; self.under = under; self.board = board; self.show = show; self.sell = sell }
+    @State private var filing: Set<String> = []
     @State private var every = false      // all the ideas, not the first few
     @State private var key = ""
     @State private var catKey = ""
@@ -266,6 +269,7 @@ public struct MoneyPage: View {
                     }
                 }
                 if let s = book.sales { more(s, narrow) }
+                ways
                 if book.noVendor { vendorField }
                 if let s = book.sales { apps(s, narrow) } else if book.reading, Self.elsewhere == nil { Text("Reading Apple's reports. The first time takes a minute or two.").foregroundColor(Look.sub) }
                 // Who pays comes before the prices. Until RevenueCat is connected its offer waits at the bottom.
@@ -313,6 +317,48 @@ public struct MoneyPage: View {
                     Divider()
                     Button(every ? "Show fewer" : "Show all \(ideas.count)") { withAnimation(.easeOut(duration: 0.15)) { every.toggle() } }.buttonStyle(.plain).font(.callout).foregroundColor(Look.sub).frame(minHeight: 32)
                 }
+            }
+        }
+    }
+
+    /// Every app that is out, under the way it makes money.
+    @ViewBuilder var ways: some View {
+        let live = launch.pitches.filter { $0.app != nil && $0.live }
+        if !live.isEmpty {
+            let by = Dictionary(grouping: live) { Income.Way.of($0) }
+            VStack(alignment: .leading, spacing: 0) {
+                Text("How each app makes money").font(.headline)
+                ForEach(Income.Way.allCases.filter { by[$0] != nil }, id: \.self) { w in
+                    Text("\(w.words), \(by[w]!.count)").font(.callout).foregroundColor(Look.sub).padding(.top, 12).padding(.bottom, 4)
+                    ForEach(by[w]!) { p in
+                        Divider()
+                        HStack(spacing: 12) {
+                            Text(p.name).lineLimit(1)
+                            Spacer(minLength: 8)
+                            way(p, w)
+                        }.frame(minHeight: 36)
+                    }
+                }
+            }
+        }
+    }
+
+    /// The switch and the button one app has.
+    @ViewBuilder func way(_ p: Pitch, _ w: Income.Way) -> some View {
+        if let a = p.app {
+            if w == .nothing || w == .free {
+                Toggle("Free on purpose", isOn: Binding(get: { launch.free.contains(a.id) }, set: { if let board { launch.keepFree(a.id, $0, board) } })).toggleStyle(.switch).controlSize(.small).fixedSize()
+            }
+            if w == .nothing, let sell, let home = p.repo {
+                if board?.issues.contains(where: { $0.repo == home && $0.title == Board.sellTitle(p.name) }) == true { Text("Issue filed").font(.callout).foregroundColor(Look.sub) }
+                else {
+                    Button(filing.contains(p.id) ? "Filing" : "Add a Subscription") {
+                        filing.insert(p.id)
+                        Task { if await !sell(p) { book.trouble = board?.trouble ?? "The issue for \(p.name) could not be filed." }; filing.remove(p.id) }
+                    }.buttonStyle(QuietButton(height: 28)).disabled(filing.contains(p.id) || sample).fixedSize()
+                }
+            } else if w == .onTheWay, let show {
+                Button("Show the App") { show(a) }.buttonStyle(QuietButton(height: 28)).fixedSize()
             }
         }
     }

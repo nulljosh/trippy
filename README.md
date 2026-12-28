@@ -17,7 +17,7 @@ Fixes your open GitHub issues, failing tests and App Store rejections. A Mac app
 - **Red tests:** one page lists every project that is failing. One button keeps fixing until none are.
 - **App Store:** every app as its icon, sorted by where it stands with Apple. Open one to change its words, drop in new screenshots, and drag them into order.
 - **App Review:** shows Apple's own words when an app is rejected, fixes it, drafts your answer, and keeps what you said beside it.
-- **Money:** downloads, App Store sales, Stripe and RevenueCat on one page, and what would bring in more. Stripe and RevenueCat connect in your browser, with no key to copy.
+- **Money:** downloads, App Store sales, Stripe and RevenueCat on one page, and what would bring in more, with each app listed by how it makes money. Stripe and RevenueCat connect in your browser, with no key to copy.
 - **Progress:** how much is left and one estimate of when it will all be done, from the pace of your own last eight days.
 - **Launch:** what to do next to get each app seen and paid for, with the words for Product Hunt and Reddit one press from the clipboard.
 

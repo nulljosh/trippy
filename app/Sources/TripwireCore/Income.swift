@@ -8,6 +8,28 @@ public enum Income {
         public var id: String { kind.rawValue + (app ?? "") }
     }
 
+    /// How an app makes money, in the order the page lists them.
+    public enum Way: CaseIterable, Sendable {
+        case subscription, onTheWay, once, nothing, free, unread
+        public var words: String {
+            switch self {
+            case .subscription: "Subscription"; case .onTheWay: "Subscription not on sale yet"; case .once: "Paid once"
+            case .nothing: "Nothing yet"; case .free: "Free on purpose"; case .unread: "Not read yet"
+            }
+        }
+        /// An app that was paid for once, and not in the last 30 days, still makes money that way.
+        public static func of(_ p: Pitch) -> Way {
+            switch p.selling {
+            case .onSale: .subscription
+            case .turnedDown, .withApple, .notSent, .unfinished: .onTheWay
+            case .once: .once
+            case .nothing: p.made.values.contains { $0 > 0 } ? .once : .nothing
+            case .free: .free
+            case .unread: .unread
+            }
+        }
+    }
+
     /// The usual price, and how many in a hundred pay for a free app with a subscription. Both are said out loud wherever they are used.
     static let price = 1.99, share = 0.02
 
