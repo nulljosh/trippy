@@ -6,6 +6,8 @@ Trippy runs `/trippy` in a loop. Each pass reads one board (issues, pull request
 
 ## Where things stand
 
+- Evening pass stopped by /save: 217 issues, 52 pull requests, 2 red main tests (Trippy's iPhone build, since fixed and running again; an old Epiphany dependency run with no open alert), 1 refusal.
+- Merged: epiphany#511, blackcomb#45, turing#292, keyrate#82, kernel#205. Closed kernel#211.
 - Trippy 2.13.0 is out. It has an App Store page with every app's icon, store words and screenshots, and a Money page that reads Stripe, RevenueCat and downloads. Product Hunt, RevenueCat and Stripe sign in through the browser. It runs in the background. The landing page is being refreshed for 2.13.0 by the main session.
 - A bug that could silently move Trippy off Claude onto the small local model is fixed. Fixes had stopped because of it.
 - The `/trippy` skill now counts money and launch posts as part of getting to zero.
@@ -15,8 +17,10 @@ Trippy runs `/trippy` in a loop. Each pass reads one board (issues, pull request
 
 ## Next, in order
 
-1. Pick up after the usage window resets (19:40). Merge pith 64 when it is green, reading the diff first.
-2. Waiting on GitHub's Macs: tocks 18, keyrate 82, plain 71 (look at its pictures first), epiphany 518 (then close 512, 513 and 515 with "Merged as part of #518."), patois 157, turing 292, blackcomb 45, comfrey 76, bcgd 5 (not reviewed). Sighting 23 is green, but its new screens have not been looked at yet.
+1. epiphany#518: when green, read, merge, close 512, 513 and 515 with "Merged as part of #518." If `testTheLocationButtonFindsYou` fails a third time, fix the test.
+2. Trippy's App run on main, then trippy#27 (change its body to "Part of #21"; the tab was never pressed) and trippy#25. kernel#206 (then close 199 and 200). plain#71 (look at its pictures first).
+- Not merged, not yet checked: patois#157 and comfrey#76 (change not in any screenshot), sighting#23 (new screens), kernel#207 (voice never heard), epiphany#519 (its test was never compiled), tocks#18 and joshuatree#1575 (red), bcgd#5.
+- Pith belongs to the Pith session.
 3. Trippy 2.14: use any Hugging Face model, switch models easily, and assign a model per kind of task, per issue and per repo. Not started. Claude stays the default everywhere.
 4. Then 3.0, per `docs/ROADMAP.md`.
 5. Money and launch: about 13 apps are not on Product Hunt. One a day, and Joshua presses Schedule. 18 subscriptions are not sent to Apple. Each needs a yes from Joshua, about one a week.
