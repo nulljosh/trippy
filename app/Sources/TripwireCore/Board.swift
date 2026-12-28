@@ -466,17 +466,29 @@ import SwiftUI
 
     /// Every one the button counted, one at a time, re-checked before each. What it left out is merged by hand, one by one.
     public func mergeAll(in repo: String? = nil) async {
-        for i in issues(in: repo) where sure(i) { await merge(i, alone: false) }
+        for i in issues(in: repo) where sure(i) {
+            #if os(macOS)
+            // With auto-merge off nothing has read the files yet: a fix written on GitHub could carry a workflow or a key.
+            guard let github, let pr = record(i).pr else { await merge(i, alone: false); continue }
+            do {
+                let r = try await github.review(pr)
+                if let unread = r.unread { hold([i], unread, correctable: false); continue }
+                await merge(i, alone: false, only: r.sha)
+            } catch { trouble = error.localizedDescription }
+            #else
+            await merge(i, alone: false)
+            #endif
+        }
     }
 
     /// `alone` is a person who picked this very one, and then it may also be one without tests.
-    public func merge(_ i: Issue, alone: Bool = true) async {
+    public func merge(_ i: Issue, alone: Bool = true, only: String? = nil) async {
         if isSample, github == nil { sampleMerge(i); return }
         guard let github, let pr = record(i).pr else { return }
         do {
             let s = try await github.status(pr)  // look again: the checks may have changed since the button was drawn
             pulls[i.id] = s
-            guard alone ? s.canMerge : s.tested else { trouble = "\(i.id): \(s.words)"; return }
+            guard alone ? s.canMerge : s.tested, only == nil || only == s.sha else { trouble = "\(i.id): \(s.words)"; return }
             try await github.merge(pr, sha: s.sha)
             #if os(macOS)
             if record(i).undo != nil { tookBack(issues.filter { record($0).pr == pr }); return }
