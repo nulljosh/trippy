@@ -70,7 +70,7 @@ struct RootView: View {
             if filter == .money {
                 MoneyPage(sample: board.isSample, under: !shown, board: board, show: { a in app = a.id; filter = .apps }, sell: { p in await prefs.sell(p, on: board) }).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .launch {
-                LaunchPage(board: board, under: !shown, open: opened) { a in app = a.id; filter = .apps }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
+                LaunchPage(board: board, under: !shown, open: opened, show: { a in app = a.id; filter = .apps }, rewrite: { all in await prefs.rewrite(all, on: board) }).frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg)
             } else if filter == .apps, app == nil, picked == nil, !board.apps.isEmpty {
                 AppShelves(board: board, under: !shown) { app = $0.id }.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if filter == .progress {

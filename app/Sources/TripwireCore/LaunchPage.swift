@@ -127,7 +127,10 @@ public struct LaunchPage: View {
     var under = false
     /// Shows one app on the App Store page. Without it the button opens App Store Connect.
     var show: ((StoreApp) -> Void)?
-    public init(board: Board, under: Bool = false, open: String? = nil, show: ((StoreApp) -> Void)? = nil) { self.board = board; self.under = under; self.show = show; _open = State(initialValue: open) }
+    /// Files the issues that rewrite stale launch words, and starts on them. False when one could not be filed.
+    var rewrite: (([Pitch]) async -> Bool)?
+    public init(board: Board, under: Bool = false, open: String? = nil, show: ((StoreApp) -> Void)? = nil, rewrite: (([Pitch]) async -> Bool)? = nil) { self.board = board; self.under = under; self.show = show; self.rewrite = rewrite; _open = State(initialValue: open) }
+    @State private var filing: Set<String> = []
     @State private var open: String?      // the app whose words are showing
     @State private var every = false      // all the steps, not the first few
     @State private var token = ""
@@ -206,7 +209,11 @@ public struct LaunchPage: View {
     @ViewBuilder func next(_ reader: ScrollViewProxy, _ narrow: Bool) -> some View {
         let shown = every ? book.steps : Array(book.steps.prefix(Self.few))
         VStack(alignment: .leading, spacing: 0) {
-            Text("Do next").font(.headline).padding(.bottom, 8)
+            HStack {
+                Text("Do next").font(.headline)
+                Spacer(minLength: 8)
+                refresh
+            }.padding(.bottom, 8)
             if book.steps.isEmpty {
                 Text(book.pitches.isEmpty ? (book.reading ? "Reading your apps." : "No apps here yet.") : "Nothing stands out. Every app people get has something to buy and a page.").foregroundColor(Look.sub)
             }
@@ -230,10 +237,41 @@ public struct LaunchPage: View {
         }
     }
 
-    /// The one button a step has: the words to change, or the app whose subscription it is about.
+    func filed(_ p: Pitch) -> Bool { board.issues.contains { $0.repo == p.repo && $0.title == Board.rewriteTitle(p.name) } }
+
+    func file(_ all: [Pitch]) {
+        guard let rewrite else { return }
+        filing.formUnion(all.map(\.id))
+        Task {
+            if await !rewrite(all) { book.trouble = board.trouble ?? "The issue could not be filed." }
+            filing.subtract(all.map(\.id))
+        }
+    }
+
+    /// One press for every post gone stale: old words are rewritten, and a page under an old name is opened to be changed there.
+    @ViewBuilder var refresh: some View {
+        if rewrite != nil {
+            let words = book.pitches.filter { $0.oldWords && $0.repo != nil && !filed($0) }
+            let pages = book.pitches.compactMap { $0.oldName == nil ? nil : $0.hunt?.url }
+            if !words.isEmpty || !pages.isEmpty {
+                Button("Refresh Posts") {
+                    for u in pages { openURL(u) }
+                    if !words.isEmpty { file(words) }
+                }.buttonStyle(QuietButton(height: 28)).disabled(!filing.isEmpty || board.isSample)
+                    .help("Files an issue to rewrite old launch words and starts on it. Opens each Product Hunt page that has an old name.")
+            }
+        }
+    }
+
+    /// The one button a step has: what solves it, the words to change, or the app whose subscription it is about.
     @ViewBuilder func act(_ s: Step, _ reader: ScrollViewProxy) -> some View {
         if let p = book.pitches.first(where: { $0.id == s.pitch }) {
-            if [.oldWords, .oldName, .noPage].contains(s.kind) { Button("Show the Words") { withAnimation(.easeOut(duration: 0.2)) { open = p.id; reader.scrollTo(p.id, anchor: .top) } }.buttonStyle(QuietButton(height: 28)) }
+            if s.kind == .oldWords, rewrite != nil, p.repo != nil {
+                if filed(p) { Text("Issue filed").font(.callout).foregroundColor(Look.sub) }
+                else { Button(filing.contains(p.id) ? "Filing" : "Rewrite the Words") { file([p]) }.buttonStyle(QuietButton(height: 28)).disabled(filing.contains(p.id) || board.isSample) }
+            }
+            else if s.kind == .oldName, let u = p.hunt?.url { Button("Open Its Page") { openURL(u) }.buttonStyle(QuietButton(height: 28)) }
+            else if [.oldWords, .oldName, .noPage].contains(s.kind) { Button("Show the Words") { withAnimation(.easeOut(duration: 0.2)) { open = p.id; reader.scrollTo(p.id, anchor: .top) } }.buttonStyle(QuietButton(height: 28)) }
             else if let a = p.app { Button(show == nil ? "Open App Store Connect" : "Show the App") { store(a) }.buttonStyle(QuietButton(height: 28)) }
         }
     }
