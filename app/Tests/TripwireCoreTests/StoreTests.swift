@@ -45,6 +45,9 @@ final class StoreTests: XCTestCase {
         XCTAssertTrue(r.asks.hasPrefix("Guideline 5.1.1(ii)")); XCTAssertTrue(r.asks.contains("The purpose string isn't clear."))
         for no in ["Submission ID", "iPad", "Reply to this", "Hello", "<"] { XCTAssertFalse(r.asks.contains(no), no) }
         XCTAssertTrue(try XCTUnwrap(Rejection.read(show("UNRESOLVED_ISSUES", "us"))).answered)
+        XCTAssertNil(r.reply)
+        let ours = try XCTUnwrap(Rejection.read(show("UNRESOLVED_ISSUES", "us")))
+        XCTAssertEqual(ours.reply, "Thanks"); XCTAssertEqual(ours.repliedAt, Rejection.dates.date(from: "2026-12-23T05:21:49.152Z"))
         XCTAssertNil(try Rejection.read(show("COMPLETE", "apple")))
     }
 
@@ -73,6 +76,24 @@ final class StoreTests: XCTestCase {
         b.apps = [a]; b.rejections["1"] = no(100); XCTAssertFalse(b.waitsForBuild(a))
         UserDefaults.standard.set([Board.mark(a.versions[0], no(100))], forKey: "filedRejections"); XCTAssertTrue(b.waitsForBuild(a))
         b.rejections["1"] = no(200); XCTAssertFalse(b.waitsForBuild(a))
+    }
+
+    func testTheVendorNumberAlsoComesFromAscsOwnSettings() {
+        let own = Data(#"{"key_id":"x","vendor_number":"8712"}"#.utf8)
+        XCTAssertEqual(SalesReports.vendor("", env: "", config: own), "8712"); XCTAssertEqual(SalesReports.vendor("55", env: "", config: own), "55")
+        XCTAssertEqual(SalesReports.vendor("", env: "export ASC_VENDOR_NUMBER=99", config: own), "99"); XCTAssertNil(SalesReports.vendor("", env: "", config: Data()))
+    }
+
+    func testSalesFromApplesWebsiteAddUp() throws {
+        func said(_ units: [Int], _ money: [Int]) -> Data {
+            func one(_ n: String, _ v: [Int]) -> String { "{\"measure\":\"\(n)\",\"total\":\(v.reduce(0, +)),\"data\":[" + v.enumerated().map { String(format: "{\"date\":\"2026-%02d-%02dT00:00:00Z\",\"value\":%d}", 11 + $0.offset / 28, $0.offset % 28 + 1, $0.element) }.joined(separator: ",") + "]}" }
+            return Data("{\"result\":{\"results\":[\(one("units", units)),\(one("proceeds", money))]}}".utf8)
+        }
+        let s = try Sales.web([("1", "Air", said([5] + Array(repeating: 1, count: 30), [2] + Array(repeating: 0, count: 30))), ("2", "Bay", said([0] + Array(repeating: 2, count: 30), [1] + Array(repeating: 1, count: 30))), ("3", "None", said([0], [0]))])
+        XCTAssertEqual(s.apps.map(\.name), ["Bay", "Air"]); XCTAssertEqual(s.downloads, 95); XCTAssertEqual(s.lately, 90)
+        XCTAssertEqual(s.income, ["USD": 33]); XCTAssertEqual(s.latelyIncome, ["USD": 30]); XCTAssertEqual(s.days.count, 30); XCTAssertEqual(s.days.last?.downloads, 3)
+        XCTAssertEqual(s.rounded, true)   // whole dollars from the website: the page says "Up to"
+        XCTAssertThrowsError(try Sales.web([("1", "Air", Data("no".utf8))]))
     }
 
     func testFactsReachTheFixerOnlyWhenThereAreSome() {
@@ -118,7 +139,7 @@ final class StoreTests: XCTestCase {
 
     func testAnAppThatIsNotOnSaleTakesItsIconFromItsBuild() {
         let d = Data(#"{"data":[{"type":"builds","id":"1","attributes":{"iconAssetToken":{"templateUrl":"https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/{w}x{h}bb.{f}","width":120,"height":120}}}]}"#.utf8)
-        XCTAssertEqual(Board.icon(build: d)?.absoluteString, "https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/128x128bb.png")
+        XCTAssertEqual(Board.icon(build: d)?.absoluteString, "https://is1-ssl.mzstatic.com/image/thumb/x/AppIcon.png/512x512bb.png")
         XCTAssertNil(Board.icon(build: Data(#"{"data":[]}"#.utf8)))
     }
 

@@ -26,8 +26,11 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
 <key>NSHighResolutionCapable</key><true/>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>com.nulljosh.tripwire</string><key>CFBundleURLSchemes</key><array><string>trippy</string></array></dict></array>
 <key>NSHumanReadableCopyright</key><string>Copyright 2026 Joshua Trommel. Apache License 2.0</string>
 </dict></plist>
 P
-codesign --force --options runtime -s - "$APP"
+# Signed as the same person every time, so the Keychain gives the next build its sign-ins back.
+WHO=$(security find-identity -v -p codesigning | awk '/Developer ID Application/ {print $2; exit}')
+codesign --force --options runtime -s "${WHO:--}" "$APP"
 echo "$APP $VERSION ($(lipo -archs "$APP/Contents/MacOS/Trippy"))"

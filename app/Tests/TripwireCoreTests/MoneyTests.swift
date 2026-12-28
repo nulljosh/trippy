@@ -37,6 +37,41 @@ final class MoneyTests: XCTestCase {
         XCTAssertNil(Cash.total(["EUR": 1], rates: [:], in: "CAD"))
     }
 
+    /// Stripe's tool: who is signed in, what is asked, and where to wait for the browser.
+    func testStripeTool() throws {
+        XCTAssertTrue(Stripe.signedIn("    account_id = \"acct_1\"\n")); XCTAssertFalse(Stripe.signedIn("color = \"\"")); XCTAssertFalse(Stripe.signedIn("account_id = \"\""))
+        XCTAssertEqual(Stripe.words("balance", post: nil, once: nil), ["get", "/v1/balance", "--live"])
+        XCTAssertEqual(Stripe.words("prices", post: ["b": "2", "a": "1"], once: "k"), ["post", "/v1/prices", "--live", "-d", "a=1", "-d", "b=2", "--confirm", "-i", "k"])
+        let p = try JSONDecoder().decode(Stripe.Pairing.self, from: Data(##"{"browser_url":"https://dashboard.stripe.com/x","verification_code":"a-b","next_step":"stripe login --complete 'https://dashboard.stripe.com/poll?t=1'"}"##.utf8))
+        XCTAssertEqual(p.wait, "https://dashboard.stripe.com/poll?t=1")
+    }
+
+    /// RevenueCat's answer counts only on its own address and only with the word Trippy sent.
+    func testCatSignIn() async throws {
+        XCTAssertEqual(try CatSignIn.code("GET /revenuecat?code=abc&state=s HTTP/1.1\r\nHost: x", state: "s"), "abc")
+        XCTAssertNil(try CatSignIn.code("GET /revenuecat?code=abc&state=other HTTP/1.1", state: "s"))
+        XCTAssertNil(try CatSignIn.code("GET /favicon.ico HTTP/1.1", state: "s")); XCTAssertNil(try CatSignIn.code("", state: "s"))
+        XCTAssertThrowsError(try CatSignIn.code("GET /revenuecat?error=access_denied&state=s HTTP/1.1", state: "s"))
+        let u = CatSignIn.page(client: "c", state: "s", proof: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk").absoluteString   // the example in RFC 7636
+        XCTAssertTrue(u.contains("code_challenge=E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM&"), u)
+        XCTAssertEqual(try CatSignIn.code("GET /producthunt?code=abc&state=s HTTP/1.1", state: "s", from: "Product Hunt"), "abc")
+        XCTAssertNil(try CatSignIn.code("GET /revenuecat?code=abc&state=s HTTP/1.1", state: "s", from: "Product Hunt"))
+        XCTAssertFalse(HuntSignIn.client.contains("_ID"))
+        // Through the real door, the way a browser comes in.
+        let door = try CatSignIn.Door(state: "s"); defer { door.close() }
+        async let code = door.wait(10)
+        for _ in 0..<20 { if let (_, r) = try? await URLSession.shared.data(from: URL(string: CatSignIn.back + "?code=xyz&state=s")!), (r as? HTTPURLResponse)?.statusCode == 200 { break }; try await Task.sleep(nanoseconds: 100_000_000) }
+        let got = try await code; XCTAssertEqual(got, "xyz")
+    }
+
+    /// A pass that still works is used as it is, and a pasted key stays a key.
+    func testCatPass() async throws {
+        final class Jar: TokenStore, @unchecked Sendable { var s: String?; init(_ s: String?) { self.s = s }; func read() -> String? { s }; func write(_ v: String) -> Bool { s = v; return true } }
+        let p = CatPass(access: "atk", refresh: "rtk", client: "c", until: Date().addingTimeInterval(3600))
+        let a = try await CatPass.current(Jar(p.text)), b = try await CatPass.current(Jar("sk_1")), c = try await CatPass.current(Jar(""))
+        XCTAssertEqual(CatPass(p.text), p); XCTAssertEqual(a, "atk"); XCTAssertEqual(b, "sk_1"); XCTAssertNil(c)
+    }
+
     func testStripe() {
         let e = [Stripe.Entry(id: "1", net: 970, currency: "cad", type: "charge", created: 100), Stripe.Entry(id: "2", net: -970, currency: "cad", type: "payout", created: 100),
                  Stripe.Entry(id: "3", net: -200, currency: "cad", type: "refund", created: 10), Stripe.Entry(id: "4", net: 500, currency: "jpy", type: "charge", created: 100)]

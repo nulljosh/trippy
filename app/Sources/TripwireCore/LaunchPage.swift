@@ -7,6 +7,7 @@ import SwiftUI
     @Published public private(set) var steps: [Step] = []
     @Published public private(set) var cache = LaunchCache()
     @Published var reading = false
+    @Published var allowing = false      // Product Hunt is open in the browser
     @Published var trouble: String?
     @Published var hacker = UserDefaults.standard.string(forKey: "hackerName") ?? ""
     /// The apps that stay free, by Apple's number. Nobody is told to sell something in them.
@@ -14,13 +15,16 @@ import SwiftUI
     private let keys = KeychainStore("producthunt")
     private var at = Date.distantPast, shown = false
 
-    public func load(_ board: Board, force: Bool = false) async {
+    /// The page's own task ends when you look at another page. The reading goes on in one of its own, or it would stop halfway and count as read.
+    public func load(_ board: Board, force: Bool = false) async { await Task { await read(board, force: force) }.value }
+
+    private func read(_ board: Board, force: Bool) async {
         if board.isSample { return await fill(board) }
         if !shown { shown = true; if let c = LaunchCache.read() { cache = c } }
         build(board)
         guard !reading, force || Date().timeIntervalSince(at) > 600 else { return }
         reading = true; trouble = nil
-        defer { reading = false; at = Date() }
+        defer { reading = false; at = trouble == nil ? Date() : .distantPast }   // what went wrong is tried again the next time the page opens
         if board.apps.isEmpty { await board.loadApps(olderThan: 3600) }
         build(board)
         if let g = board.github {
@@ -32,9 +36,9 @@ import SwiftUI
         if !hacker.isEmpty, let k = await Hacker.karma(of: hacker) { cache.karma = k }
         await MoneyBook.shared.load(sample: false)   // the downloads; it has its own last numbers until then
         build(board); keep()
-        // What Apple sells inside each app changes rarely and takes a question for each app, so once a day unless asked.
+        // What Apple sells inside each app changes rarely and takes a question for each app, so once a day unless asked or an app is new.
         let ids = board.apps.filter { $0.pulled != true }.map(\.id)
-        if let apple = board.apple, !ids.isEmpty, force || cache.plans.isEmpty || Date().timeIntervalSince(cache.plansAt ?? .distantPast) > 86_400 {
+        if let apple = board.apple, !ids.isEmpty, force || ids.contains(where: { cache.plans[$0] == nil }) || Date().timeIntervalSince(cache.plansAt ?? .distantPast) > 86_400 {
             let got = await apple.plans(for: ids, known: cache.plans)
             if !got.isEmpty { cache.plans = got; cache.plansAt = Date() }
         }
@@ -72,6 +76,20 @@ import SwiftUI
         if token.isEmpty { cache.hunted = false } else if !cache.hunted { keys.write("") }   // a token that did not work is not kept
         pitches = []; build(board); keep()
     }
+
+    #if os(macOS)
+    /// Asked for when Trippy was opened, so the page may not have been looked at yet.
+    public func connect(_ board: Board) async {
+        await readHunt()
+        if !cache.hunted { await openHunt(board) }
+        say("Product Hunt", cache.hunted, trouble)
+    }
+    func openHunt(_ board: Board) async {
+        guard !allowing, !board.isSample else { return }
+        allowing = true; trouble = nil; defer { allowing = false }
+        do { await connectHunt(try await HuntSignIn.go(), board) } catch { trouble = error.localizedDescription }
+    }
+    #endif
 
     func setHacker(_ name: String, _ board: Board) async {
         hacker = name.trimmingCharacters(in: .whitespaces)
@@ -385,9 +403,14 @@ public struct LaunchPage: View {
                         Text("Signed in as \(book.cache.maker.isEmpty ? "you" : "@" + book.cache.maker), with \(book.cache.hunts.count) \(book.cache.hunts.count == 1 ? "page" : "pages").")
                         if !board.isSample { Button("Disconnect") { Task { await book.connectHunt("", board) } }.buttonStyle(QuietButton(height: 28)) }
                     } else {
-                        Text("Paste a developer token to see every page you made, its votes, and names that went stale. It only reads, and it stays in the Keychain here.")
+                        #if os(macOS)
+                        Text(book.allowing ? "Product Hunt is open in your browser. Press Authorize there." : "It opens in your browser, where you are signed in. Trippy reads every page you made and its votes, and can not post.")
+                        Button("Connect Product Hunt") { Task { await book.openHunt(board) } }.buttonStyle(QuietButton(height: 28)).disabled(book.allowing)
+                        #else
+                        Text("Press Create Token on Product Hunt, then paste it here to see every page you made, its votes, and names that went stale. It only reads, and it stays in the Keychain here.")
                         HStack { SecureField("Token", text: $token).textFieldStyle(.roundedBorder); Button("Connect") { let t = token; token = ""; Task { await book.connectHunt(t, board) } }.buttonStyle(QuietButton(height: 28)).disabled(token.isEmpty) }
                         Link("Make a token on Product Hunt", destination: URL(string: "https://www.producthunt.com/v2/oauth/applications")!).foregroundColor(Look.accent)
+                        #endif
                     }
                     Text("A launch lasts one day and starts at 12:01 at night in California. Product Hunt lets apps read and never post, so Trippy gets the words ready and you press the button there.").foregroundColor(Look.sub)
                 }
