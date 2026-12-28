@@ -296,7 +296,7 @@ public struct Stripe: Sendable {
         guard Shell.find("stripe") != nil, let r = try? await Shell.run("stripe", ["config", "--list"], timeout: 20) else { return false }
         return signedIn(r.out)
     }
-    static func signedIn(_ list: String) -> Bool { list.range(of: #"account_id\s*=\s*"acct_"#, options: .regularExpression) != nil }
+    static func signedIn(_ list: String) -> Bool { list.range(of: #"account_id\s*=\s*["']acct_"#, options: .regularExpression) != nil }
 
     static func words(_ path: String, post: [String: String]?, once: String?) -> [String] {
         [post == nil ? "get" : "post", "/v1/" + path, "--live"] + (post.map { $0.sorted { $0.key < $1.key }.flatMap { ["-d", "\($0.key)=\($0.value)"] } + ["--confirm"] } ?? []) + (once.map { ["-i", $0] } ?? [])

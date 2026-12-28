@@ -40,6 +40,7 @@ final class MoneyTests: XCTestCase {
     /// Stripe's tool: who is signed in, what is asked, and where to wait for the browser.
     func testStripeTool() throws {
         XCTAssertTrue(Stripe.signedIn("    account_id = \"acct_1\"\n")); XCTAssertFalse(Stripe.signedIn("color = \"\"")); XCTAssertFalse(Stripe.signedIn("account_id = \"\""))
+        XCTAssertTrue(Stripe.signedIn("account_id = 'acct_1'\n"), "newer versions of the tool write single quotes")
         XCTAssertEqual(Stripe.words("balance", post: nil, once: nil), ["get", "/v1/balance", "--live"])
         XCTAssertEqual(Stripe.words("prices", post: ["b": "2", "a": "1"], once: "k"), ["post", "/v1/prices", "--live", "-d", "a=1", "-d", "b=2", "--confirm", "-i", "k"])
         let p = try JSONDecoder().decode(Stripe.Pairing.self, from: Data(##"{"browser_url":"https://dashboard.stripe.com/x","verification_code":"a-b","next_step":"stripe login --complete 'https://dashboard.stripe.com/poll?t=1'"}"##.utf8))
