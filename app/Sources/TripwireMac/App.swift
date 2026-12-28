@@ -36,6 +36,8 @@ final class Quit: NSObject, NSApplicationDelegate {
         Self.board = nil
         Task { await board.pause(); app.reply(toApplicationShouldTerminate: true) }
         Task { try? await Task.sleep(nanoseconds: 5_000_000_000); Shell.stopAll(); app.reply(toApplicationShouldTerminate: true) }
+        // Both of those need the main thread. On 2026-12-28 a quit during a run was never answered, and the app had to be killed: this one does not.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 10) { Shell.stopAll(); exit(0) }
         return .terminateLater
     }
     func applicationWillTerminate(_ note: Notification) { Shell.stopAll() }
