@@ -51,7 +51,7 @@ import SwiftUI
         let all = Launch.pitches(apps: board.apps, homes: homes, sales: MoneyBook.shared.sales, plans: cache.plans, kits: cache.kits, hunts: cache.hunts, free: free)
         var seen = all
         // Apple has not been asked about these yet, which is not the same as nothing to buy.
-        if board.apple != nil, !board.isSample { for i in seen.indices where seen[i].selling != .free && seen[i].app.map({ cache.plans[$0.id] == nil }) == true { seen[i].selling = .unread } }
+        if !board.isSample { for i in seen.indices where seen[i].selling != .free && seen[i].app.map({ cache.plans[$0.id] == nil }) == true { seen[i].selling = .unread } }
         let next = Launch.steps(seen, hunted: cache.hunted)
         if seen != pitches { pitches = seen }
         if next != steps { steps = next }
@@ -180,8 +180,8 @@ public struct LaunchPage: View {
         let waiting = live.filter { [.notSent, .unfinished, .withApple, .turnedDown].contains($0.selling) }.count, free = all.filter { $0.selling == .free }.count, out = all.filter(\.live).count
         let pages = book.pitches.filter(\.onHunt).count, votes = book.cache.hunts.reduce(0) { $0 + $1.votes }
         return LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top), count: narrow ? 2 : 4), spacing: 12) {
-            // The same apps as the lines under the tiles count, so the two numbers agree.
-            tile("Downloads, 30 days", money.sales.map { _ in all.reduce(0) { $0 + $1.lately }.formatted() }, money.sales == nil ? MoneyPage.elsewhere : "\(out) \(out == 1 ? "app" : "apps") on the App Store")
+            // The apps listed here, so this agrees with the lines under it.
+            tile("Downloads, 30 days", money.sales == nil || all.isEmpty ? nil : all.reduce(0) { $0 + $1.lately }.formatted(), money.sales == nil ? MoneyPage.elsewhere : "\(out) \(out == 1 ? "app" : "apps") on the App Store")
             tile("Each 100 downloads made", money.sales.flatMap { Launch.perHundred($0, rates: money.rates) }.map { $0.formatted(.currency(code: Cash.home)) },
                  money.sales.map { $0.downloads >= 100 ? "\($0.downloads.formatted()) downloads so far" : "Once 100 people have an app" } ?? MoneyPage.elsewhere)
             tile("Something to buy", live.isEmpty || unread ? nil : "\(sells.count) of \(live.count) apps", unread ? "Asking Apple" : waiting > 0 ? "\(waiting) more on the way" : free > 0 ? "\(free) free on purpose" : live.isEmpty ? nil : sells.count == live.count ? "In every app" : "The rest have nothing")
@@ -292,8 +292,11 @@ public struct LaunchPage: View {
     /// The words to post, each with a button that copies it, and where they went.
     func words(_ p: Pitch, _ narrow: Bool) -> some View {
         VStack(alignment: .leading, spacing: 16) {
-            if p.oldWords { Label("These words still promise one payment or no subscription. The app has a subscription now.", systemImage: "exclamationmark.triangle.fill").foregroundColor(Look.wait).fixedSize(horizontal: false, vertical: true) }
+            if p.oldWords { Label("These words still promise one payment or no subscription. The app has \(p.selling == .onSale ? "a subscription now" : "one set up").",systemImage: "exclamationmark.triangle.fill").foregroundColor(Look.wait).fixedSize(horizontal: false, vertical: true) }
             if let old = p.oldName { Label("Product Hunt still calls it \(old).", systemImage: "exclamationmark.triangle.fill").foregroundColor(Look.wait) }
+            #if os(macOS)
+            everywhere(p)   // an iPhone leaves for the first page it opens, so this is for the Mac
+            #endif
             VStack(alignment: .leading, spacing: 8) {
                 HStack(alignment: .firstTextBaseline) {
                     Text("Product Hunt").fontWeight(.semibold)
@@ -348,7 +351,21 @@ public struct LaunchPage: View {
         }.padding(16).frame(maxWidth: .infinity, alignment: .leading).background(Look.surface, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    func field(_ p: Pitch, _ label: String, _ words: String, _ most: Int?, _ narrow: Bool) -> some View {
+    /// One press opens every place this app has no post yet. The last press on each stays with a person.
+    @ViewBuilder func everywhere(_ p: Pitch) -> some View {
+        let doors = p.doors
+        if !doors.isEmpty {
+            let filled = doors.filter(\.filled).map(\.name)
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Button("Post Everywhere") { for d in doors { openURL(d.url) } }.buttonStyle(QuietButton(height: 28))
+                Text("Opens \(doors.map(\.name).joined(separator: ", ")). " + (filled.isEmpty ? "" : "The words are filled in for \(filled.joined(separator: " and ")). ")
+                     + "Copy them from below for the rest, and write your own for Hacker News. Nothing is posted until you press the button there.")
+                    .font(.callout).foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
+    func field(_ p: Pitch,_ label: String, _ words: String, _ most: Int?, _ narrow: Bool) -> some View {
         Group {
             if !words.isEmpty {
                 HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -405,6 +422,10 @@ public struct LaunchPage: View {
                     if let k = book.cache.karma, !book.hacker.isEmpty { Text("\(book.hacker) has \(k.formatted()) karma.") }
                     HStack { TextField(book.hacker.isEmpty ? "Your name there" : book.hacker, text: $name).textFieldStyle(.roundedBorder); Button("Save") { let n = name; name = ""; Task { await book.setHacker(n, board) } }.buttonStyle(QuietButton(height: 28)).disabled(name.isEmpty || board.isSample) }
                     Text("Show HN is closed to new names until they have taken part for a while, and its rules ban words written or edited by AI. Trippy writes nothing for it.").foregroundColor(Look.sub)
+                }
+                card("More places") {
+                    ForEach([Place.x, .alternativeTo, .betaList, .uneed, .indieHackers], id: \.self) { Link($0.words, destination: $0.start).foregroundColor(Look.accent) }
+                    Text("Add a Post: line with the link to your launch notes once an app is up, and Trippy stops opening that place for it.").foregroundColor(Look.sub)
                 }
             }
         }

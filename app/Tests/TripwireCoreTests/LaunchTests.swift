@@ -113,6 +113,21 @@ final class LaunchTests: XCTestCase {
         XCTAssertEqual(Launch.perHundred(Sales(apps: [sold("1", 100, 3)]), rates: [:], in: "CAD")!, 1.5, accuracy: 0.001); XCTAssertNil(Launch.perHundred(Sales(apps: [sold("1", 20, 3)]), rates: [:], in: "CAD"))
     }
 
+    /// Post Everywhere opens only the places with no post written down.
+    func testPostsEverywhere() {
+        let kit = Kit(hunt: "Name: Echo\nTagline: On your device", reddit: "# r/a\nTitle: One\nBody: B\n# r/b\nTitle: Two\nBody: B", places: [],
+                      more: ["Post: https://www.reddit.com/r/a/comments/1/x/", "Post: https://betalist.com/startups/echo"])
+        var p = Pitch(id: "1", name: "Echo", app: app("1", "Echo"), live: true, kit: kit)
+        XCTAssertEqual(p.doors.map(\.name), ["Product Hunt", "r/b", "Hacker News", "X", "AlternativeTo", "Uneed", "Indie Hackers"])
+        XCTAssertEqual(p.doors.filter(\.filled).map(\.place), [.reddit, .x])
+        p.live = false
+        XCTAssertEqual(p.doors, [], "not out yet")
+        XCTAssertEqual(Pitch(id: "2", name: "Bare").doors, [], "no words to post")
+        XCTAssertEqual(Place.of(URL(string: "https://news.ycombinator.com/item?id=1")!), .hacker)
+        XCTAssertEqual(Place.of(URL(string: "https://twitter.com/you/status/1")!), .x)
+        XCTAssertNil(Place.of(URL(string: "https://example.com")!))
+    }
+
     /// RevenueCat counts Stripe when Stripe is one of its apps, and then Stripe's own number is not added again.
     func testRevenueCat() throws {
         let o = try JSONDecoder().decode(RevenueCat.Overview.self, from: Data(##"{"object":"overview_metrics","currency":"CAD","metrics":[{"object":"overview_metric","id":"active_trials","name":"Active Trials","unit":"#","period":"P0D","value":7,"last_updated_at":null},{"id":"active_subscriptions","value":29},{"id":"mrr","value":86.71},{"id":"revenue","value":104.2},{"id":"something_new","value":null}]}"##.utf8))
