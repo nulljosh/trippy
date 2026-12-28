@@ -62,8 +62,8 @@ export const stateOf = job => STATES[job?.state] ?? STATES.queued
 /** What a fix costs, in one line. */
 export function price(job, cost, now = Date.now()) {
   const c = job.charge
-  if (job.state === 'open') return `${money(cost)} if you merge it. Free if you close it and do not use it.`
-  if (['queued', 'working'].includes(job.state)) return `${money(cost)} if you merge it. Nothing for the try.`
+  if (job.state === 'open') return `${money(job.cents ?? cost)} if you merge it. Free if you close it and do not use it.`
+  if (['queued', 'working'].includes(job.state)) return `Up to ${money(cost)} if you merge it, by its size. Nothing for the try.`
   if (job.state === 'reverted') return 'Taken back. No charge.'
   if (job.state === 'closed' && c?.state === 'waiting') return `You closed it, and the same change was then used. ${money(c.cents)}, final on ${day(c.due, now)}.`
   if (job.state !== 'merged') return 'No charge.'
@@ -97,7 +97,7 @@ export function piles(issues, jobs, project) {
   return out
 }
 
-export const fits = me => Math.max(0, Math.floor((me?.used?.left ?? 0) / (me?.price || 500)))
+export const fits = me => Math.max(0, Math.floor((me?.used?.left ?? 0) / (me?.price || 2000)))
 export const isOwner = me => me?.team?.role === 'owner'
 
 /** Why nothing new can start, and the one thing that clears it: { why, by: 'limit' | 'card' | 'open' | null }. null when it can. */

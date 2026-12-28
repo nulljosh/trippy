@@ -17,10 +17,10 @@ test('a stranger\'s issue waits for a yes', { timeout: 120_000 }, async t => {
 })
 
 test('nothing starts past the monthly limit', { timeout: 120_000 }, async t => {
-  const { sam, trusted } = await ready(t, { limit: 500 })
+  const { sam, trusted } = await ready(t, { limit: 2000 })
   assert.ok((await fix(sam, trusted[0])).status < 300)
   const second = await fix(sam, trusted[1])
-  assert.ok(second.status >= 400 && second.status < 500, `a second $5 fix fitted a $5 limit: ${second.status}`)
+  assert.ok(second.status >= 400 && second.status < 500, `a second fix of up to $20 fitted a $20 limit: ${second.status}`)
   assert.match(second.data.error, /limit/i)
   const all = await sam.api('/api/fix-all', {})
   assert.equal((await sam.api('/api/jobs')).length, 1, JSON.stringify(all).slice(0, 200))
@@ -50,7 +50,7 @@ test('it is owed after 14 days and billed once when the month is over', { timeou
   assert.equal(charge(), 'due')
   ahead = 60 * 864e5
   await tick(d.ctx); await tick(d.ctx)
-  assert.deepEqual(bills().map(b => b.cents), [500])
+  assert.deepEqual(bills().map(b => b.cents), [300])
 })
 
 test('another account sees nothing, and a write needs the page\'s own key', { timeout: 120_000 }, async t => {

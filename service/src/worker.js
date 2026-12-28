@@ -3,7 +3,7 @@ import { mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { join, posix } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { MAY, git, refuse, remote } from './github.js'
-import { blocked } from './money.js'
+import { blocked, priceOf } from './money.js'
 import { newId } from './db.js'
 import { Plain, clean, log, random, sha256 } from './config.js'
 
@@ -136,7 +136,7 @@ export function createWorker(ctx, { engine, id = random(9), poll = 1000 } = {}) 
       if (!['ready', 'part'].includes(r.outcome)) return void end('failed', clean(r.why || 'The fix could not be written.'), kept)
       if (!r.diff?.trim()) return void end('person', 'The fix came back empty.', kept)
       // Written down before anything leaves, so a worker that dies while sending does not have to write the fix again.
-      set({ ...kept, diff: r.diff, part: r.outcome === 'part', step: 'push' })
+      set({ ...kept, diff: r.diff, cents: priceOf(r.diff), part: r.outcome === 'part', step: 'push' })
       return true
     }
 

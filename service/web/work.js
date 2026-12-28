@@ -86,7 +86,7 @@ function nowPane() {
 }
 
 function bar(job) {
-  const can = may(job), key = w => `${w} ${job.id}`, cost = money(store.me?.price ?? 500), stop = can.retry && stopped((store.jobs ?? []).filter(j => j.state === 'open'))
+  const can = may(job), key = w => `${w} ${job.id}`, cost = money(job.cents ?? store.me?.price ?? 2000), stop = can.retry && stopped((store.jobs ?? []).filter(j => j.state === 'open'))
   const ends = [
     can.stop && send(key('stop'), 'Stop', 'quiet', () => post(job, 'stop', 'Stopped. No charge.')),
     can.close && send(key('close'), 'Close', 'quiet', () => post(job, 'close', 'Closed. No charge.')),

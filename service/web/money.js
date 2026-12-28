@@ -29,7 +29,7 @@ export function money() {
   if (!m || !me) return h('div', 'page', head('Money'), store.wrong.money ? failed('your money page', store.wrong.money, () => refresh('money', 'me')) : loading(5))
   const own = isOwner(me), used = me.used ?? {}, month = m.month ?? {}, list = m.charges ?? [], bills = m.bills ?? []
   const notes = [month.dropped > 0 && `${cash(month.dropped)} dropped this month.`, month.waived > 0 && `${cash(month.waived)} free, because it went over your limit.`].filter(Boolean)
-  return h('div', 'page', head('Money', `${cash(m.price)} for each fix you merge. Nothing for the rest.`),
+  return h('div', 'page', head('Money', `$3 to ${cash(m.price)} for each fix you merge, by its size. Nothing for the rest.`),
     h('section', { class: 'card', 'aria-labelledby': 'm-limit' }, h('h2', { id: 'm-limit' }, 'Monthly limit'), own ? limitForm('Save') : [h('p', 'big', me.limit ? cash(me.limit) : 'Not set'), h('p', 'dim', 'Only an owner of the team can change this.')]),
     h('section', { 'aria-labelledby': 'm-month' }, h('h2', { id: 'm-month' }, 'This month'), meter(used, me.limit), notes.length > 0 && h('p', 'dim', notes.join(' '))),
     h('section', { 'aria-labelledby': 'm-card' }, h('h2', { id: 'm-card' }, 'Card'), me.card ? h('div', 'line', h('p', '', icon('check', 'live'), ' Your card is on file.'), own && send('card', 'Change', 'quiet', addCard))

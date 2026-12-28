@@ -113,7 +113,7 @@ export function createRoutes(ctx) {
     return {
       id: j.id, project: j.project, issue: j.issue, repo: j.repo, number: j.number, title: j.title, issueUrl: j.issue_url, state: j.state, step: j.step,
       why: j.state === 'queued' ? blocked(db, config, db.get('select * from teams where id = ?', j.team), ctx.now()) : j.why, summary: j.summary, files: parse(j.files) ?? [], tests: parse(j.tests), review: parse(j.review),
-      prUrl: j.pr_url, seconds: j.seconds, created: j.created, merged: j.merged, part: Boolean(j.part),
+      prUrl: j.pr_url, seconds: j.seconds, created: j.created, merged: j.merged, part: Boolean(j.part), cents: j.cents,
       charge: j.c_state ? { cents: j.c_cents, state: j.c_state, due: j.c_due, waived: Boolean(j.c_waived), reason: j.c_reason } : null,
       ...(all && { diff: j.diff, events: db.all('select kind, text, created from events where job = ? order by rowid', j.id) }),
     }

@@ -20,10 +20,10 @@ export function limitForm(words, after) {
     if (await act('limit', async () => { await call('/api/money/limit', { cents: amount }); await refresh('me', 'money') }, `Your limit is ${money(amount)} a month.`)) { delete ui.draft.limit; ui.redraw(); after?.() }
   }
   return h('form', { class: 'limit', novalidate: true, on: { submit: save } },
-    h('div', 'amounts', [5, 10, 20].map(k => h('button', { type: 'button', class: 'amount', 'aria-pressed': String(amount === k * price), on: { click: () => set(String(k * price / 100)) } }, h('b', '', money(k * price)), h('span', '', plural(k, 'fix'))))),
+    h('div', 'amounts', [5, 10, 20].map(k => h('button', { type: 'button', class: 'amount', 'aria-pressed': String(amount === k * price), on: { click: () => set(String(k * price / 100)) } }, h('b', '', money(k * price)), h('span', '', `${k}+ fixes`)))),
     h('div', 'field-row', h('label', { for: 'limit' }, 'Limit for each month'), h('span', 'dollars', h('span', { 'aria-hidden': 'true' }, '$'), h('input', { id: 'limit', inputmode: 'decimal', autocomplete: 'off', value: text, 'aria-invalid': amount == null ? 'true' : null, 'aria-describedby': 'limit-says', on: { input: e => set(e.target.value) } })),
       send('limit', words, amount === limit ? 'quiet' : 'go', () => {}, { type: 'submit' })),
-    h('p', { id: 'limit-says', class: amount == null ? 'wrong' : 'dim' }, amount == null ? 'Write an amount, like 50.' : n ? `At most ${plural(n, 'fix')} a month. You pay only for the ones you merge.` : amount ? `One fix is ${money(price)}, so nothing would start.` : 'Nothing would start.'))
+    h('p', { id: 'limit-says', class: amount == null ? 'wrong' : 'dim' }, amount == null ? 'Write an amount, like 50.' : n ? `At least ${plural(n, 'fix')} a month. You pay only for the ones you merge.` : amount ? `A fix can cost up to ${money(price)}, so nothing would start.` : 'Nothing would start.'))
 }
 
 export function start() {
@@ -37,6 +37,6 @@ export function start() {
     part(1, 'Pick your projects', projects && `${plural(projects.filter(x => x.on).length, 'project')} on`,
       !me.installed ? [h('p', '', 'GitHub asks which projects Trippy may see. It sees only those.'), h('p', 'dim', TERMS.code), h('a', { class: 'btn go', href: '/install' }, 'Pick projects on GitHub')]
         : !projects ? loading(2) : projects.length ? [h('p', '', 'Turn on the ones Trippy may fix.'), h('div', 'switches', projects.map(projectSwitch))] : [h('p', '', 'No projects yet.'), h('a', { class: 'btn go', href: '/install' }, 'Pick projects on GitHub')]),
-    part(2, 'Set a monthly limit', me.limit > 0 && money(me.limit), own ? [h('p', '', `A fix is ${money(me.price)} once you merge it, and nothing if you do not. ${TERMS.price}`), limitForm('Set limit')] : h('p', '', 'An owner of the team sets the limit. Ask one, then come back.')),
+    part(2, 'Set a monthly limit', me.limit > 0 && money(me.limit), own ? [h('p', '', `A fix is $3 to ${money(me.price)} once you merge it, by its size, and nothing if you do not. ${TERMS.price}`), limitForm('Set limit')] : h('p', '', 'An owner of the team sets the limit. Ask one, then come back.')),
     part(3, 'Pick an issue', '', !issues ? loading(3) : stop ? h('p', '', say(stop.why)) : easy.length ? [h('p', '', 'A small, clear one is best for the first time.'), issueRows(easy, true)] : blank('issue', 'No open issues', 'Write one on GitHub. It shows up here.'))))
 }
