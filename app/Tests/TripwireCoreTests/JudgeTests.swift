@@ -173,6 +173,15 @@ import XCTest
         b.pulls[all[0].id] = good; b.set(all[0]) { $0.stage = .pr }; await b.mergeAll(); XCTAssertEqual(b.stage(all[0]), .pr, "it had tests when the button was drawn, and has none now")
     }
 
+    func testTheButtonHoldsAChangeToAWorkflow() async throws {
+        let b = board(), i = b.issues[0]; var w = World()
+        w.files = [["filename": ".github/workflows/t.yml", "status": "modified", "patch": "+x", "changes": 1]]; serve(w)
+        UserDefaults.standard.set(false, forKey: "autoMerge")
+        b.pulls[i.id] = PullStatus(checks: .passed, sha: "s1", mergeable: "MERGEABLE")
+        await b.mergeAll()
+        XCTAssertEqual(asked("/merge"), 0); XCTAssertEqual(b.stage(i), .pr); XCTAssertTrue(b.record(i).held?.contains("CI workflow") == true)
+    }
+
     // MARK: taking one back
 
     func landed() -> (Board, Issue) {
