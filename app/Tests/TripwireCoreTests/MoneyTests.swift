@@ -40,6 +40,7 @@ final class MoneyTests: XCTestCase {
     /// Stripe's tool: who is signed in, what is asked, and where to wait for the browser.
     func testStripeTool() throws {
         XCTAssertTrue(Stripe.signedIn("    account_id = \"acct_1\"\n")); XCTAssertFalse(Stripe.signedIn("color = \"\"")); XCTAssertFalse(Stripe.signedIn("account_id = \"\""))
+        XCTAssertTrue(Stripe.signedIn("account_id = 'acct_1'\n"), "newer versions of the tool write single quotes")
         XCTAssertEqual(Stripe.words("balance", post: nil, once: nil), ["get", "/v1/balance", "--live"])
         XCTAssertEqual(Stripe.words("prices", post: ["b": "2", "a": "1"], once: "k"), ["post", "/v1/prices", "--live", "-d", "a=1", "-d", "b=2", "--confirm", "-i", "k"])
         let p = try JSONDecoder().decode(Stripe.Pairing.self, from: Data(##"{"browser_url":"https://dashboard.stripe.com/x","verification_code":"a-b","next_step":"stripe login --complete 'https://dashboard.stripe.com/poll?t=1'"}"##.utf8))
@@ -113,6 +114,13 @@ final class MoneyTests: XCTestCase {
     #endif
 
     /// Only Stripe's own addresses count as Stripe, and its sign-in pages are not the dashboard.
+    func testAppleTurningSignInsAwayIsSaidPlainly() {
+        let raw = "asc web failed: Error: automatic web sign-in is paused after an Apple sign-in failure: Apple's sign-in service answered HTTP 503 for a@b.c at 2026-12-28T06:44:44Z, so asc will not sign in automatically again until 2026-12-28T06:59:44Z (in 9m10s)"
+        let s = SalesReports.plain(raw)
+        XCTAssertFalse(s.contains("a@b.c")); XCTAssertFalse(s.contains("asc")); XCTAssertTrue(s.contains("Press Refresh after "), s)
+        XCTAssertEqual(SalesReports.plain("No vendor number"), "No vendor number")
+    }
+
     func testStripeDoor() {
         for h in ["stripe.com", "dashboard.stripe.com", ".stripe.com", "Dashboard.Stripe.com"] { XCTAssertTrue(StripeSession.stripe(h), h) }
         for h in ["stripe.com.evil.io", "notstripe.com", "dashboard-stripe.com", ""] { XCTAssertFalse(StripeSession.stripe(h), h) }

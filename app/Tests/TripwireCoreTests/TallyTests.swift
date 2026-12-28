@@ -29,6 +29,7 @@ final class TallyTests: XCTestCase {
         XCTAssertEqual(b.owed.count, 1, "nobody has read what Apple said yet")
         b.rejections["1"] = said(false); XCTAssertEqual(b.owed.count, 1); XCTAssertEqual(b.left[3].yours, 1); XCTAssertEqual(b.left[3].time, "Stuck")
         b.rejections["1"] = said(true); XCTAssertEqual(b.owed.count, 0); XCTAssertEqual(b.turned.count, 1)
+        XCTAssertEqual(b.shelves.map(\.name).filter { $0 != "Live" }.first, "Answered, waiting for Apple", "not counted as Rejected")
         XCTAssertEqual(b.left[3].yours, 0); XCTAssertEqual(b.left[3].time, "About 3 days"); XCTAssertEqual(b.left[3].why, "1 with Apple")
     }
 
