@@ -54,7 +54,7 @@ import SwiftUI
         do {
             do { guard let vendor else { throw Trouble("No vendor number") }; sales = try await SalesReports.read(vendor: vendor) } catch { sales = try await SalesReports.web() }
             noVendor = false; keep(fresh: true)
-        } catch { noVendor = vendor == nil; trouble = error.localizedDescription }
+        } catch { noVendor = vendor == nil; trouble = SalesReports.plain(error.localizedDescription) }
         #endif
         _ = await (web, world, subs)
         keep(fresh: trouble == nil)

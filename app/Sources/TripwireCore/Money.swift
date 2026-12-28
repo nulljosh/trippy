@@ -226,13 +226,25 @@ public enum SalesReports {
         guard let asc = AscLine() else { throw Trouble("Install the asc tool to read what your apps have sold.") }
         let end = Sales.plan(now).last30.last!
         var out: [(StoreApp, Data)] = []
+        @Sendable func one(_ a: StoreApp) async throws -> (StoreApp, Data) {
+            (a, Data(try await Shell.must("asc", ["web", "analytics", "metrics", "--app", a.id, "--start", "2025-01-01", "--end", end, "--measures", "units,proceeds", "--output", "json"], timeout: 60).utf8))
+        }
+        var next = try await asc.apps().makeIterator()
+        // The first by itself: it may have to sign in, and the rest then share that. Five at once were five sign-ins, which Apple turns away.
+        if let first = next.next() { out.append(try await one(first)) }
         try await withThrowingTaskGroup(of: (StoreApp, Data).self) { g in
-            var next = try await asc.apps().makeIterator()
-            func more() { if let a = next.next() { g.addTask { (a, Data(try await Shell.must("asc", ["web", "analytics", "metrics", "--app", a.id, "--start", "2025-01-01", "--end", end, "--measures", "units,proceeds", "--output", "json"], timeout: 60).utf8)) } } }
+            func more() { if let a = next.next() { g.addTask { try await one(a) } } }
             for _ in 0..<5 { more() }
             while let r = try await g.next() { out.append(r); more() }
         }
         return try Sales.web(out.map { ($0.0.id, $0.0.name, $0.1) })
+    }
+
+    /// What to say when the numbers could not be read. The asc tool's own words for a sign-in Apple turned away are a paragraph with your address in it.
+    static func plain(_ said: String) -> String {
+        guard said.contains("sign-in is paused") || said.contains("not sign in automatically") || said.contains("HTTP 503") else { return said }
+        let until = said.range(of: #"(?<=until )\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z"#, options: .regularExpression).flatMap { ISO8601DateFormatter().date(from: String(said[$0])) }
+        return "Apple is turning sign-ins away for now, so its numbers here are the last ones it gave. Press Refresh " + (until.map { "after \($0.formatted(date: .omitted, time: .shortened))." } ?? "in 15 minutes.")
     }
 
     /// Changes what an app costs, starting today. Apple works out the other countries from the US price.
