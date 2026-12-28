@@ -32,6 +32,14 @@ final class IncomeTests: XCTestCase {
         let s = sales([5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 5, 300, 5, 5])
         XCTAssertEqual(Income.ideas(s, [pitch("1", "A", 90, .notSent), pitch("2", "B", 80, .notSent)], rates: [:]).map(\.kind), [.sell, .spike, .sell])
     }
+    func testHowAnAppMakesMoney() {
+        XCTAssertEqual(Income.Way.of(pitch("1", "A", 0, .onSale)), .subscription)
+        XCTAssertEqual(Income.Way.of(pitch("1", "A", 0, .notSent)), .onTheWay)
+        XCTAssertEqual(Income.Way.of(pitch("1", "A", 0, .nothing)), .nothing)
+        XCTAssertEqual(Income.Way.of(pitch("1", "A", 0, .unread)), .unread)
+        var old = pitch("1", "A", 0, .nothing); old.made = ["CAD": 3]
+        XCTAssertEqual(Income.Way.of(old), .once, "paid for before the last 30 days")
+    }
     func testWhatIsNotReadIsNotSaid() {
         let s = sales([], [("1", "A", 60, 60, 0, 0), ("2", "B", 40, 40, 0, 0)])
         XCTAssertFalse(Income.says(s, [pitch("1", "A", 100, .unread)]).contains { $0.contains("something to buy") })

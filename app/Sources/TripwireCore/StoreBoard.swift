@@ -158,6 +158,23 @@ public extension Board {
         return UserDefaults.standard.stringArray(forKey: "filedRejections")?.contains(Self.mark(v, r)) == true
     }
 
+    // MARK: something to buy
+
+    nonisolated static func sellTitle(_ name: String) -> String { "Add a subscription to \(name)" }
+    /// Files the work of giving an app something to buy. One open issue for each app, however often it is asked.
+    public func sell(_ p: Pitch) async -> Issue? {
+        guard let home = p.repo else { return nil }
+        let t = Self.sellTitle(p.name)
+        if let i = issues.first(where: { $0.repo == home && $0.title == t }) { return i }
+        return await newIssue(home, title: t, body: """
+            \(p.name) has nothing to pay for. Add the code for an optional subscription, keeping what is free today free.
+
+            The price, and the name of what is sold, are the owner's to decide. Do not choose them: ask.
+
+            Filed from Trippy's Money page.
+            """)
+    }
+
     /// Everything red joins the line before a sweep of every project: failing tests, and versions Apple turned down.
     func gather() async {
         guard !UserDefaults.standard.bool(forKey: "gatherOff") else { return }

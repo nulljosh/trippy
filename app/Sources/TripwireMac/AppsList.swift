@@ -72,6 +72,12 @@ extension Prefs {
         if !ids.isEmpty { board.start(.init(repo: nil, only: Set(ids), width: width, openPRs: openPRs), engine: engine) }
         return ids.first
     }
+    /// Files the work of giving an app something to buy, and starts on it.
+    func sell(_ p: Pitch, on board: Board) async -> Bool {
+        guard let i = await board.sell(p) else { return false }
+        board.start(.init(repo: nil, only: [i.id], width: width, openPRs: openPRs), engine: engine)
+        return true
+    }
 }
 
 /// Who App Store Connect knows this Mac as.

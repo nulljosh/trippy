@@ -66,7 +66,7 @@ struct Home: View {
                         .background(Look.bg).navigationTitle("Progress").navigationBarTitleDisplayMode(.inline)
                         .task { await board.tally(olderThan: 60) }
                 } else if page == "App Store" { PhoneStore(board: board, picked: $app, signing: $signing).bottomBar { if !board.apps.isEmpty { bar } } }
-                else if page == "Money" { MoneyPage(sample: board.isSample).background(Look.bg).navigationTitle("Money").navigationBarTitleDisplayMode(.inline) }
+                else if page == "Money" { MoneyPage(sample: board.isSample, board: board).background(Look.bg).navigationTitle("Money").navigationBarTitleDisplayMode(.inline) }
                 else if page == "Launch" { LaunchPage(board: board).background(Look.bg).navigationTitle("Launch").navigationBarTitleDisplayMode(.inline) }
                 else if page == nil { sidebar }   // More: the sidebar, with the pages that are not tabs
                 else { list }
