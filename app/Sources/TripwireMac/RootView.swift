@@ -568,6 +568,13 @@ struct Detail: View {
                 if let p = r.patch {
                     if !p.summary.isEmpty { Prose(p.summary) }
                     DiffView(p.diff, files: p.files)
+                } else if r.stage == .person, let d = r.kept {
+                    HStack(spacing: 12) {
+                        Text("Trippy wrote this but may not send it. Copy it and make the change yourself.").foregroundColor(Look.sub).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        Button("Copy Change") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(d, forType: .string) }.buttonStyle(QuietButton(height: 28)).fixedSize()
+                    }
+                    DiffView(d)
                 } else if r.stage == .pr, let d = board.diffs[issue.id] { DiffView(d) }
                 else if r.stage == .working, let d = board.live[issue.id]?.diff, !d.isEmpty { DiffView(d) }
                 if r.stage == .person, let t = r.again { Text("Without an answer it is tried again \(t.formatted(.dateTime.month(.wide).day())), or when the issue changes.").foregroundColor(Look.sub) }

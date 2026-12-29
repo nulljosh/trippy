@@ -108,6 +108,7 @@ public struct Record: Codable, Sendable, Equatable {
     public var sorted = false        // a model has decided whether code can settle it
     public var note = ""             // why it needs a person, or what went wrong
     public var patch: Patch?
+    public var kept: String?         // a workflow change Trippy wrote and may not send, for a person to copy
     public var pr: URL?
     public var seconds: Double?
     public var reviewed: String?     // the commit that was read before merging by itself

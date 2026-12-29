@@ -70,7 +70,7 @@ public struct Fixer: Sendable {
             if failing == nil { return .person("GitHub no longer has the log of the failing run.") }
         }
         let dir = Self.folder(issue)
-        try? FileManager.default.removeItem(atPath: dir)
+        try? FileManager.default.removeItem(atPath: dir); _ = Self.takeKept(at: dir)
         try FileManager.default.createDirectory(atPath: Self.workRoot, withIntermediateDirectories: true)
         var keep = false
         defer { if !keep { try? FileManager.default.removeItem(atPath: dir) } }
@@ -187,9 +187,26 @@ public struct Fixer: Sendable {
         if files.isEmpty, before == nil, case .done(let why) = end { return .done(why) }
         if files.isEmpty || tree == before { return .person(person ?? (summary.isEmpty ? "The model changed nothing." : String(summary.suffix(300)))) }
         if let person { return .person(person) }  // it changed something and still says it is not settled
-        if let no = refuse(files) { return .person(no) }
-        let diff = try await Shell.must("git", ["diff", "--no-color", "--no-ext-diff", base, tree], in: dir)
-        return .ready(Patch(dir: dir, files: files, diff: String(diff.prefix(200_000)), summary: summary, base: base, tree: tree, part: end == .part ? true : nil))
+        let diff = { try await Shell.must("git", ["diff", "--no-color", "--no-ext-diff", base, tree], in: dir) }
+        if let no = refuse(files) {
+            // A workflow fix is still work done: it is kept beside the checkout for a person to copy, and never sent.
+            if onlyWorkflows(files) { try? String(try await diff().prefix(200_000)).write(toFile: dir + ".kept", atomically: true, encoding: .utf8) }
+            return .person(no)
+        }
+        _ = takeKept(at: dir)   // a fix that can be sent takes the place of one that could not
+        return .ready(Patch(dir: dir, files: files, diff: String(try await diff().prefix(200_000)), summary: summary, base: base, tree: tree, part: end == .part ? true : nil))
+    }
+
+    /// Every refused path is a workflow file. A key or an agent setting beside one means nothing is kept.
+    static func onlyWorkflows(_ files: [String]) -> Bool {
+        func workflow(_ f: String) -> Bool { let l = f.lowercased(); return l.hasPrefix(".github/workflows/") && (l.hasSuffix(".yml") || l.hasSuffix(".yaml")) }
+        return files.contains(where: workflow) && files.allSatisfy { workflow($0) || refuse([$0]) == nil }
+    }
+
+    /// The change kept from the last go, handed over once.
+    static func takeKept(at dir: String) -> String? {
+        defer { try? FileManager.default.removeItem(atPath: dir + ".kept") }
+        return try? String(contentsOfFile: dir + ".kept", encoding: .utf8)
     }
 
     /// A commit of exactly the files the person was shown, whatever the checkout looks like now.
