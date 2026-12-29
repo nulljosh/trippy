@@ -73,6 +73,7 @@ import Foundation
         test("lantern", "Tests", 88, .failed, 2); test("harbour", "Release", 14, .failed, 26); test("ferry", "Tests", 206, .running, 0.1)
         test("harbour", "Tests", 131, .passed, 3); test("ferry", "Site", 40, .passed, 30); test("lantern", "Links", 12, .passed, 70)
         b.builds[2].queued = true
+        b.streak = Streak.after(nil, b.builds)
         b.everyRepo = ["lantern", "harbour", "ferry", "pebble", "almanac"].map { "you/\($0)" }
         test("pebble", "Tests", 61, .passed, 9)
         b.redPulls = [RedPull(repo: "you/harbour", number: 9, title: "Fix: Remember the window size", url: URL(string: "https://github.com/you/harbour/pull/9")!, sha: "", branch: "", conflicts: false, own: true)]

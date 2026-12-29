@@ -199,8 +199,8 @@ extension Board {
         builds = []; buildsAt = nil; buildsRead = false; everyRepo = []; redPulls = []; goingPulls = []; pullNotes = [:]; greening = false; greenNote = ""
         talliedAt = nil
         if keep { return }
-        tallies = []; lastID = nil
-        for f in [listFile, talliesFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: f) }
+        tallies = []; lastID = nil; streak = nil
+        for f in [listFile, talliesFile, streakFile].compactMap({ $0 }) { try? FileManager.default.removeItem(at: f) }
     }
 }
 

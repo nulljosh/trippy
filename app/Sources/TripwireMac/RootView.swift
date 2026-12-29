@@ -404,6 +404,7 @@ struct TestList: View {
             ListHead("Tests", bad == 0 ? "Nothing is failing" : "\(bad) of \(all.count) projects failing") {
                 RunButton(board: board, prefs: prefs)
             } more: {
+                if let s = board.streak { Text(s.words()).font(.callout).foregroundColor(Look.sub).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
                 if !board.greenNote.isEmpty, board.greening || bad > 0 { Text(board.greenNote).font(.callout).foregroundColor(Look.sub).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true) }
                 if let t = board.trouble { Trouble(t) { board.trouble = nil } }
             }

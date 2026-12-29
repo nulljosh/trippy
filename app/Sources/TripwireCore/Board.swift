@@ -24,6 +24,7 @@ import SwiftUI
     @Published public internal(set) var readingBuilds = false
     public internal(set) var buildsAt: Date?
     var buildsRead = false                                          // the last look got an answer
+    @Published public internal(set) var streak: Streak?             // how long every main branch has been green
     @Published public internal(set) var everyRepo: [String] = []    // each project on the account, with or without tests
     @Published public internal(set) var redPulls: [RedPull] = []    // open pull requests whose tests failed
     var goingPulls: Set<String> = []                                // the ones whose tests have not finished
@@ -105,6 +106,7 @@ import SwiftUI
             apps = s.apps; icons = s.icons; rejections = s.rejections; appsAt = s.at
         }
         if let talliesFile, let d = try? Data(contentsOf: talliesFile), let t = try? JSONDecoder().decode([Tally].self, from: d) { tallies = t }
+        if let streakFile { streak = Streak.read(streakFile) }
     }
 
     public nonisolated static var defaultStore: URL {

@@ -37,6 +37,8 @@ Task { @MainActor in
         do { try await b.signIn(token) } catch { fail(error.localizedDescription) }
         await b.loadBuilds()
         if let t = b.trouble { fail(t) }
+        // What the app last saw reaches back further than one look can.
+        if let s = Streak.after(Streak.read(Board.defaultStore.deletingLastPathComponent().appendingPathComponent("streak.json")), b.builds) { print(s.words() + "\n") }
         for s in Project.Pile.allCases {
             let part = b.projects.filter { $0.pile == s }; print("\(s.rawValue)  \(part.count)")
             for p in part {

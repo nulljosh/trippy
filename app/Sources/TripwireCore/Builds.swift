@@ -13,6 +13,9 @@ public struct Build: Identifiable, Hashable, Codable, Sendable {
     public let at: Date, url: URL
     public var queued = false   // GitHub has not found it a machine yet
     public var again = false    // red, and a newer run that may turn it green has not finished
+    var broke: Date?, mended: Date?   // the last time it was red: when that began, and the first pass after it
+    var from: Date?, cut = false      // the oldest run GitHub gave, and whether there are older ones it did not
+    static let page = 60
     public var id: String { "\(repo)/\(workflow)" }
     public var project: String { repo.split(separator: "/").last.map(String.init) ?? repo }
     /// The watcher files red workflows under the same words, so one failure never gets two issues.
@@ -42,7 +45,16 @@ public struct Build: Identifiable, Hashable, Codable, Sendable {
             else if let r = all.first(where: { $0.conclusion == "cancelled" }) { pick = (r, .stopped) }
             else { return nil }
             let (r, s) = pick
-            return Build(repo: repo, name: r.name ?? "Tests", workflow: id, run: r.id, number: r.runNumber, state: s, at: r.createdAt, url: r.htmlUrl, queued: going && all[0].status != "in_progress", again: going && s == .failed)
+            var out = Build(repo: repo, name: r.name ?? "Tests", workflow: id, run: r.id, number: r.runNumber, state: s, at: r.createdAt, url: r.htmlUrl, queued: going && all[0].status != "in_progress", again: going && s == .failed)
+            let answers = all.filter { said.contains($0.conclusion ?? "") }
+            if let newest = answers.firstIndex(where: { $0.conclusion != "success" }) {
+                var first = newest
+                while first + 1 < answers.count, answers[first + 1].conclusion != "success" { first += 1 }
+                out.broke = answers[first].createdAt
+                out.mended = newest > 0 ? answers[newest - 1].createdAt : nil
+            }
+            out.from = runs.last?.createdAt; out.cut = runs.count >= page
+            return out
         }
     }
 }
@@ -71,7 +83,7 @@ extension GitHub {
         struct Flow: Decodable { let state: String }
         let b = branch.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? branch
         do {
-            var all = Build.latest(repo, try await get("/repos/\(repo)/actions/runs?branch=\(b)&per_page=60", as: Runs.self).workflowRuns)
+            var all = Build.latest(repo, try await get("/repos/\(repo)/actions/runs?branch=\(b)&per_page=\(Build.page)", as: Runs.self).workflowRuns)
             // A workflow that was deleted or switched off can never go green, so its last red run is not news.
             for x in all where x.state != .passed {
                 let on = (try? await get("/repos/\(repo)/actions/workflows/\(x.workflow)", as: Flow.self).state == "active") ?? false
@@ -92,7 +104,7 @@ public extension Board {
         do {
             async let a = github.builds(), b = github.redPulls(me.login)
             let (all, red) = try await (a, b)
-            if self.me?.id == me.id { everyRepo = all.repos; builds = all.builds; redPulls = red.red; goingPulls = red.going; buildsAt = Date(); buildsRead = true }
+            if self.me?.id == me.id { everyRepo = all.repos; builds = all.builds; redPulls = red.red; goingPulls = red.going; buildsAt = Date(); buildsRead = true; countGreen() }
         } catch { trouble = error.localizedDescription; buildsAt = Date(); buildsRead = false }
     }
 
