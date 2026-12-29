@@ -286,6 +286,12 @@ public struct Pitch: Identifiable, Equatable, Sendable {
             return Door(place: place, name: place.words, url: place.start, filled: false)
         }
     }
+
+    /// Product Hunt's form and Reddit's, for an app with no page there yet. None without words for Product Hunt.
+    public var launchDoors: [Door] {
+        let d = doors.filter { $0.place == .hunt || $0.place == .reddit }
+        return d.contains { $0.place == .hunt } ? d : []
+    }
 }
 
 /// One thing worth doing, with the reason in numbers.

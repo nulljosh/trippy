@@ -138,6 +138,11 @@ public struct LaunchPage: View {
     @State private var copied: String?
     @Environment(\.openURL) private var openURL
     static let few = 5
+    #if os(macOS)
+    static let opensMany = true
+    #else
+    static let opensMany = false   // an iPhone leaves for the first page it opens
+    #endif
 
     public var body: some View {
         GeometryReader { g in page(narrow: g.size.width < 620) }
@@ -271,6 +276,11 @@ public struct LaunchPage: View {
                 else { Button(filing.contains(p.id) ? "Filing" : "Rewrite the Words") { file([p]) }.buttonStyle(QuietButton(height: 28)).disabled(filing.contains(p.id) || board.isSample) }
             }
             else if s.kind == .oldName, let u = p.hunt?.url { Button("Open Its Page") { openURL(u) }.buttonStyle(QuietButton(height: 28)) }
+            else if s.kind == .noPage, Self.opensMany, !p.launchDoors.isEmpty {
+                // The row opens too, so the words are there to copy.
+                Button("Post It") { withAnimation(.easeOut(duration: 0.2)) { open = p.id; reader.scrollTo(p.id, anchor: .top) }; for d in p.launchDoors { openURL(d.url) } }.buttonStyle(QuietButton(height: 28))
+                    .help("Opens \(p.launchDoors.map(\.name).joined(separator: " and ")). Nothing is posted until you press the button there.")
+            }
             else if [.oldWords, .oldName, .noPage].contains(s.kind) { Button("Show the Words") { withAnimation(.easeOut(duration: 0.2)) { open = p.id; reader.scrollTo(p.id, anchor: .top) } }.buttonStyle(QuietButton(height: 28)) }
             else if let a = p.app { Button(show == nil ? "Open App Store Connect" : "Show the App") { store(a) }.buttonStyle(QuietButton(height: 28)) }
         }

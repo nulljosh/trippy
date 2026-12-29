@@ -120,6 +120,8 @@ final class LaunchTests: XCTestCase {
         var p = Pitch(id: "1", name: "Echo", app: app("1", "Echo"), live: true, kit: kit)
         XCTAssertEqual(p.doors.map(\.name), ["Product Hunt", "r/b", "Hacker News", "X", "AlternativeTo", "Uneed", "Indie Hackers"])
         XCTAssertEqual(p.doors.filter(\.filled).map(\.place), [.reddit, .x])
+        XCTAssertEqual(p.launchDoors.map(\.name), ["Product Hunt", "r/b"])
+        XCTAssertEqual(Pitch(id: "3", name: "Threads", kit: Kit(hunt: nil, reddit: "# r/a\nTitle: One\nBody: B", places: [], more: [])).launchDoors, [], "no words for Product Hunt")
         p.live = false
         XCTAssertEqual(p.doors, [], "not out yet")
         XCTAssertEqual(Pitch(id: "2", name: "Bare").doors, [], "no words to post")
