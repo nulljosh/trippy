@@ -164,7 +164,7 @@ Open the phone, press one button, and everything gets done: issues, merges, App 
 
 - [ ] When a main branch turns red right after a merge, find that merge (`Board.blame`), open a pull request that takes it back, and open the issue again with the log. It passes the same tests and the same reader `[opus]`
 - [ ] A pull request older than seven days is moved, corrected, asked about, or closed with its reason. None is just left (`Board.stale`) `[opus]`
-- [ ] A fix for a workflow file is not thrown away. `Fixer.collect` drops it today; keep the change so Needs you can show it to copy `[sonnet]`
+- [x] A fix for a workflow file is not thrown away. `Fixer.collect` drops it today; keep the change so Needs you can show it to copy `[sonnet]`
 - [x] The Tests page counts the days in a row that everything was green, and says what ended the last run `[sonnet]`
 - [ ] Trippy updates itself: it looks at the newest release, checks that the download is signed by the same team and approved by Apple, and asks. An old copy keeps old safety rules `[opus]`
 
