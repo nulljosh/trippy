@@ -702,7 +702,8 @@ import SwiftUI
             let out = try await billed([i]) { try await fixer.work(i, step: { s in Task { @MainActor in self.live[id]?.step = s } }) { line in Task { @MainActor in self.log(id, line) } } }
             switch out {
             case .person(let why):
-                park(i, why, broke: false); set(i) { $0.seconds = Date().timeIntervalSince(began) }
+                park(i, why, broke: false); let kept = Fixer.takeKept(at: Fixer.folder(i))
+                set(i) { $0.seconds = Date().timeIntervalSince(began); if let kept { $0.kept = kept } }
                 return (false, nil)
             case .done(let why):
                 // Closing is for a person, unless they already let Trippy merge by itself.
@@ -711,7 +712,7 @@ import SwiftUI
                 return (stage(i) == .merged, nil)
             case .ready(var patch):
                 if patch.by == nil, engine.kind == .claude { patch.by = engine.label }
-                set(i) { [patch] in $0.stage = .ready; $0.patch = patch; $0.seconds = Date().timeIntervalSince(began) }
+                set(i) { [patch] in $0.stage = .ready; $0.patch = patch; $0.kept = nil; $0.seconds = Date().timeIntervalSince(began) }
                 if openPR, keep, autoMerge, !Self.urgent(i) {
                     set(i) { $0.unsent = true }; live[id] = nil   // finished, so it can go out with the others
                     await sendKept(in: i.repo, engine: engine)

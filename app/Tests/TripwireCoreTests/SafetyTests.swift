@@ -42,6 +42,22 @@ final class SafetyTests: XCTestCase {
         XCTAssertTrue(why.contains("workflow"))
     }
 
+    func testAWorkflowFixIsKeptToCopyAndStillNotSent() async throws {
+        try write(".github/workflows/ci.yml", "on: pull_request\n"); try write("a.txt", "two\n")
+        guard case .person(let why) = try await Fixer.collect(dir, "ok", base: base) else { return XCTFail() }
+        XCTAssertTrue(why.contains("workflow"))
+        let kept = try XCTUnwrap(Fixer.takeKept(at: dir))
+        XCTAssertTrue(kept.contains("+on: pull_request")); XCTAssertTrue(kept.contains("+two"))
+        XCTAssertNil(Fixer.takeKept(at: dir))
+    }
+
+    func testAChangeWithAKeyInItIsNotKept() async throws {
+        try write(".github/workflows/ci.yml", "on: pull_request\n"); try write(".env", "KEY=1")
+        try await Shell.must("git", ["add", "-A", "-f"], in: dir)
+        guard case .person = try await Fixer.collect(dir, "ok", base: base) else { return XCTFail() }
+        XCTAssertNil(Fixer.takeKept(at: dir))
+    }
+
     func testASecondTryThatChangesNothingKeepsTheFirst() async throws {
         let p = try await fix()
         guard case .person(let why) = try await Fixer.collect(dir, "Which file do you mean?", base: base, before: p.tree) else { return XCTFail() }
