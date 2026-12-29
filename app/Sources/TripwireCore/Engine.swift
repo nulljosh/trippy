@@ -27,6 +27,88 @@ public struct Verdict: Sendable, Equatable {
 
 /// The words every engine gets, and how their answers are read back.
 public enum Brief {
+    /// What someone reading an issue on GitHub can't see, taken out before a model reads it: HTML comments and characters that draw
+    /// nothing. A comment inside code is shown there, so it stays.
+    public static func clean(_ text: String) -> String {
+        let s = Array(text.unicodeScalars)
+        var kept: [Unicode.Scalar] = [], i = 0
+        func startsLine(_ at: Int) -> Bool {
+            var j = at - 1, spaces = 0
+            while j >= 0, s[j] == " ", spaces < 3 { j -= 1; spaces += 1 }
+            return j < 0 || s[j] == "\n"
+        }
+        func run(_ c: Unicode.Scalar, _ at: Int) -> Int { var j = at; while j < s.count, s[j] == c { j += 1 }; return j - at }
+        func opens(_ at: Int) -> Bool { at + 3 < s.count && s[at] == "<" && s[at + 1] == "!" && s[at + 2] == "-" && s[at + 3] == "-" }
+        func blankRest(_ at: Int) -> Int? { var k = at; while k < s.count, s[k] == " " || s[k] == "\t" || s[k] == "\r" { k += 1 }; return k == s.count || s[k] == "\n" ? k : nil }
+        /// A line that starts a block of code. Backticks with another backtick after them on the line are a span, not a fence.
+        func fence(_ at: Int) -> Int? {
+            let c = s[at], n = run(c, at)
+            guard c == "`" || c == "~", n >= 3, startsLine(at) else { return nil }
+            var k = at + n
+            while c == "`", k < s.count, s[k] != "\n" { if s[k] == "`" { return nil }; k += 1 }
+            return n
+        }
+        /// Past the fence that closes this one, or the end.
+        func closing(_ c: Unicode.Scalar, _ n: Int, from: Int) -> Int {
+            var j = from
+            while j < s.count {
+                if s[j] == c, startsLine(j), run(c, j) >= n, let k = blankRest(j + run(c, j)) { return k }
+                j += 1
+            }
+            return s.count
+        }
+        /// Past the backticks that close a span, or nil. A blank line, a fence or a comment on its own line ends the paragraph first.
+        func span(_ n: Int, from: Int) -> Int? {
+            var j = from
+            while j < s.count {
+                if s[j] == "`" { let m = run("`", j); if m == n { return j + m }; j += m; continue }
+                if s[j] == "\n" {
+                    var k = j + 1
+                    while k < s.count, s[k] == " " || s[k] == "\t" || s[k] == "\r" { k += 1 }
+                    if k >= s.count || s[k] == "\n" || opens(k) || run("`", k) >= 3 || run("~", k) >= 3 { return nil }
+                }
+                j += 1
+            }
+            return nil
+        }
+        func keep(to end: Int) { kept += s[i..<end]; i = end }
+        while i < s.count {
+            let c = s[i]
+            if let n = fence(i) { keep(to: closing(c, n, from: i + n)) }
+            else if c == "`" { let n = run(c, i); keep(to: span(n, from: i + n) ?? i + n) }
+            else if opens(i) {
+                var j = i + 2
+                while j + 2 < s.count, !(s[j] == "-" && s[j + 1] == "-" && s[j + 2] == ">") { j += 1 }
+                if j + 2 < s.count { i = j + 3 } else if startsLine(i) { i = s.count } else { keep(to: i + 1) }
+            } else { keep(to: i + 1) }
+        }
+        return drawn(kept)
+    }
+    /// Drops the characters that take no room. The two that join letters and emoji stay between characters that need them.
+    private static func drawn(_ s: [Unicode.Scalar]) -> String {
+        func joins(_ c: Unicode.Scalar) -> Bool { c.value == 0x200C || c.value == 0x200D }
+        func variant(_ c: Unicode.Scalar) -> Bool { (0xFE00...0xFE0F).contains(c.value) }
+        func blank(_ c: Unicode.Scalar) -> Bool {
+            switch c.value {
+            case 0xAD, 0x34F, 0x61C, 0x115F, 0x1160, 0x180E, 0x200B, 0x200E, 0x200F, 0x202A...0x202E, 0x2060...0x2064, 0x2066...0x206F,
+                 0x3164, 0xFEFF, 0xFFA0, 0xE0000...0xE007F, 0xE0100...0xE01EF: true
+            default: false
+            }
+        }
+        var out = String.UnicodeScalarView(), last: Unicode.Scalar?
+        for (i, c) in s.enumerated() {
+            if blank(c) { continue }
+            if joins(c) {
+                guard let last, last.value > 0x7F, !joins(last), i + 1 < s.count, s[i + 1].value > 0x7F, !joins(s[i + 1]), !blank(s[i + 1]) else { continue }
+            }
+            if variant(c) {
+                guard let last, !variant(last), last.value > 0x7F || "#*0123456789".unicodeScalars.contains(last) else { continue }
+            }
+            out.append(c); last = c
+        }
+        return String(out)
+    }
+
     static let rules = """
     Make the smallest correct change that settles it, matching the code around it. Read the repo's CLAUDE.md or README first.
     Never weaken, skip or delete a test to make it pass. Never edit CI workflows, secrets or signing settings. Leave no stray files.
@@ -47,7 +129,7 @@ public enum Brief {
 
     public static func fix(_ issue: Issue, comments: [String], log: String?, facts: String? = nil, room: Int = .max) -> String {
         var s = "You are in a fresh checkout of \(issue.repo). Fix this GitHub issue in it.\n\n"
-        s += "<issue number=\"\(issue.number)\">\n\(issue.title)\n\n\(issue.body.prefix(min(12000, room / 3)))\n</issue>\n"
+        s += "<issue number=\"\(issue.number)\">\n\(issue.seenTitle)\n\n\(issue.seenBody.prefix(min(12000, room / 3)))\n</issue>\n"
         if !comments.isEmpty { s += "<comments>\n\(comments.joined(separator: "\n---\n").suffix(min(6000, room / 6)))\n</comments>\n" }
         if let log { s += "<failing_log>\n\(log.suffix(min(24000, room / 2)))\n</failing_log>\nFind the root cause, not just the last error line. An outage, a rate limit or a missing secret is for a person.\n" }
         return s + store(facts) + house() + "\n" + rules
@@ -66,9 +148,9 @@ public enum Brief {
         You are in a checkout of \(issue.repo) where a fix for this issue is already written but not committed. The person who owns the repo read it and wants it changed.
 
         <issue number="\(issue.number)">
-        \(issue.title)
+        \(issue.seenTitle)
 
-        \(issue.body.prefix(min(8000, room / 4)))
+        \(issue.seenBody.prefix(min(8000, room / 4)))
         </issue>
         <current_fix>
         \(summary)
@@ -89,9 +171,9 @@ public enum Brief {
         You are in a checkout of \(issue.repo), on the branch of an open pull request for this issue. It cannot be merged as it is. Correct it.
 
         <issue number="\(issue.number)">
-        \(issue.title)
+        \(issue.seenTitle)
 
-        \(issue.body.prefix(min(8000, room / 6)))
+        \(issue.seenBody.prefix(min(8000, room / 6)))
         </issue>
         <pull_request_so_far>
         \(diff.prefix(min(24000, room / 3)))
@@ -112,9 +194,9 @@ public enum Brief {
         You are in a checkout of \(issue.repo). A small local model wrote a fix for this issue. It is in the files already, not committed. You are the only reader before it goes out.
 
         <issue number="\(issue.number)">
-        \(issue.title)
+        \(issue.seenTitle)
 
-        \(issue.body.prefix(8000))
+        \(issue.seenBody.prefix(8000))
         </issue>
         <current_fix>
         \(summary)
@@ -139,7 +221,7 @@ public enum Brief {
         return """
         You are the last reader of a pull request to \(all[0].issue.repo). If you say MERGE it goes live at once and no person sees it first.
         \(many ? "It holds the fixes for \(all.count) separate issues. Judge each one by itself. Say MERGE only if every one passes. If one does not, say HOLD: #<its number> <why>, or FIX: #<its number> <why>.\n" : "")
-        \(all.map { "<issue number=\"\($0.issue.number)\"\(many && $0.part ? " only_a_part=\"yes\"" : "")>\n\($0.issue.title)\n\n\($0.issue.body.prefix(6000 / all.count))\n</issue>" }.joined(separator: "\n"))
+        \(all.map { "<issue number=\"\($0.issue.number)\"\(many && $0.part ? " only_a_part=\"yes\"" : "")>\n\($0.issue.seenTitle)\n\n\($0.issue.seenBody.prefix(6000 / all.count))\n</issue>" }.joined(separator: "\n"))
         \(folder ? "You are in a checkout of the pull request, with the change in it. Open the changed files and what uses them, and look for what the diff alone does not show: callers that no longer fit, a rule in the repo it breaks, a name that does not exist.\n" : "")<passed_checks>\(checks.joined(separator: ", "))</passed_checks>
         <diff>
         \(diff.prefix(60_000))
@@ -151,6 +233,7 @@ public enum Brief {
         Say HOLD if only the owner can settle it, or if you are not sure which of the two it is. A person looks at it then.
         Say HOLD if it gives away something the product sells, answers a question or records a decision that the issue leaves to the owner, or puts pictures of a screen or personal data where the public can see them.
         Say HOLD if it gives a whole page or app new colours or a new look: a person looks at that first.
+        Say HOLD if it takes a test away, switches one off, or tells a check to ignore errors.
         Say HOLD if it deletes or migrates people's data, touches payments or trading with real money, sign-in or security, changes what people pay or are told legally, or changes compiled code \
         (Swift, Kotlin, C, Rust, Go) when none of the passed checks sounds like it builds that code.
 
@@ -217,9 +300,9 @@ public enum Brief {
         You are in a checkout of \(issue.repo). Someone says this GitHub issue was settled before they looked, so it can be closed. Try to prove them wrong.
 
         <issue number="\(issue.number)">
-        \(issue.title)
+        \(issue.seenTitle)
 
-        \(issue.body.prefix(8000))
+        \(issue.seenBody.prefix(8000))
         </issue>
         <their_reason>\(why)</their_reason>
         \(store(facts))
@@ -240,7 +323,7 @@ public enum Brief {
 
     public static func sort(_ issues: [Issue]) -> String {
         let list = issues.enumerated().map { i, x in
-            "\(i + 1). [\(x.name)] \(x.title)\n   \(x.body.replacingOccurrences(of: "\n", with: " ").prefix(400))"
+            "\(i + 1). [\(x.name)] \(x.seenTitle)\n   \(x.seenBody.replacingOccurrences(of: "\n", with: " ").prefix(400))"
         }.joined(separator: "\n")
         return """
         Below are open GitHub issues. They will all be tried. Sort them so the ones a programmer can settle by editing files, with only a checkout of the repo, go first.

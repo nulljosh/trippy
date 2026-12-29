@@ -293,6 +293,7 @@ struct PhoneDetail: View {
                 else if r.stage == .pr { if let d = board.diffs[issue.id] { DiffView(d) } else { ProgressView("Reading the change") } }
                 if !issue.body.isEmpty { Text("The issue").font(.headline).padding(.top, 8); Prose(issue.body) }
                 if !issue.trusted { Text("\(issue.author) cannot push to this repo. Read the issue before you press Fix: its words go to the model.").foregroundColor(Look.wait) }
+                if !issue.trusted, issue.hides { Text("It holds text that GitHub does not show. That is taken out before the model reads it.").foregroundColor(Look.wait) }
             }.foregroundColor(Look.text).padding(20).frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity)
         }
         .background(Look.bg)

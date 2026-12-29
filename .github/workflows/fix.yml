@@ -22,6 +22,10 @@ jobs:
       RUN_ID: ${{ inputs.run_id }}
       ISSUE: ${{ inputs.issue }}
       FILES: ${{ inputs.files }}
+      # The paths the app never sends by itself (GitHub.refuse). RefusedPathsTests keeps the two in step.
+      REFUSED: '^\.github/(workflows|actions|scripts)/|^\.github/codeowners$|^\.github/dependabot\.|(^|/)(action\.ya?ml|\.gitlab-ci\.yml|\.travis\.yml|azure-pipelines\.yml|bitbucket-pipelines\.yml|jenkinsfile|fastfile|matchfile|\.pre-commit-config\.yaml|\.?lefthook\.yml|\.envrc|\.gitmodules|\.mcp\.json|\.npmrc|\.yarnrc|\.yarnrc\.yml|\.pypirc|\.netrc|\.git-credentials|credentials\.json|secrets\.json|id_rsa|id_ed25519|id_ecdsa|service-account[^/]*\.json)$|(^|/)(\.circleci|\.buildkite|ci_scripts|\.husky|\.githooks|\.git-hooks|\.vscode|\.devcontainer|\.claude|\.cursor|\.codex|\.gemini|\.aws|\.ssh|\.gnupg)/|\.(p8|p12|pem|key|mobileprovision|provisionprofile|pfx|jks|keystore|ppk)$'
+      ENV_FILES: '(^|/)(\.env|\.dev\.vars)(\.[^/]*)?$'
+      EXAMPLES: '(^|/)(\.env|\.dev\.vars)\.example$'
     steps:
       - name: Check inputs
         run: '[[ "$REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$ && "${REPO%%/*}" == "$GITHUB_REPOSITORY_OWNER" && "$RUN_ID" =~ ^[0-9]*$ && "$ISSUE" =~ ^[0-9]+$ ]] || { echo "bad inputs"; exit 1; }'
@@ -43,6 +47,15 @@ jobs:
           log="$RUNNER_TEMP/failed.log"; : > "$log"
           if [ -z "$RUN_ID" ]; then  # issue mode: the issue text is the brief
             gh issue view "$ISSUE" -R "$REPO" --json title,body -q '"# " + .title + "\n\n" + .body' > "$log"
+            # The model reads what a person sees on GitHub: no HTML comments outside code, no characters that draw nothing.
+            python3 - "$log" <<'PY'
+          import re, sys
+          t = open(sys.argv[1], encoding="utf-8", errors="replace").read()
+          code = r"(^[ \t]{0,3}(```|~~~).*?(?:^[ \t]{0,3}\2[`~]*[ \t\r]*$|\Z)|(?<!`)`[^`\n]+`(?!`))"
+          t = re.sub(code + r"|<!--.*?-->|^[ \t]{0,3}<!--(?!.*?-->).*\Z", lambda m: m.group(1) or "", t, flags=re.M | re.S)
+          t = re.sub("[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff\U000e0000-\U000e007f\U000e0100-\U000e01ef]", "", t)
+          open(sys.argv[1], "w", encoding="utf-8").write(t)
+          PY
             [ -z "$FILES" ] || printf '\nFiles: %s\n' "$FILES" >> "$log"  # named files score highest in pick.py
             echo "skip=" >> "$GITHUB_OUTPUT"; exit 0
           fi
@@ -201,6 +214,12 @@ jobs:
           git config user.name 'github-actions[bot]'  # tripwire@users.noreply would credit a stranger's account
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add -A
+          changed=$(git -c core.quotepath=false diff --cached --name-only --no-renames "$(cat "$RUNNER_TEMP/base")")
+          no=$({ grep -iE "$REFUSED" <<< "$changed" || true; grep -iE "$ENV_FILES" <<< "$changed" | grep -viE "$EXAMPLES" || true; } | head -5 | paste -sd ' ' -)
+          if [ -n "$no" ]; then
+            gh issue comment "$ISSUE" -R "$REPO" --body "tripwire wrote a fix and did not send it. It edits what a person has to change themselves: $no"
+            exit 0
+          fi
           git diff --cached --quiet && git diff --quiet "$(cat "$RUNNER_TEMP/base")" HEAD && {
             { echo "tripwire looked at this and changed nothing:"; echo; cat "$RUNNER_TEMP/summary.md"; } > "$RUNNER_TEMP/comment.md"
             gh issue comment "$ISSUE" -R "$REPO" --body-file "$RUNNER_TEMP/comment.md"

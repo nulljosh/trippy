@@ -144,6 +144,20 @@ enum Gate {
             return String(line[at])
         }
     }
+    /// Why a person has to look when a change steers what runs later: notes a model takes orders from, and what installing runs by itself.
+    static func steers(_ files: [File]) -> String? {
+        for f in files {
+            if let name = [f.name, f.was].compactMap({ $0 }).first(where: { ["claude.md", "claude.local.md", "agents.md"].contains(($0 as NSString).lastPathComponent.lowercased()) }) {
+                return "It changes what later runs are told (\(name)), so a person should read it."
+            }
+            let script = #""(preinstall|install|postinstall|prepublish|preprepare|prepare|postprepare)"\s*:"#
+            if (f.name as NSString).lastPathComponent == "package.json", f.patch.components(separatedBy: "\n").contains(where: { $0.hasPrefix("+") && has($0, script) }) {
+                return "It changes what installing the project runs (\(f.name)), so a person should read it."
+            }
+        }
+        return nil
+    }
+
     /// Why a person has to look when a change takes away from the tests. Adding tests and changing what one expects is ordinary work,
     /// and the reader sees that; a test that is gone, switched off or checks less is not for a model to decide.
     static func weaker(_ files: [File]) -> String? {

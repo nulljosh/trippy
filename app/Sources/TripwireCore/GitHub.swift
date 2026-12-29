@@ -150,7 +150,7 @@ public struct GitHub: Sendable {
     public func comments(_ issue: Issue) async throws -> [String] {
         struct C: Decodable { let body: String; let authorAssociation: String }
         let all: [C] = try await get("/repos/\(issue.repo)/issues/\(issue.number)/comments?per_page=50")
-        return all.filter { ["OWNER", "MEMBER", "COLLABORATOR"].contains($0.authorAssociation) && !$0.body.hasPrefix("tripwire ") }.map(\.body)
+        return all.filter { ["OWNER", "MEMBER", "COLLABORATOR"].contains($0.authorAssociation) && !$0.body.hasPrefix("tripwire ") }.map { Brief.clean($0.body) }
     }
 
     public func defaultBranch(_ repo: String) async throws -> String {
@@ -352,6 +352,7 @@ public struct GitHub: Sendable {
         // Also for fixes written on GitHub, which never went past this check on the way in.
         let unread = Self.refuse(files.flatMap { [$0.filename] + [$0.previousFilename].compactMap { $0 } }) ?? Self.unread(files.map { ($0.filename, $0.status, $0.patch != nil, $0.changes) }, size: diff.count)
             ?? Gate.weaker(files.map { ($0.filename, $0.previousFilename, $0.status, $0.patch ?? "") })
+            ?? Gate.steers(files.map { ($0.filename, $0.previousFilename, $0.status, $0.patch ?? "") })
         return (sha, diff, runs.filter { $0.conclusion == "success" }.map(\.name), unread, p.body?.contains("Part of #") == true, files.filter { $0.status != "removed" }.map(\.filename))
     }
 
