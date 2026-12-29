@@ -88,6 +88,10 @@ import SwiftUI
             Engine.heard = { [weak me] u in Task { @MainActor [weak me] in me?.hear(u) } }
         }
         #endif
+        // Keep a copy of a file we cannot read, so the next save cannot destroy it.
+        if let store, let d = try? Data(contentsOf: store), (try? JSONDecoder().decode([String: Record].self, from: d)) == nil {
+            try? FileManager.default.copyItem(at: store, to: store.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))"))
+        }
         if let store, let d = try? Data(contentsOf: store), let r = try? JSONDecoder().decode([String: Record].self, from: d) {
             records = r.mapValues { r in
                 var r = r

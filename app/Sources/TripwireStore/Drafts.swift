@@ -43,7 +43,13 @@ enum SavedDrafts {
     // ponytail: a new Apple message in the same thread changes the length, which retires the old draft. So does a new Writer.revision
     // or an edit to fixes.json: the old draft stays in drafts.json, it just stops matching.
     static func key(_ r: Resolution) -> String { "\(r.thread)|\(r.apple.utf8.count)|\(Writer.revision)" }
-    static func load() -> [String: Draft] { (try? JSONDecoder().decode([String: Draft].self, from: Data(contentsOf: url))) ?? [:] }
+    static func load() -> [String: Draft] {
+        guard let data = try? Data(contentsOf: url) else { return [:] }
+        if let drafts = try? JSONDecoder().decode([String: Draft].self, from: data) { return drafts }
+        // Keep a copy of a file we cannot read, so the next save cannot destroy it.
+        try? FileManager.default.copyItem(at: url, to: url.appendingPathExtension("unreadable-\(Int(Date().timeIntervalSince1970))"))
+        return [:]
+    }
 
     static func apply(_ rows: [Resolution]) -> [Resolution] {
         let saved = load()
