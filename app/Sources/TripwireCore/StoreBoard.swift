@@ -179,6 +179,25 @@ public extension Board {
             """)
     }
 
+    // MARK: launch words gone stale
+
+    nonisolated static func rewriteTitle(_ name: String) -> String { "Rewrite \(name)'s launch words" }
+    /// Files the work of bringing an app's launch words up to date. One open issue for each app, like `sell`.
+    public func rewrite(_ p: Pitch) async -> Issue? {
+        guard let home = p.repo else { return nil }
+        let t = Self.rewriteTitle(p.name)
+        if let i = issues.first(where: { $0.repo == home && $0.title == t }) { return i }
+        return await newIssue(home, title: t, body: """
+            The launch words in this project's `launch` folder still promise one payment or no subscription, and \(p.name) has a subscription set up in App Store Connect: \(p.plans.map { "\($0.name) (\($0.state.lowercased().replacingOccurrences(of: "_", with: " ")))" }.joined(separator: ", ")).
+
+            Rewrite those words, for Product Hunt and for Reddit, to match how the app is sold now. Do not say a subscription is on sale unless it is approved. Keep every `Post:` line.
+
+            Do not rename the app or choose a price. Leave out any price the project does not state. Write nothing for Hacker News, whose rules ban words written by AI.
+
+            Filed from Trippy's Launch page.
+            """)
+    }
+
     /// Everything red joins the line before a sweep of every project: failing tests, and versions Apple turned down.
     func gather() async {
         guard !UserDefaults.standard.bool(forKey: "gatherOff") else { return }

@@ -72,6 +72,13 @@ extension Prefs {
         if !ids.isEmpty { board.start(.init(repo: nil, only: Set(ids), width: width, openPRs: openPRs), engine: engine) }
         return ids.first
     }
+    /// Files the work of rewriting each app's stale launch words, and starts on them together. False when any could not be filed.
+    func rewrite(_ all: [Pitch], on board: Board) async -> Bool {
+        var ids: [String] = []
+        for p in all { if let i = await board.rewrite(p) { ids.append(i.id) } }
+        if !ids.isEmpty { board.start(.init(repo: nil, only: Set(ids), width: width, openPRs: openPRs), engine: engine) }
+        return ids.count == all.count
+    }
     /// Files the work of giving an app something to buy, and starts on it.
     func sell(_ p: Pitch, on board: Board) async -> Bool {
         guard let i = await board.sell(p) else { return false }
