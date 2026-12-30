@@ -80,13 +80,23 @@ struct Home: View {
             else { Blank(board.issues.isEmpty ? "Trippy" : "Pick an issue").frame(maxWidth: .infinity, maxHeight: .infinity).background(Look.bg) }
         }
         .navigationSplitViewStyle(.balanced)
-        .onChange(of: board.issues) { l in if let picked, !l.contains(where: { $0.id == picked }) { self.picked = nil } }  // closed somewhere else
+        .onChange(of: board.issues) { l in if let picked, !l.contains(where: { $0.id == picked }) { self.picked = nil }; tellWatch(l) }  // closed somewhere else
+        .onAppear { tellWatch(board.issues) }
         .sheet(isPresented: $writing) { ScrollView { NewIssue(board: board, repo: repo) { i in writing = false; if let i { picked = i.id } } }.background(Look.bg) }
         .sheet(isPresented: $settings) { setup }
         .sheet(isPresented: $signing, onDismiss: { Task { await board.loadApps() } }) { AppleSignIn { signing = false } }
         .onChange(of: page) { _ in picked = nil; app = nil }
         .onChange(of: app) { _ in picked = nil }
         .task { if UserDefaults.standard.bool(forKey: "film") { await film() } }
+    }
+
+    /// The watch lists the open issues, the ones waiting on you first.
+    func tellWatch(_ issues: [Issue]) {
+        guard !issues.isEmpty else { return }
+        let rows = Self.order.flatMap { name, stages in
+            issues.filter { stages.contains(board.stage($0)) }.map { ["title": $0.title, "detail": "\(name) · \($0.name) #\($0.number)"] }
+        }
+        WatchLink.shared.send(summary: issues.count == 1 ? "1 issue" : "\(issues.count) issues", rows: rows)
     }
 
     /// -demo YES -film YES: the README's moving picture. The list, the red tests, then a fix read and merged. Goes round until it is stopped.
