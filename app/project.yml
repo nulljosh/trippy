@@ -32,7 +32,10 @@ targets:
     type: application
     platform: iOS
     sources: [Phone]
-    dependencies: [{ package: Trippy, product: TripwireCore }]
+    dependencies:
+      - package: Trippy
+        product: TripwireCore
+      - target: TrippyWatch
     scheme: { testTargets: [TripwirePhoneUITests] }
     settings:
       base:
@@ -56,8 +59,6 @@ targets:
           DEVELOPMENT_TEAM: QMM486NPYC
           CODE_SIGN_IDENTITY: Apple Distribution
           PROVISIONING_PROFILE_SPECIFIER: $(TRIPPY_PROFILE)
-    dependencies:
-      - target: TrippyWatch
   TripwirePhoneUITests:   # record.yml films this
     type: bundle.ui-testing
     platform: iOS
