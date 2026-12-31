@@ -46,6 +46,14 @@ import XCTest
         XCTAssertFalse(GitHub.unlucky(""))
     }
 
+    func testAMachineThatLetAJobDownIsNotABrokenFix() {
+        XCTAssertTrue(GitHub.unlucky("===== job: ui\nFailed to initialize for UI testing: Timed out waiting for AX loaded notification\n"))
+        let lost = "===== job: shots\n##[error]Failed to CreateArtifact: Unable to make request: ENOTFOUND\n"
+        XCTAssertTrue(GitHub.unlucky(lost))
+        XCTAssertFalse(GitHub.unlucky(lost + "##[error]Process completed with exit code 65.\n"), "a step failed before the upload did")
+        XCTAssertFalse(GitHub.unlucky(lost + "===== job: test\nXCTAssertEqual failed\n"))
+    }
+
     func testOnlyItsOwnBranchIsPushedToAgain() {
         let i = issue(12)
         XCTAssertTrue(Fixer.ours("tripwire/issue-12-x1", i.repo, i))

@@ -232,13 +232,17 @@ public struct GitHub: Sendable {
         let gone = bad.filter { $0.status == "completed" }.map(\.id)
         return gone.isEmpty || gone.count < bad.count ? .waiting : .dropped(gone)
     }
-    /// Every failed job in this log stopped because GitHub's Mac had not listed its simulators yet. The same machine passes on
-    /// the next try, so the code is not at fault. A list with real simulators in it is a real mismatch.
+    /// Every failed job in this log was stopped by its machine, so the code is not at fault and the same job passes on the next try.
     static func unlucky(_ log: String) -> Bool {
         let jobs = log.components(separatedBy: "===== job: ").dropFirst()
-        return !jobs.isEmpty && jobs.allSatisfy {
-            $0.contains("Unable to find a device matching the provided destination") && $0.contains("Placeholder-iphonesimulator")
-                && !$0.contains(#/platform:iOS Simulator,[^}]*id:[0-9A-F]{8}-/#)
+        return !jobs.isEmpty && jobs.allSatisfy { job in
+            // GitHub's Mac had not listed its simulators yet. A list with real simulators in it is a real mismatch.
+            job.contains("Unable to find a device matching the provided destination") && job.contains("Placeholder-iphonesimulator")
+                && !job.contains(#/platform:iOS Simulator,[^}]*id:[0-9A-F]{8}-/#)
+            // The simulator never started answering the test.
+            || job.contains("Timed out waiting for AX loaded notification")
+            // The pictures could not be sent for want of a network, and no step of the job itself failed.
+            || job.contains("Failed to CreateArtifact") && job.contains("ENOTFOUND") && !job.contains("Process completed with exit code")
         }
     }
     public func rerun(_ repo: String, run: Int) async throws { _ = try await data("POST", "/repos/\(repo)/actions/runs/\(run)/rerun-failed-jobs") }
