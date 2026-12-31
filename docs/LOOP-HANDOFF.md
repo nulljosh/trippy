@@ -1,4 +1,4 @@
-# Trippy loop handoff (2026-12-28, night)
+# Trippy loop handoff (2026-12-31, early morning)
 
 ## What the loop is
 
@@ -6,26 +6,21 @@ Trippy runs `/trippy` in a loop. Each pass reads one board (issues, pull request
 
 ## Where things stand
 
-- Night pass, still running: 233 issues, about 50 pull requests, 0 red main tests, 2 refusals. Trippy keeps opening pull requests, so that pile moves both ways.
-- Refusals: Pith iPhone 15.0.0 (2.1, more information, 2026-12-28). The Pith session is answering it, leave it there. Talli Mac (5.1.1(ix)) is answered and needs an organisation account, which is Joshua's.
-- Merged: kernel#241 (Pro from an app reaches the web through RevenueCat, and a Pro subscription on the web through Stripe, both off until their keys are set) and trippy#25 (Post Everywhere, looked at in the run's `mac` pictures).
-- Kernel's roadmap lines were each filed as two issues in the same minute (03:25 UTC), and each copy got its own pull request. Closed the copies: issues 228, 225, 221, 218, 216, 220 and pull requests 232, 234, 238. One pair is left: 223 and 224.
-- The Trippy app runs and merges, on 2.12.0. 2.13.0 is out; the restart is Joshua's.
-- Another session is also working in this repo (pull request 31) and in the `/trippy` skill. Pull before editing either.
-- Held on purpose: patois#145, crimecouver#163, turing#283 and #253, joshuatree#1564 and #1566, kernel#185, echo#68, epiphany#389 and #476, nulljosh.github.io#78. Also sighting#23 (a new version and a location permission) and doorstock#2 (a new name and icon): both are another session's work.
+- 255 issues and 40 pull requests open (2026-12-31, 3:40 am). 37 pull requests were merged and 35 issues closed that night, each one read or checked first.
+- GitHub's machines were the holdup: 5 Crimecouver films and 14 Turing coding tests held 19 of the 20, with 70 runs in line. The films hit the 6 hour limit around 4 am. Do not cancel other sessions' runs.
+- Fixed and waiting for a test: keyrate#88, plain#71 (a real iPhone editor crash, `ea13a7a`), epiphany#540 (location test), tocks#21 and #22, echo#80 and #81, flamingo#35, flint#184 and #203, gastown#54, jmux#16, pith#112, nulljosh.github.io#93. All read. Merge each when green.
+- Long-range roadmap goals no longer live as issues: 22 were closed in Pith, Nimble and Ergot on Joshua's word and stay open in the roadmaps. Check the line is in the roadmap before closing another.
 
 ## Next, in order
 
-1. epiphany#521 makes the two UI tests wait out GitHub's slow simulator (the `ios` check was red on 7 of its last 14 runs). When green: merge it, merge main into 518 and 520, and let them run. When 518 is green, merge it and close 512, 513 and 515 with "Merged as part of #518."
-2. patois#157 has a new UI test, `testAnswerBannerStaysClearOfContinue`. When green, look at `lesson-answer` in the run's `shots`, then merge.
-3. kernel#230 (free is three books): its build error is fixed. kernel#229 is the other attempt at the same job. Read both, keep one, close the other and its issue (223 or 224) as a copy. The limit has no UI test yet; add a walk before merging.
-4. plain#71: its picture job was cancelled and is running again. Look at the pictures first.
-5. Not merged, not yet checked: comfrey#76 (the Mac face scan was never seen), epiphany#519 (its test was never compiled, CI only builds the Mac app), tocks#18 (two UI tests fail: the stopped alarm, and a screenshot that timed out), gastown#53, bcgd#5, kernel#207 (voice never heard), joshuatree#1575.
-6. Kernel's site deploys itself after Tests passes on main. Check that `profile.html` on the live site has `managePro`.
-- Pith belongs to the Pith session.
-7. Trippy 2.14: use any Hugging Face model, switch models easily, and assign a model per kind of task, per issue and per repo. Not started. Claude stays the default everywhere.
-8. Then 3.0, per `docs/ROADMAP.md`.
-9. Money and launch: about 13 apps are not on Product Hunt. One a day, and Joshua presses Schedule. 18 subscriptions are not sent to Apple. Each needs a yes from Joshua, about one a week.
+1. Refresh the board and merge what turned green from the list above.
+2. After pith#112 merges, close #93, #103, #104 and #107 with "Merged as part of #112." After flint#203, close #183 and #188 with "Merged as part of #203.", then `npm run deploy` and check the live sign-in. Merge flint#203 before #184.
+3. Red mains: bcgd, epiphany, flint, nimble, pith (ios), studio, trippy and turing. Most have a fix merged and a run in line, so read the newest run first.
+4. Conflicts: gastown#53, and joshuatree#1568, #1575, #1582 and #1594 (join them, and merge them last).
+5. Then the issues, smallest repo first.
+
+Held for Joshua: flint#189 (store name Flint Ideas), flint#191 (store text), kernel#185 and #249 (what is free and what is Pro).
+Other sessions' work, leave alone: echo#82, elah#47, crimecouver#172, #173, #175 and #202, mailbag#48 and #50, labs#116, joshuatree#1597 and #1598. flint#195 is a draft of 4.0.
 
 ## Restart prompt
 
