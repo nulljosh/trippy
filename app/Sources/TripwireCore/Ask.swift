@@ -37,7 +37,7 @@ extension Brief {
     /// Turns what stood in the way into questions, many at a time.
     static func ask(_ all: [(issue: Issue, why: String)]) -> String {
         let list = all.enumerated().map { n, x in
-            "\(n + 1). [\(x.issue.name)] \(x.issue.title)\n   \(x.issue.body.replacingOccurrences(of: "\n", with: " ").prefix(500))\n   In the way: \(x.why.prefix(300))"
+            "\(n + 1). [\(x.issue.name)] \(x.issue.seenTitle)\n   \(x.issue.seenBody.replacingOccurrences(of: "\n", with: " ").prefix(500))\n   In the way: \(x.why.prefix(300))"
         }.joined(separator: "\n")
         return """
         Below are GitHub issues that a coding assistant could not finish by editing the project's files, and what was in the way. For each, write one question for the owner and two or three answers. \

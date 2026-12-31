@@ -580,6 +580,7 @@ struct Detail: View {
                 if r.stage == .person, let t = r.again { Text("Without an answer it is tried again \(t.formatted(.dateTime.month(.wide).day())), or when the issue changes.").foregroundColor(Look.sub) }
                 if r.patch == nil || r.stage != .ready, !issue.body.isEmpty { Prose(issue.body) }
                 if !issue.trusted { Text("\(issue.author) cannot push to this repo, so a sweep skips this issue. Read it before you press Fix: its words go to the model.").font(.callout).foregroundColor(Look.wait) }
+                if !issue.trusted, issue.hides { Text("It holds text that GitHub does not show. That is taken out before the model reads it.").font(.callout).foregroundColor(Look.wait) }
             }
             .frame(maxWidth: 760, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 24).padding(.top, 8).padding(.bottom, 24)

@@ -1,6 +1,6 @@
 # Roadmap
 
-Trippy is at 2.4. Each number is one idea finished and working on a real account, not a date. The direction: from a list you press Fix on, to software that looks after itself and only asks when a person has to decide. What similar products do, with sources, is in [RESEARCH.md](RESEARCH.md).
+Trippy is at 2.13. A tick means it is in the code; each step's **Proved by** is checked apart. Each number is one idea finished and working on a real account, not a date. The direction: from a list you press Fix on, to software that looks after itself and only asks when a person has to decide. What similar products do, with sources, is in [RESEARCH.md](RESEARCH.md).
 
 Each step ends with who should do it: `[opus]` engine and safety, `[sonnet]` screens, fixes and tests, `[haiku]` one-file changes, `[joshua]` needs his account, his phone or his yes.
 
@@ -35,12 +35,12 @@ Open the phone, press one button, and everything gets done: issues, merges, App 
 ### 2.5 Nothing slips past the merge check
 **True for you:** what Trippy promised to leave to a person can't merge by itself, whoever wrote the pull request.
 
-- [ ] Check the refused paths again right before a merge. `Fixer.refuse` runs on fixes written on this Mac, but `Board.settle` and `Board.tend` merge whatever the reader passes. A pull request that came from `fix.yml` and touches a workflow could go through. `GitHub.review` hands back every file name, old names of moved files too, and both hold when one is refused `[opus]`
-- [ ] The same check inside `.github/workflows/fix.yml`, before it pushes. A refused change becomes a note on the issue `[opus]`
-- [ ] Refuse `.github/actions/` as well. Hold for a person, but still open, a pull request that changes `CLAUDE.md`, `AGENTS.md` or an install script in `package.json`: those steer later runs `[opus]`
-- [ ] `Fixer.weaker(diff)` spots a removed test, a skip, or a check told to ignore errors. Such a change is held with the line that shows it, and `Brief.review` is told to look for it `[opus]`
-- [ ] `Brief.clean` takes HTML comments and invisible characters out of titles, issue text and comments before a model reads them. On a stranger's issue the app says that something was hidden, because the person who reads it before pressing Fix can't see it `[opus]`
-- [ ] Merge all skips a pull request with a refused path. Its own Merge button says "Changes a workflow" `[sonnet]`
+- [x] Check the refused paths again right before a merge. `Fixer.refuse` runs on fixes written on this Mac, but `Board.settle` and `Board.tend` merge whatever the reader passes. A pull request that came from `fix.yml` and touches a workflow could go through. `GitHub.review` hands back every file name, old names of moved files too, and both hold when one is refused `[opus]`
+- [x] The same check inside `.github/workflows/fix.yml`, before it pushes. A refused change becomes a note on the issue `[opus]`
+- [x] Refuse `.github/actions/` as well. Hold for a person, but still open, a pull request that changes `CLAUDE.md`, `AGENTS.md` or an install script in `package.json`: those steer later runs `[opus]`
+- [x] `Fixer.weaker(diff)` spots a removed test, a skip, or a check told to ignore errors. Such a change is held with the line that shows it, and `Brief.review` is told to look for it `[opus]`
+- [x] `Brief.clean` takes HTML comments and invisible characters out of titles, issue text and comments before a model reads them. On a stranger's issue the app says that something was hidden, because the person who reads it before pressing Fix can't see it `[opus]`
+- [x] Merge all skips a pull request with a refused path. Its own Merge button says "Changes a workflow" `[sonnet]`
 - [ ] `SafetyTests` gets one test for each promise in the safety paragraph of `CLAUDE.md` `[opus]`
 
 **Proved by:** the new tests fail on the 2.4 code and pass on this one. On a practice project with auto-merge on, a pull request that changes a workflow is still open an hour after its tests passed.
@@ -162,7 +162,7 @@ Open the phone, press one button, and everything gets done: issues, merges, App 
 ### 3 Nothing is red
 **True for you: every project on the account has been green for seven days, no pull request is older than a week, and the only presses were ones only a person may make.**
 
-- [ ] When a main branch turns red right after a merge, find that merge (`Board.blame`), open a pull request that takes it back, and open the issue again with the log. It passes the same tests and the same reader `[opus]`
+- [x] When a main branch turns red right after a merge, find that merge (`Board.blame`), open a pull request that takes it back, and open the issue again with the log. It passes the same tests and the same reader `[opus]`
 - [ ] A pull request older than seven days is moved, corrected, asked about, or closed with its reason. None is just left (`Board.stale`) `[opus]`
 - [x] A fix for a workflow file is not thrown away. `Fixer.collect` drops it today; keep the change so Needs you can show it to copy `[sonnet]`
 - [x] The Tests page counts the days in a row that everything was green, and says what ended the last run `[sonnet]`

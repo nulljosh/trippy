@@ -22,6 +22,11 @@ public struct Issue: Identifiable, Hashable, Codable, Sendable {
     public var name: String { repo.split(separator: "/").last.map(String.init) ?? repo }
     public var url: URL { URL(string: "https://github.com/\(repo)/issues/\(number)")! }
 
+    /// The words as GitHub shows them. A model reads these and never the raw ones, which can hold text nobody sees.
+    public var seenTitle: String { Brief.clean(title) }
+    public var seenBody: String { Brief.clean(body) }
+    public var hides: Bool { !seenTitle.unicodeScalars.elementsEqual(title.unicodeScalars) || !seenBody.unicodeScalars.elementsEqual(body.unicodeScalars) }
+
     /// Issue text becomes instructions to a model that edits code, so a sweep only takes issues written by
     /// people who can already push to the repo. A stranger's issue waits for a person to read it and press Fix.
     public var trusted: Bool { ["OWNER", "MEMBER", "COLLABORATOR"].contains(association) }
