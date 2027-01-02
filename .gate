@@ -1,0 +1,2 @@
+# Runs before every push (dotfiles/git/hooks/pre-push). The slow half stays in CI.
+npm test
