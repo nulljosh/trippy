@@ -1,0 +1,33 @@
+# GitHub sometimes never hands out a Mac runner: the job waits 15 minutes, is cancelled with "not acquired by Runner",
+# and main goes red with nothing wrong. This asks again, up to 5 attempts, and only when that is the sole reason for the
+# red. A run with any real failure in it is left alone.
+name: Retry missing runner
+on:
+  workflow_run:
+    workflows: [App]
+    types: [completed]
+permissions: {actions: write, checks: read, contents: read}
+jobs:
+  retry:
+    if: github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN: ${{ github.event.workflow_run.id }}
+      ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+      BRANCH: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+    steps:
+      - run: |
+          # A rerun of an old commit would cancel the newer run beside it, so only the branch's latest commit is retried.
+          tip=$(gh api "repos/$GITHUB_REPOSITORY/branches/$BRANCH" -q .commit.sha || true)
+          [ "$tip" = "$SHA" ] || { echo "$SHA is no longer the tip of $BRANCH"; exit 0; }
+          jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+            -q '.jobs[] | select(.conclusion != "success" and .conclusion != "skipped") | .id')
+          [ -n "$jobs" ] || { echo "no unfinished jobs"; exit 0; }
+          for j in $jobs; do
+            gh api "repos/$GITHUB_REPOSITORY/check-runs/$j/annotations" -q '.[].message' > notes.txt
+            grep -q 'not acquired by Runner' notes.txt || { echo "job $j stopped for another reason, leaving it"; exit 0; }
+          done
+          gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$RUN/rerun-failed-jobs"

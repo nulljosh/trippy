@@ -15,11 +15,11 @@ permissions:
   contents: read
 
 jobs:
-  # Liquid Glass needs the newest Xcode. Intel, because GitHub is short of its Apple silicon Macs: on 2026-12-22 a job waited
-  # 25 minutes for one and was dropped, while an Intel one started in seconds. Two jobs, so the iPhone does not wait for the Mac.
+  # Liquid Glass needs the newest Xcode. Apple silicon: three times as fast as Intel on the same work, and both kinds wait as
+  # long (measured 2027-01-02). retry-runner.yml asks again when none comes. Two jobs, so the iPhone does not wait for the Mac.
   app:
     if: ${{ !inputs.phone }}
-    runs-on: macos-26-intel
+    runs-on: macos-26
     timeout-minutes: 90
     defaults: { run: { working-directory: app } }
     steps:
@@ -40,7 +40,7 @@ jobs:
         with: { name: mac, path: app/shots, if-no-files-found: ignore }
 
   phone:
-    runs-on: ${{ inputs.phone || 'macos-15-intel' }}   # its line was the only one moving on 2026-12-22
+    runs-on: ${{ inputs.phone || 'macos-26' }}
     timeout-minutes: 90
     defaults: { run: { working-directory: app } }
     steps:
